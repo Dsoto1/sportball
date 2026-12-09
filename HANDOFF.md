@@ -12,15 +12,14 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 222 headless tests.
+(`presentation/`, `ui/`, `app/`). 223 headless tests.
 
 ## Owner's standing rules (do not break these)
 
-- **Branches:** work on `claude/new-session-c2j0fm` and mirror every push to
-  `main` (both are at the same commit on 2026-11-04):
-  `git push -q origin HEAD:claude/new-session-c2j0fm && git push -q origin HEAD:main`
-  (retry with backoff if GitHub returns a server error). Start a new session
-  from `origin/main`.
+- **Branches:** `main` is the line everyone builds on. Start a new session
+  from `origin/main`, work on the session's branch and mirror finished,
+  tested work to `main` (fast-forward only:
+  `git push -q origin HEAD:main`); retry with backoff on a server error.
 - **Commits** end with the session's attribution lines (the harness gives
   them); never put model names or IDs in commits, PRs or code.
 - **No pull requests** unless the owner asks.
@@ -91,7 +90,7 @@ More tools added 2026-11-02..04:
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
 | `glb_shrink_textures.py`, `umpire_shirt.py` | Shrink a Meshy GLB's textures; recolour the umpire's shirt. |
-| `arcade_fx_shot.gd -- <dir> [trails] [k] [flames] [only:slider,...]` | Every pitch's trail from both cameras, the K stamp, the streak flames. Run with `--fixed-fps 30`. |
+| `arcade_fx_shot.gd -- <dir> [trails] [k] [flames] [barrel] [only:slider,...]` | Every pitch's trail from both cameras, the K stamp, the streak flames, the barrel moment (prints the game speed per frame). Run with `--fixed-fps 30`. |
 
 ## Where things live
 
@@ -112,6 +111,17 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-09: swing vs pitch location from Savant, captured swings'
+  contact frames fixed, barrel slow motion rendered** (see Open work 3).
+- **2026-11-16: Meshy field pieces:** cleats on every player, the
+  pitcher's rubber and the bags swapped for Meshy models at rulebook size,
+  the game ball is the owner's community Meshy baseball (110 credits).
+  Home plate stays procedural (the Meshy one came out an ornate octagon).
+  `tools/meshy_prop.py` welds, simplifies and repacks a Meshy prop.
+- **2026-11-04..05: arcade FX second set** (pitch-type trails, strikeout
+  K, hit-streak flames) and **Play from the editor opens the game in its
+  own window** so full screen and F11 work.
 
 - **2026-11-02..04: motion capture, playtest fixes, arcade feedback.**
   - Every player moves from the owner's 18 Mixamo clips
@@ -191,7 +201,7 @@ More tools added 2026-11-02..04:
    strikeout K stamp + slow beat, hit-streak flames (see DECISIONS). Built
    from in-repo packs; the Drive's other FX packs weren't reachable from
    the cloud session. Owner to playtest how they feel at speed. The barrel
-   slow motion still hasn't been seen in a render.
+   slow motion has now been rendered and measured (works as designed).
    Owner to playtest: walk-up (~2.4 s) and step-out (~3.6 s) pacing, the
    swing height (the capture's, no longer aimed at the pitch), the bat
    angle per style (no longer per style).
@@ -200,8 +210,12 @@ More tools added 2026-11-02..04:
    need a screenshot from the owner's machine (Forward+ renders differently).
 2. **Outfield walls:** done against all 18 sheets (rusted Foundry plates, Icebox icicles and
    Warehouse Row murals included).
-3. Swing follow-through after contact wasn't remeasured against Savant;
-   inside/outside pitch effects on contact depth aren't modelled from data.
+3. **Swing (2026-12-09, see DECISIONS):** pitch location now moves the
+   swing (fit to Savant pitch-by-pitch data); the captured swings'
+   contact frames were moved to where the bat really meets the ball.
+   Owner's call pending: the captured bat still passes ~20 cm from the
+   ball (raw capture, nothing steers it onto each pitch), at 102-108 mph,
+   and pulls more than Savant. No Savant data exists after contact.
 4. Sakura's waterfall is partly hidden by the towers from low angles.
 5. Dugout props read small from wide shots.
 6. Couldn't confirm in this environment that the flattened field layers

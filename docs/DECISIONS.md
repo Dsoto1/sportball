@@ -2636,3 +2636,34 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   `MatchView._wear_ball_model` puts it inside the ball node (sized to
   `BALL_RADIUS`), so the distance growth, shadow and trails are as before;
   the shader-stitched sphere is the fallback when the model is absent.
+- **Swing vs pitch location, from Savant pitch-by-pitch data (2026-12-09,
+  owner: "inside/outside pitch effects ... aren't modelled from data"):**
+  two weeks of 2025 Statcast search CSV (17,427 contact swings, 493
+  hitters; `baseballsavant.mlb.com` added to the cloud environment), each
+  swing against the same hitter's own average, both weeks agreeing. Per
+  inch inside / per inch above the zone's middle: contact depth +0.265 /
+  -0.502 in, attack angle +0.136 / -0.296 deg, attack direction -0.657 /
+  +0.795 deg (+ oppo), tilt +0.352 / -0.546 deg. So inside and low pitches
+  are met farther out front, inside ones pulled, low ones swung steeper
+  with more lift. `SwingPath.for_pitch` / `contact_point(..., side)`;
+  location counted to +-14 in (`LOC_LIMIT`).
+- **Captured swings' contact frames were early (2026-12-09):** measured
+  with `tools/swing_path.gd` (which now waits out the walk-up and records
+  the clip time), at the old contact frames (0.21-0.22 s after the launch)
+  the bat's sweet spot was still behind the batter over the catcher's side,
+  reaching the ball 80-130 ms of capture later; the burst and crack came
+  before the bat. Now 0.29 (hit), 0.30 (power), 0.35 s (compact): contact
+  depth vs the plate 2.6 / -0.5 / 5.7 in and vs the batter 30 / 27 / 33 in
+  (Savant league 3.1 / 31), attack angle 15 / 20 / 1 deg (league range
+  1-20).
+  Still open (owner's call): the captured bat passes 18-24 cm from the
+  ball, nearer the handle than the sweet spot (the batter = raw capture,
+  so nothing steers the bat onto each pitch); its sweet spot moves at
+  102-108 mph (the capture's swing squeezed into the game's 0.06 s from
+  press to contact; league 72); it pulls more than Savant (-9 to -36 deg
+  direction). Savant tracks the bat only up to contact, so there is no
+  data for the follow-through after it.
+- **Barrel slow motion seen (2026-12-09):** `tools/arcade_fx_shot.gd ...
+  barrel` (with `--fixed-fps 30`): flash, star burst and ring, the gold
+  burst in slow motion. Measured in a real match: 8 frames at 0.3x, then
+  eased back over 0.2 s, 0.55 real seconds in all, as designed.
