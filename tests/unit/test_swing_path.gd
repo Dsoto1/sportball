@@ -46,3 +46,34 @@ func test_contact_depth_follows_savant() -> void:
 	check_near(league, 3.0, 0.5, "league depth (in)")
 	# Pull and uppercut swings meet it farther out front.
 	check(SwingPath.contact_depth({"attack_yaw": -12.0, "attack_lift": 15.0}) > SwingPath.contact_depth({"attack_yaw": 8.0, "attack_lift": 4.0}), "pull hitters out front")
+
+
+func test_pitch_location_moves_the_swing_like_savant() -> void:
+	var league := {"tilt": 32.0, "attack_lift": 10.0, "attack_yaw": -2.0}
+	var middle := Vector2(0.0, SwingPath.DEFAULT_HEIGHT)
+	for side: float in [1.0, -1.0]:
+		# 6 in inside (toward him: -x for a righty) and 6 in low.
+		var inside := Vector2(-0.1524 * side, SwingPath.DEFAULT_HEIGHT)
+		var outside := Vector2(0.1524 * side, SwingPath.DEFAULT_HEIGHT)
+		var low := Vector2(0.0, SwingPath.DEFAULT_HEIGHT - 0.1524)
+		var label := "side %d" % side
+		check_near(SwingPath.for_pitch(league, middle, side)["tilt"], 32.0, 0.001, "middle unchanged " + label)
+		check_near(SwingPath.location_inches(inside, side).x, 6.0, 0.01, "inside counted inside " + label)
+		var depth := func(at: Vector2) -> float: return (SwingPath.PLATE_FRONT_Z - SwingPath.contact_point(league, at, side).z) / 0.0254
+		check_near(depth.call(inside) - depth.call(middle), 6.0 * 0.265, 0.05, "inside met farther out " + label)
+		check(depth.call(outside) < depth.call(middle), "outside met deeper " + label)
+		check_near(depth.call(low) - depth.call(middle), 6.0 * 0.502, 0.05, "low met farther out " + label)
+		check(SwingPath.for_pitch(league, inside, side)["attack_yaw"] < -2.0, "inside pulled " + label)
+		check(SwingPath.for_pitch(league, low, side)["tilt"] > 32.0, "low steeper " + label)
+		check(SwingPath.for_pitch(league, low, side)["attack_lift"] > 10.0, "low more lift " + label)
+		# The path really swings at the moved numbers, to the moved contact.
+		for at: Vector2 in [inside, low]:
+			var p := SwingPath.for_pitch(league, at, side)
+			var contact := SwingPath.contact_point(league, at, side)
+			var path := SwingPath.build(p, contact, side, contact + Vector3(-0.3 * side, 0.7, 0.8), Vector3.UP, 0.06, 74.0)
+			var m := _measure(path, side)
+			check_near(m["tilt"], p["tilt"], 1.0, "tilt at %s %s" % [at, label])
+			check_near(m["attack"], p["attack_lift"], 0.5, "attack at %s %s" % [at, label])
+			check_near(m["direction"], p["attack_yaw"], 0.5, "direction at %s %s" % [at, label])
+	# Way out of the zone counts only as far as LOC_LIMIT.
+	check_near(SwingPath.location_inches(Vector2(0.0, 3.0), 1.0).y, SwingPath.LOC_LIMIT, 0.001, "clamped")

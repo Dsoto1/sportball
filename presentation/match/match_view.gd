@@ -140,6 +140,8 @@ var _swing_from := Vector2(100, 50)
 var _contact_tier := 0
 ## The batter's swing signature (PlayerSwing) and this swing's bat speed.
 var _swing_profile: Dictionary = {}
+## The last swing's numbers for its pitch (SwingPath.for_pitch).
+var _swing_at := {}
 var _swing_mph := 72.0
 var _swing_path: SwingPath
 ## After contact the arc hands the bat back to the follow-through over this
@@ -784,7 +786,11 @@ func swing_bat(power: bool = false, aim: Vector2 = Vector2(0.0, SwingPath.DEFAUL
 	# from wherever the bat is now to the ball.
 	var xf := _bat_pivot.global_transform
 	var profile := _swing_profile if not _swing_profile.is_empty() else {"tilt": SwingProfile.LEAGUE_TILT, "attack_lift": 10.0, "attack_yaw": 0.0}
-	_swing_path = SwingPath.build(profile, SwingPath.contact_point(profile, aim), -1.0 if _bats_left else 1.0,
+	var side := -1.0 if _bats_left else 1.0
+	# His swing for this pitch: met deeper and pulled inside, steeper and
+	# with more lift down low (SwingPath.for_pitch, from Savant).
+	_swing_at = SwingPath.for_pitch(profile, aim, side)
+	_swing_path = SwingPath.build(_swing_at, SwingPath.contact_point(profile, aim, side), side,
 		xf * Vector3(0, 0, -BatMesh.LENGTH + SwingPath.SWEET_FROM_TIP), -xf.basis.z, SWING_TIME * BattingStyles.CONTACT_AT, _swing_mph)
 	_trail_color = Color(1, 1, 1, 0.55)
 
@@ -1341,7 +1347,7 @@ func _swing_progress() -> float:
 func swing_readout() -> Dictionary:
 	if _swing_profile.is_empty():
 		return {}
-	return {"bat_speed": _swing_mph, "attack_angle": float(_swing_profile["attack_lift"])}
+	return {"bat_speed": _swing_mph, "attack_angle": float(_swing_at.get("attack_lift", _swing_profile["attack_lift"]))}
 
 
 ## The barrel's swoosh: a ribbon through the last few spots of the bat,

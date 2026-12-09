@@ -29,6 +29,21 @@ const DEPTH_PER_DIRECTION := -0.382
 const DEPTH_PER_ATTACK := 0.253
 ## Middle of the zone: where the arc meets the ball when no pitch says.
 const DEFAULT_HEIGHT := 0.78
+## Where the pitch is changes the swing (Savant pitch-by-pitch bat
+## tracking, 2025, two weeks: 17,427 contact swings by 493 hitters, each
+## measured against the same hitter's own average). Per inch of pitch
+## inside (toward him) and above the zone's middle: contact depth (in, +
+## farther out front), attack angle, attack direction (+ opposite field)
+## and swing path tilt (deg). Inside and low pitches are met farther out;
+## inside ones are pulled; low ones are swung at steeper, with more lift.
+const LOC_DEPTH := Vector2(0.265, -0.502)
+const LOC_ATTACK := Vector2(0.136, -0.296)
+const LOC_DIRECTION := Vector2(-0.657, 0.795)
+const LOC_TILT := Vector2(0.352, -0.546)
+## Location counted no farther than this from the middle (in): past the
+## edges the data thins out, and the swing shouldn't go strange on a chase.
+const LOC_LIMIT := 14.0
+const INCH := 0.0254
 const PLATE_FRONT_Z := -0.2159
 
 var center := Vector3.ZERO
@@ -55,10 +70,35 @@ static func contact_depth(profile: Dictionary) -> float:
 	return inches * 0.0254
 
 
+## A pitch at `at` (plate x, height) in inches from the zone's middle for
+## a hitter on `side` (+1 bats right): x inside (toward him), y up; each
+## held within LOC_LIMIT.
+static func location_inches(at: Vector2, side: float) -> Vector2:
+	var inside := -at.x * side / INCH  # a righty stands on the -x side
+	var up := (at.y - DEFAULT_HEIGHT) / INCH
+	return Vector2(clampf(inside, -LOC_LIMIT, LOC_LIMIT), clampf(up, -LOC_LIMIT, LOC_LIMIT))
+
+
+## His swing at this pitch: his own numbers (tilt, attack_lift,
+## attack_yaw) moved the way real hitters' move for a pitch there.
+static func for_pitch(profile: Dictionary, at: Vector2, side: float) -> Dictionary:
+	var loc := location_inches(at, side)
+	var out := profile.duplicate()
+	out["tilt"] = float(profile.get("tilt", 32.0)) + LOC_TILT.dot(loc)
+	out["attack_lift"] = float(profile.get("attack_lift", 10.0)) + LOC_ATTACK.dot(loc)
+	out["attack_yaw"] = float(profile.get("attack_yaw", 0.0)) + LOC_DIRECTION.dot(loc)
+	return out
+
+
 ## The contact point for a hitter: in front of the plate by his depth, at
-## the pitch's side and height (plate x, height), or the zone's middle.
-static func contact_point(profile: Dictionary, at: Vector2 = Vector2(0.0, DEFAULT_HEIGHT)) -> Vector3:
-	return Vector3(at.x, at.y, PLATE_FRONT_Z - contact_depth(profile))
+## the pitch's side and height (plate x, height), or the zone's middle;
+## with his `side` given, the depth moves with the pitch's location
+## (inside and low ones are met farther out front).
+static func contact_point(profile: Dictionary, at: Vector2 = Vector2(0.0, DEFAULT_HEIGHT), side: float = 0.0) -> Vector3:
+	var depth := contact_depth(profile)
+	if side != 0.0:
+		depth += LOC_DEPTH.dot(location_inches(at, side)) * INCH
+	return Vector3(at.x, at.y, PLATE_FRONT_Z - depth)
 
 
 ## A path for this hitter (profile: tilt, attack_lift, attack_yaw,
