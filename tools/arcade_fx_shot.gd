@@ -7,7 +7,10 @@ extends SceneTree
 ## k:      the strikeout stamp swinging and looking, through its slam;
 ## flames: the batter's bat on fire (2 and 3 straight hits), from the
 ##         pitcher's view and the batter's, and mid-swing.
-## With no kind given, all three. `only:slider,curveball` limits the trails
+## barrel:  a barreled ball: the swing, the white flash, the gold burst and
+##         the slow motion off the bat (frames, and the game speed each
+##         frame printed as BARREL lines).
+## With no kind given, trails, k and flames. `only:slider,curveball` limits the trails
 ## to those pitches.
 
 var _out := ""
@@ -27,7 +30,7 @@ func _initialize() -> void:
 	for a: String in args:
 		if a.begins_with("only:"):
 			_only = a.substr(5).split(",")
-	for k in ["trails", "k", "flames"]:
+	for k in ["trails", "k", "flames", "barrel"]:
 		if args.has(k):
 			_kinds.append(k)
 	if _kinds.is_empty():
@@ -112,6 +115,27 @@ func _plan() -> void:
 		_then(60, func() -> void: pass)
 		_then(12, func() -> void: hud.show_strikeout(true, Color(0.4, 0.75, 1.0), Color.WHITE))
 		_shot("k_looking")
+	if "barrel" in _kinds:
+		var to_contact := MatchView.SWING_TIME * BattingStyles.CONTACT_AT
+		_then(20, func() -> void: view.set_camera_mode(MatchView.CameraMode.BAT))
+		_then(0, func() -> void: view.swing_bat(true))
+		# Contact comes to_contact seconds after the press (30 fps here).
+		_then(maxi(roundi(to_contact * 30.0) - 1, 0), func() -> void: pass)
+		_then(0, func() -> void:
+			# What the match loop does for a barrel (MatchDirector
+			# _show_contact_feedback): burst and punch, flash, slow motion.
+			view.contact_feedback(PitchResolver.zone_center(_director.tuning), ContactFeedback.Tier.SWEET)
+			hud.screen_flash(Color(1.0, 0.96, 0.8), 0.22)
+			_director._slow_motion(MatchDirector.SLOWMO_TIME, MatchDirector.SLOWMO_SCALE)
+			_director.set_process(true))
+		for i in 24:
+			var n: int = i
+			_then(0, func() -> void:
+				print("BARREL frame %d time_scale %.3f" % [n, Engine.time_scale]))
+			if n % 3 == 0:
+				_shot("barrel_%02d" % n)
+			_then(1, func() -> void: pass)
+		_then(0, func() -> void: _director.set_process(false))
 	if "flames" in _kinds:
 		for streak in [2, 3]:
 			var s: int = streak

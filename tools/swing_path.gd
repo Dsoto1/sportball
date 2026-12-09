@@ -23,6 +23,8 @@ var _frames := 0
 var _view: MatchView
 var _samples: Array = []
 var _done := false
+## Frame he was set in the box (the walk-up done); the timeline counts from it.
+var _set_at := -1
 
 
 func _initialize() -> void:
@@ -52,14 +54,21 @@ func _process(_d: float) -> bool:
 		batter.set_lefty(want_left)
 		batter.position = _view._batter_spot()
 		batter.face(batter.position + (Vector3.LEFT if want_left else Vector3.RIGHT))
-	if _frames >= WINDUP_FROM and _frames < PITCH_FROM:
-		_view._windup = float(_frames - WINDUP_FROM) / (PITCH_FROM - WINDUP_FROM)
-	elif _frames >= PITCH_FROM:
+	# Wait out the walk-up (and the step-out): the bat is only in his hands
+	# once he's set in the box.
+	if _set_at < 0:
+		if _view.batter_busy():
+			return false
+		_set_at = _frames
+	var frame := _frames - _set_at
+	if frame >= WINDUP_FROM and frame < PITCH_FROM:
+		_view._windup = float(frame - WINDUP_FROM) / (PITCH_FROM - WINDUP_FROM)
+	elif frame >= PITCH_FROM:
 		_view._windup = -1.0
-		_view._pitch_u = minf(float(_frames - PITCH_FROM) / 30.0, 0.6)
-	if _frames == PRESS - 2:
+		_view._pitch_u = minf(float(frame - PITCH_FROM) / 30.0, 0.6)
+	if frame == PRESS - 2:
 		Engine.time_scale = SLOW
-	if _frames == PRESS:
+	if frame == PRESS:
 		for a: String in args:
 			if a.begins_with("savant:"):
 				# A hitter's own Savant numbers: tilt, attack angle, attack
@@ -67,7 +76,7 @@ func _process(_d: float) -> bool:
 				var n := a.substr(7).split_floats(",")
 				_view._swing_profile = {"tilt": n[0], "attack_lift": n[1], "attack_yaw": n[2], "bat_speed": n[3]}
 		_view.swing_bat()
-	if _frames >= PRESS:
+	if frame >= PRESS:
 		var xf := _view._bat_pivot.global_transform
 		_samples.append({
 			"t": _view._view_clock - _view._bat_swing_start,
