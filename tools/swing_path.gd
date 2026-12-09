@@ -83,6 +83,7 @@ func _process(_d: float) -> bool:
 			"sweet": _v(xf * Vector3(0, 0, -BatMesh.LENGTH + SWEET_FROM_TIP)),
 			"knob": _v(xf.origin),
 			"hands": _v(_hands(batter)),
+			"clip_t": _clip_time(),
 			"path_sweet": _v(_view._swing_path.at(_view._view_clock - _view._bat_swing_start)["sweet"]) if _view._swing_path != null else [0, 0, 0],
 		})
 		if _view._view_clock - _view._bat_swing_start > MatchView.SWING_TIME * 0.8:
@@ -94,6 +95,8 @@ func _process(_d: float) -> bool:
 				"batter": _v(batter.global_position),
 				"plate_front_z": -0.2159,
 				"profile": _view._swing_profile,
+				"clip": String(BaseballMoves.swing_for(_style)[0]),
+				"clip_contact": BaseballMoves.swing_for(_style)[2],
 				"samples": _samples,
 			}
 			var f := FileAccess.open(_out, FileAccess.WRITE)
@@ -101,6 +104,15 @@ func _process(_d: float) -> bool:
 			f.close()
 			return true
 	return false
+
+
+## Seconds into the style's captured swing clip being shown now (-1 without
+## the capture).
+func _clip_time() -> float:
+	if not BaseballMoves.has_mocap() or _view._bat_swing_start < 0.0:
+		return -1.0
+	var sw := BaseballMoves.swing_for(_style)
+	return ActorView._swing_time(_view._swing_progress(), sw[2], sw[3])
 
 
 ## The middle of his two hands (world).
