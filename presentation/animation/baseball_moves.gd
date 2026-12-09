@@ -64,10 +64,14 @@ const BAT_YAW := 87.0
 ## after the launch, swing end s after the launch]. Classic, crouch and
 ## open swing Hit; the power styles the bigger load and coil of Hit 2; the
 ## slap the short, compact Hit 3.
+## Contact is where the captured bat's sweet spot really reaches the ball
+## in front of the plate (measured with tools/swing_path.gd, 2026-12-09:
+## at the old 0.21-0.22 s it was still behind him, over the catcher's
+## side, and met the ball 80-130 ms of capture later).
 const SWINGS := {
-	&"hit": ["Baseball_Hit", 1.12, 0.21, 0.66],
-	&"power": ["Baseball_Hit_2", 1.12, 0.21, 0.73],
-	&"compact": ["Baseball_Hit_3", 0.76, 0.22, 0.56],
+	&"hit": ["Baseball_Hit", 1.12, 0.29, 0.66],
+	&"power": ["Baseball_Hit_2", 1.12, 0.30, 0.73],
+	&"compact": ["Baseball_Hit_3", 0.76, 0.35, 0.56],
 }
 const STYLE_SWING := {&"classic": &"hit", &"crouch": &"hit", &"open": &"hit", &"leg_kick": &"power", &"wrap": &"power", &"slap": &"compact"}
 ## The bunt capture's square-around: from the stance to squared up,
