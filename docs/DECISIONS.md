@@ -2667,3 +2667,14 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   barrel` (with `--fixed-fps 30`): flash, star burst and ring, the gold
   burst in slow motion. Measured in a real match: 8 frames at 0.3x, then
   eased back over 0.2 s, 0.55 real seconds in all, as designed.
+- **Carried bat held the right way up (2026-12-10):** stepping out after a
+  called strike (and walking up, and on deck) the bat was pinned to the
+  wrist bone by a hand-tuned turn: it came out past the pinky with the
+  knob up past the thumb (upside down), off the curl of the fingers, the
+  hand open round nothing. Owner caught it in a barrel render. Now the
+  grip carries it (`BatGrip.carry`): along the top hand's fist axis, knob
+  at the heel of the hand, barrel out past the thumb, fingers and thumb
+  closed round the handle; when the capture brings both hands together
+  (under `CARRY_BOTH`, 12 cm) the bat runs through both. Hand-bone axes
+  measured: fingers +Y, index/thumb side +-Z, palm side +-X (mirrored by
+  hand), as BatGrip already reads them from the rest pose.

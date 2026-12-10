@@ -46,9 +46,15 @@ var follow_elbows := false
 ## nothing moves the arms or turns the hands; the bat is fitted to them,
 ## along the line through both grips, and only the fingers close round it.
 var from_hands := false
+## Carried, not swung (stepping out, walking up): the top hand holds the
+## bat alone, along its fist (barrel out past the thumb), fingers round it.
+var carry := false
 ## Hands farther apart than this (m) are spread along the bat (a bunt):
 ## the bat runs through both, not along the fists.
 const SPREAD_HANDS := 0.18
+## Carrying, hands closer than this (m) both hold it (the capture brings
+## them together on the handle); farther apart, the top hand alone.
+const CARRY_BOTH := 0.12
 ## Where the handle crosses the palm, in the hand bone's frame (fingers
 ## along +Y, the index side +Z for the right hand): the base of the
 ## fingers, a little out from the palm.
@@ -75,7 +81,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or bat == null or direction.length() < 0.001:
 		return
-	if from_hands:
+	if from_hands or carry:
 		_fit_to_hands(sk)
 		return
 	var top_side := "l" if lefty else "r"
@@ -105,15 +111,21 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 	var bottom_side := "r" if lefty else "l"
 	var bottom := _grip_point(sk, bottom_side)
 	var top := _grip_point(sk, top_side)
+	var solo := one_hand
+	if carry and bottom.distance_to(top) > CARRY_BOTH:
+		# Carried in the top hand alone.
+		solo = true
+		bottom_side = top_side
+		bottom = top
 	# A fist holds the handle across its knuckles (pinky side to index
 	# side): the bat runs along both fists' own axis, toward the barrel.
 	var d := _fist_axis(sk, bottom_side)
-	if not one_hand and bottom.distance_to(top) > SPREAD_HANDS:
+	if not solo and bottom.distance_to(top) > SPREAD_HANDS:
 		# Hands spread (a bunt, the top hand up the barrel): along them.
 		d = (top - bottom).normalized()
 		if d.dot(_fist_axis(sk, bottom_side)) < 0.0:
 			d = -d
-	elif not one_hand:
+	elif not solo:
 		d = (d + _fist_axis(sk, top_side)).normalized()
 		# Through the middle of both grips.
 		var mid := (bottom + top) * 0.5
@@ -123,7 +135,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 	# Onto the bat: the captured fists sit side by side, a few cm either
 	# side of it; each wrist moves just that far (the arm reaches, its
 	# elbow on the captured side) and the hand keeps its captured turn.
-	if not one_hand:
+	if not solo:
 		for side: String in [bottom_side, top_side]:
 			var hand := sk.find_bone("hand_" + side)
 			var at := _grip_point(sk, side)
@@ -139,7 +151,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		var gt := _grip_point(sk, top_side)
 		var dist := func(q: Vector3) -> float: return ((q - bottom) - d * d.dot(q - bottom)).length()
 		print("GRIP off bottom %.3f top %.3f along %.3f" % [dist.call(gb), dist.call(gt), d.dot(gt - gb)])
-	for side: String in ([bottom_side] if one_hand else [bottom_side, top_side]):
+	for side: String in ([bottom_side] if solo else [bottom_side, top_side]):
 		var at := _grip_point(sk, side)
 		var on_axis := bottom + d * d.dot(at - bottom)
 		for finger: String in FINGERS:
