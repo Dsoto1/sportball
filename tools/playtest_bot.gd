@@ -6,7 +6,10 @@ extends SceneTree
 ## Pass `home` to control the home team (field first). With `windup` (and a
 ## screenshot dir) it shoots the user's first pitch: the pitcher's set,
 ## then every few frames through the meter and his windup. `fx` also
-## shoots each call (the speed popup, the timing readout).
+## shoots each call (the speed popup, the timing readout). `contact`
+## watches the first CONTACT_SWINGS balls the bat meets from the side at a
+## tenth of the speed, a frame every few ms from the bat's way in to the
+## ball leaving it (contact_<n>_<frame>.png; pass `home` so the AI bats).
 ## Headless works for logic; screenshots need a rendering display.
 
 const FRAME := 1.0 / 60.0
@@ -34,6 +37,13 @@ var _did_clock := false
 var _waiting_clock := false
 var _bunt_shot := 0
 var _swing_shots := 0
+## With `contact`: swings watched so far, the one being watched (its start
+## on the view's clock), and the side camera.
+const CONTACT_SWINGS := 3
+var _contacts := 0
+var _watching := -1.0
+var _watch_frame := 0
+var _side_cam: Camera3D
 
 
 func _initialize() -> void:
@@ -65,6 +75,8 @@ func _process(delta: float) -> bool:
 		_send(action, false)
 	_events_down.clear()
 	_elapsed += delta
+	if OS.get_cmdline_user_args().has("contact") and _watch_contact():
+		return true
 	_drive()
 	if _director.state.game_over or _elapsed >= _sim_seconds:
 		print("[bot] stopped after %.1fs sim, plays=%d, score=%s, inning=%d, game_over=%s" % [
@@ -207,6 +219,48 @@ func _steer(live: LiveFielding) -> void:
 	var gap := Vector2(ball.x - me.x, ball.z - me.z).length()
 	if traj.is_airborne_at(live.time) and ball.y < 2.0 and gap > live.fielders[live.controlled].reach and gap < 2.0 and _rng.randf() < 0.3:
 		_press(&"dive")
+
+
+## Watches bat meet ball from the side, slowed; true once done.
+func _watch_contact() -> bool:
+	var view: MatchView = _director._view
+	var c: ContactResult = _director._contact
+	var met := c != null and (c.outcome == ContactResult.Outcome.IN_PLAY or c.outcome == ContactResult.Outcome.FOUL)
+	if _watching < 0.0 and met and view._bat_swing_start >= 0.0 and _director.current_phase() == MatchDirector.Phase.PITCH_FLIGHT:
+		_watching = view._bat_swing_start
+		_watch_frame = 0
+		_contacts += 1
+		if _side_cam == null:
+			_side_cam = Camera3D.new()
+			_side_cam.fov = 38.0
+			view.add_child(_side_cam)
+	# Only the watched swings are drawn (the rest of the match runs undrawn,
+	# much faster).
+	RenderingServer.render_loop_enabled = _watching >= 0.0
+	if _watching < 0.0:
+		return false
+	Engine.time_scale = 0.1
+	# From the other batter's box, level with the contact spot: square to
+	# the bat's way through the zone, the pitch crossing the frame.
+	var spot := view._contact_spot(_director._pitch.location)
+	var batter_side := 1.0 if view._bats_left else -1.0
+	_side_cam.position = spot + Vector3(-2.8 * batter_side, 0.35, 0.1)
+	_side_cam.look_at(spot + Vector3(0.25 * batter_side, 0.05, 0.0))
+	_side_cam.make_current()
+	var t := view._view_clock - _watching
+	var at := view._swing_to_contact
+	# Every 3rd frame through contact, then sparser through the follow-through
+	# and the bat toss.
+	var every := 3 if t < at + 0.09 else 12
+	if t > at - 0.045 and _watch_frame % every == 0 and _shot_dir != "":
+		root.get_texture().get_image().save_png(_shot_dir.path_join("contact_%d_%04d.png" % [_contacts, _watch_frame]))
+	_watch_frame += 1
+	if t > at + 0.4:
+		_watching = -1.0
+		Engine.time_scale = 1.0
+		view._camera.make_current()
+		return _contacts >= CONTACT_SWINGS
+	return false
 
 
 ## Swings go through the event path (_input), like a real key press.

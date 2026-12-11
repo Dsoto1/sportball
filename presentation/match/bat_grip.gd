@@ -46,6 +46,13 @@ var follow_elbows := false
 ## nothing moves the arms or turns the hands; the bat is fitted to them,
 ## along the line through both grips, and only the fingers close round it.
 var from_hands := false
+## Steering the captured bat onto the ball (with from_hands): both hands
+## turned by `steer_turn` about the bottom grip and moved by `steer_shift`
+## (in the bottom hand's own frame), `steer_weight` (0..1) of the way. ActorView.bat_steer
+## works them out so the sweet spot meets the ball at contact.
+var steer_turn := Quaternion()
+var steer_shift := Vector3.ZERO
+var steer_weight := 0.0
 ## Carried, not swung (stepping out, walking up): the top hand holds the
 ## bat alone, along its fist (barrel out past the thumb), fingers round it.
 var carry := false
@@ -132,6 +139,24 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		bottom = mid - d * d.dot(mid - bottom)
 	d = d.normalized()
 	var xf := sk.global_transform
+	if steer_weight > 0.0 and not solo:
+		# Both hands as one with the bat: turned about the bottom grip and
+		# moved, so the bat lands where the steer says.
+		# The steer rides with the bottom hand (set in its frame at contact),
+		# so as the hands turn through the follow-through it stays the same
+		# small wrist adjustment instead of twisting the bat.
+		var hb := sk.get_bone_global_pose(sk.find_bone("hand_" + bottom_side)).basis.orthonormalized()
+		var w := clampf(steer_weight, 0.0, 1.0)
+		var q := Quaternion().slerp((hb * Basis(steer_turn) * hb.inverse()).get_rotation_quaternion(), w)
+		var shift := hb * steer_shift * w
+		for side: String in [bottom_side, top_side]:
+			var hand := sk.find_bone("hand_" + side)
+			var g := sk.get_bone_global_pose(hand)
+			_reach(sk, side, bottom + q * (g.origin - bottom) + shift)
+			var parent_g := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side))
+			sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * (Basis(q) * g.basis)).get_rotation_quaternion())
+		d = (q * d).normalized()
+		bottom += shift
 	# Onto the bat: the captured fists sit side by side, a few cm either
 	# side of it; each wrist moves just that far (the arm reaches, its
 	# elbow on the captured side) and the hand keeps its captured turn.
@@ -164,19 +189,90 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 	bat.global_transform = Transform3D(Basis.looking_at(world_d, up), xf * bottom - world_d * (choke + KNOB_ROOM))
 
 
+## The bat as the captured hands hold it `t` s into `anim` (skeleton
+## space): {"bottom": the bottom grip on the bat's axis, "d": knob to
+## barrel, "hand": the bottom hand's turn}, as _fit_to_hands fits it to two
+## hands. Read from the clip's own
+## tracks (the rest pose where it has none), so nothing is posed: where the
+## swing will have the bat before it gets there.
+static func captured_bat(sk: Skeleton3D, anim: Animation, t: float, lefty: bool) -> Dictionary:
+	var top_side := "l" if lefty else "r"
+	var bottom_side := "r" if lefty else "l"
+	var cache := {}
+	var hands := {}
+	for side: String in [bottom_side, top_side]:
+		hands[side] = _clip_global(sk, anim, sk.find_bone("hand_" + side), t, cache)
+	var bottom := _grip_point_of(sk, bottom_side, hands[bottom_side])
+	var top := _grip_point_of(sk, top_side, hands[top_side])
+	var d := (_fist_axis_of(sk, bottom_side, hands[bottom_side]) + _fist_axis_of(sk, top_side, hands[top_side])).normalized()
+	var mid := (bottom + top) * 0.5
+	return {"bottom": mid - d * d.dot(mid - bottom), "d": d, "hand": (hands[bottom_side] as Transform3D).basis.orthonormalized()}
+
+
+## The steer (skeleton space) that brings a bat on `line` (captured_bat)
+## onto `ball`: turned about the bottom grip so its line runs through the
+## ball (no more than `max_turn` degrees; the wrists roll, the hands stay
+## put), then slid along itself toward putting the point `reach` up it from
+## the bottom grip (the sweet spot) on the ball, by no more than
+## `max_slide` (so the hands never get dragged into the body). Whatever
+## the turn can't reach, the hands make up.
+static func steer_for(line: Dictionary, ball: Vector3, reach: float, max_turn: float, max_slide: float = INF) -> Dictionary:
+	var bottom: Vector3 = line["bottom"]
+	var d: Vector3 = line["d"]
+	var to_ball := (ball - bottom).normalized()
+	var turn := Quaternion(d, to_ball) if d.dot(to_ball) < 0.9999 else Quaternion()
+	var angle := turn.get_angle()
+	if angle > deg_to_rad(max_turn):
+		turn = Quaternion().slerp(turn, deg_to_rad(max_turn) / angle)
+	var d2 := turn * d
+	# Off the turned line (a turn held short): the hands carry the bat over.
+	var rel := ball - bottom
+	var along := rel.dot(d2)
+	var across := rel - d2 * along
+	var slide := clampf(along - reach, -max_slide, max_slide)
+	return {"turn": turn, "shift": across + d2 * slide}
+
+
+## A bone's pose (skeleton space) `t` s into `anim`, from its tracks.
+static func _clip_global(sk: Skeleton3D, anim: Animation, bone: int, t: float, cache: Dictionary) -> Transform3D:
+	if cache.has(bone):
+		return cache[bone]
+	var rest := sk.get_bone_rest(bone)
+	var rot := rest.basis.get_rotation_quaternion()
+	var pos := rest.origin
+	var path := NodePath("%s:%s" % [PoseBaker.SKELETON_PATH, sk.get_bone_name(bone)])
+	var rt := anim.find_track(path, Animation.TYPE_ROTATION_3D)
+	if rt >= 0:
+		rot = anim.rotation_track_interpolate(rt, t)
+	var pt := anim.find_track(path, Animation.TYPE_POSITION_3D)
+	if pt >= 0:
+		pos = anim.position_track_interpolate(pt, t)
+	var local := Transform3D(Basis(rot).scaled(rest.basis.get_scale()), pos)
+	var parent := sk.get_bone_parent(bone)
+	var g := local if parent < 0 else _clip_global(sk, anim, parent, t, cache) * local
+	cache[bone] = g
+	return g
+
+
+static func _fist_axis_of(sk: Skeleton3D, side: String, hand: Transform3D) -> Vector3:
+	var index_side := signf(sk.get_bone_rest(sk.find_bone("index_01_" + side)).origin.z)
+	return (hand.basis.z * index_side).normalized()
+
+
+static func _grip_point_of(sk: Skeleton3D, side: String, hand: Transform3D) -> Vector3:
+	var palm_side := signf(sk.get_bone_rest(sk.find_bone("thumb_01_" + side)).origin.x)
+	return hand * (PALM + Vector3(PALM_DEPTH * palm_side, 0.0, 0.0))
+
+
 ## A hand's fist axis, pinky side to index side (skeleton space).
 func _fist_axis(sk: Skeleton3D, side: String) -> Vector3:
-	var basis := sk.get_bone_global_pose(sk.find_bone("hand_" + side)).basis
-	var index_side := signf(sk.get_bone_rest(sk.find_bone("index_01_" + side)).origin.z)
-	return (basis.z * index_side).normalized()
+	return _fist_axis_of(sk, side, sk.get_bone_global_pose(sk.find_bone("hand_" + side)))
 
 
 ## Where a hand holds the handle (skeleton space): the base of its
 ## fingers, out from the palm, as the hand is posed.
 func _grip_point(sk: Skeleton3D, side: String) -> Vector3:
-	var hand := sk.get_bone_global_pose(sk.find_bone("hand_" + side))
-	var palm_side := signf(sk.get_bone_rest(sk.find_bone("thumb_01_" + side)).origin.x)
-	return hand * (PALM + Vector3(PALM_DEPTH * palm_side, 0.0, 0.0))
+	return _grip_point_of(sk, side, sk.get_bone_global_pose(sk.find_bone("hand_" + side)))
 
 
 ## One hand round the handle at `on_axis` (skeleton space), the handle

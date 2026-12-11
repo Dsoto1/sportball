@@ -2678,3 +2678,38 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   (under `CARRY_BOTH`, 12 cm) the bat runs through both. Hand-bone axes
   measured: fingers +Y, index/thumb side +-Z, palm side +-X (mirrored by
   hand), as BatGrip already reads them from the rest pose.
+- **Bat steered onto the ball at contact (2026-12-11, owner asked):** the
+  captured swing still carries the bat; for the last stretch into contact
+  the grip turns the bat (up to 35 deg, `ActorView.STEER_MAX_TURN`) so its
+  line runs through the ball, and slides the hands along it at most 8 cm
+  (`STEER_MAX_SLIDE`) toward putting the sweet spot on it, then lets go
+  over 0.15 s (`MatchView.STEER_RELEASE`). The correction is worked out
+  once per swing from the clip itself (`BatGrip.captured_bat`,
+  `BatGrip.steer_for`) and held in the bottom hand's own frame, so it turns
+  with the hands through the follow-through instead of twisting the bat.
+  A first try slid the hands the whole way to the sweet spot: 20-40 cm,
+  which folded his arms and drove the bat through his body (owner caught
+  it in a render). Measured with `tools/swing_path.gd`, lefty and righty
+  the same: the ball is on the bat's line in every style; classic and slap meet it
+  0.68 m up from the knob (sweet spot 0.80), leg kick 0.51 (short of the
+  barrel: the capture's hands are that far off and more slide is the
+  jank above). `STEER_OFF=1` in the environment shows the raw capture.
+- **Bat and ball arrive together:** a press's swing now reaches contact
+  when the pitch reaches the bat (30-90 ms, `MEET_MIN`/`MEET_MAX`; an
+  earlier press waits before the swing starts), the pitch is held at the
+  contact depth if the bat is a frame late, and the ball's flight starts
+  only once the bat is there (`bat_reached_ball`). The contact burst, the
+  flash and the start of the flight share one spot (`_contact_spot`), and
+  the ball eases off the bat onto the rules' path (which starts at the
+  plate, 0.37 m away) over 0.15 s, for every ball in play
+  (`MatchView.ball_off_bat`; before, only the long-ball camera did, and
+  grounders and liners jumped to the plate). `SYNC_PROBE=1` logs the gap.
+  Savant stance check: 231 qualified hitters stand 27.4 in off the plate
+  (median), 28 in deep, which is `BATTER_SPOT`.
+- **The batter finishes his swing before he runs:** on a ball in play he
+  used to drop the bat, turn to first and jump a metre onto the base path
+  the frame the ball left. Now he swings through for LivePlay's
+  `batter_start_delay` (0.25 s, when he starts running anyway), then the
+  bat is tossed and he eases from the box onto the path over 0.3 s.
+  `playtest_bot.gd ... contact` renders three met swings slowed, from the
+  other box, through the follow-through.

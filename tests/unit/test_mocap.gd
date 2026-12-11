@@ -70,3 +70,73 @@ func test_bunt_squares_to_the_pitcher() -> void:
 		var want := 0.0 if lefty else 180.0
 		check(absf(wrapf(yaw - want, -180.0, 180.0)) < 25.0, "lefty=%s: squared hip line at %.0f degrees" % [lefty, yaw])
 	sk.get_parent().get_parent().free()
+
+
+## Where the captured swing will have the bat (BatGrip.captured_bat, read
+## from the clip's tracks) is where posing the clip puts it.
+func test_captured_bat_read_from_the_clip_matches_the_posed_hands() -> void:
+	if not BaseballMoves.has_mocap():
+		return
+	var sk := _rig()
+	for lefty: bool in [false, true]:
+		var swing := MixamoRetarget.bake("Baseball_Hit", sk, 1.12, 1.75, false, lefty)
+		for t: float in [0.1, 0.29, 0.4]:
+			var line := BatGrip.captured_bat(sk, swing, t, lefty)
+			var g := _pose_at(sk, swing, t)
+			var top := "l" if lefty else "r"
+			var bottom := "r" if lefty else "l"
+			var gb := BatGrip._grip_point_of(sk, bottom, g[sk.find_bone("hand_" + bottom)])
+			var gt := BatGrip._grip_point_of(sk, top, g[sk.find_bone("hand_" + top)])
+			var d: Vector3 = line["d"]
+			var b: Vector3 = line["bottom"]
+			var off := func(q: Vector3) -> float: return ((q - b) - d * d.dot(q - b)).length()
+			check(off.call(gb) < 0.06 and off.call(gt) < 0.06, "lefty=%s t=%.2f: the bat runs through both posed grips (%.3f, %.3f)" % [lefty, t, off.call(gb), off.call(gt)])
+	sk.get_parent().get_parent().free()
+
+
+## Steered, the captured bat's sweet spot lands on the ball wherever it is
+## round the capture's own contact, the bat turned no more than allowed.
+func test_steer_puts_the_sweet_spot_on_the_ball() -> void:
+	if not BaseballMoves.has_mocap():
+		return
+	var sk := _rig()
+	var swing := MixamoRetarget.bake("Baseball_Hit", sk, 1.12, 1.75)
+	var line := BatGrip.captured_bat(sk, swing, 0.29, false)
+	var bottom: Vector3 = line["bottom"]
+	var d: Vector3 = line["d"]
+	var reach := 0.8
+	var sweet := bottom + d * reach
+	for off: Vector3 in [Vector3.ZERO, Vector3(0.3, 0, 0), Vector3(-0.3, 0, 0), Vector3(0, 0.25, 0), Vector3(0, -0.25, 0), Vector3(0, 0, 0.3), Vector3(0.25, -0.2, 0.1)]:
+		var ball := sweet + off
+		var steer := BatGrip.steer_for(line, ball, reach, 35.0)
+		var q: Quaternion = steer["turn"]
+		var landed: Vector3 = bottom + (steer["shift"] as Vector3) + (q * d) * reach
+		check(landed.distance_to(ball) < 0.001, "%s: the sweet spot lands on the ball (%.4f m off)" % [off, landed.distance_to(ball)])
+		check(rad_to_deg(q.get_angle()) <= 35.01, "%s: the bat turns %.1f deg (35 at most)" % [off, rad_to_deg(q.get_angle())])
+	check((BatGrip.steer_for(line, sweet, reach, 35.0)["shift"] as Vector3).length() < 0.001, "a ball already on the sweet spot needs no steer")
+	sk.get_parent().get_parent().free()
+
+
+## With the slide capped, the bat still meets the ball (its line runs
+## through it) while the hands move no more than the cap along the bat.
+func test_capped_steer_keeps_the_ball_on_the_bat() -> void:
+	if not BaseballMoves.has_mocap():
+		return
+	var sk := _rig()
+	var swing := MixamoRetarget.bake("Baseball_Hit", sk, 1.12, 1.75)
+	var line := BatGrip.captured_bat(sk, swing, 0.29, false)
+	var bottom: Vector3 = line["bottom"]
+	var d: Vector3 = line["d"]
+	var reach := 0.8
+	for off: Vector3 in [Vector3(0.3, 0, 0), Vector3(-0.3, -0.1, 0.1), Vector3(0, -0.2, 0)]:
+		var ball := bottom + d * reach + off
+		var steer := BatGrip.steer_for(line, ball, reach, 35.0, 0.08)
+		var q: Quaternion = steer["turn"]
+		var shift: Vector3 = steer["shift"]
+		var d2 := q * d
+		var b2 := bottom + shift
+		var miss := ((ball - b2) - d2 * d2.dot(ball - b2)).length()
+		check(miss < 0.001, "%s: the bat's line runs through the ball (%.4f m off)" % [off, miss])
+		check(absf(shift.dot(d2)) <= 0.0801, "%s: the hands slide %.3f m along the bat (0.08 at most)" % [off, absf(shift.dot(d2))])
+		check(d2.dot(ball - b2) > 0.45, "%s: met on the bat, %.2f m up it" % [off, d2.dot(ball - b2)])
+	sk.get_parent().get_parent().free()

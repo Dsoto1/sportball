@@ -86,6 +86,9 @@ var _meter := 0.0
 var _pitch: PitchResult
 var _ai_swing: SwingIntent
 var _contact: ContactResult
+## Where the drawn pitch stops (s into its flight): at the contact spot when
+## the bat meets it, else at the plate (INF).
+var _pitch_hold := INF
 ## A foul ball in the air during the call: when its show is over.
 var _foul_until := -1.0
 ## Looks only (where a foul ball flies): its own generator, so the match's
@@ -534,6 +537,7 @@ func _throw_pitch(intent: PitchIntent) -> void:
 	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "slide_step": intent.slide_step})
 	_ai_swing = null
 	_contact = null
+	_pitch_hold = INF
 	_decide_steals()
 	if not user_is_batting():
 		_ai_swing = AiBatter.decide(_pitch, family, state, tuning, rng, _club(state.batting_team()), _player(state.current_batter()))
@@ -554,7 +558,7 @@ func _process_pitch_flight(_delta: float) -> void:
 	# Flight runs on the same clock the swing is judged on.
 	var flight := float(_now_usec() - _pitch_release_usec) / 1000000.0
 	var family := content.pitch(_pitch.family_id)
-	_view.show_pitch(_pitch, minf(flight, travel), family.tell_color, family.tell_trail, family)
+	_view.show_pitch(_pitch, minf(flight, minf(travel, _pitch_hold)), family.tell_color, family.tell_trail, family)
 	for base: int in _steals:
 		_view.set_runner_off_base(state.runner_on(base), base, _steal_head(base, minf(flight, travel)))
 	var timing := flight - travel
@@ -575,8 +579,11 @@ func _process_pitch_flight(_delta: float) -> void:
 			_resolve_swing(_ai_swing)
 		if _contact == null and timing >= tuning.swing_late_cutoff:
 			_resolve_swing(SwingIntent.take())
-	# The ball always reaches the plate before the result plays out.
-	if _contact != null and flight >= travel:
+	# The ball always reaches the plate (or, met, the spot where the bat
+	# meets it) before the result plays out; a ball the bat meets leaves
+	# when the bat gets there.
+	var met := _contact != null and (_contact.outcome == ContactResult.Outcome.IN_PLAY or _contact.outcome == ContactResult.Outcome.FOUL)
+	if _contact != null and flight >= (minf(_pitch_hold, travel) if met else travel) and (not met or _view.bat_reached_ball()):
 		_view.show_pitch_marker(_pitch)
 		_view.set_aim_preview(false)
 		var call_text := ""
@@ -662,7 +669,15 @@ func _resolve_swing(swing: SwingIntent) -> void:
 		var aim := _pitch.location
 		if _contact.outcome == ContactResult.Outcome.WHIFF:
 			aim.y -= 0.14
-		_view.swing_bat(swing.type == SwingIntent.Type.POWER, aim)
+		# A swing that meets it gets to the ball with it: the drawn pitch
+		# stops at the contact spot, the bat arrives as it does.
+		var meets_in := -1.0
+		if _contact.outcome == ContactResult.Outcome.IN_PLAY or _contact.outcome == ContactResult.Outcome.FOUL:
+			var flight := float(_now_usec() - _pitch_release_usec) / 1000000.0
+			# (A late swing: it stays where it's drawn now.)
+			_pitch_hold = maxf(_view.pitch_contact_time(_pitch), minf(flight, _pitch.travel_time))
+			meets_in = _pitch_hold - flight
+		_view.swing_bat(swing.type == SwingIntent.Type.POWER, aim, meets_in)
 
 
 func _apply_call() -> String:
@@ -701,6 +716,7 @@ func _start_ball_in_play() -> void:
 	_view.set_cursor(Vector2.ZERO, 0.0, 0.0, Color.WHITE)
 	_live = null
 	_dive_requested = false
+	_view.ball_off_bat(_bip.trajectory)
 	if _bip.is_home_run():
 		var hitter := roster.player(_bip.batter_id)
 		var moment := {"team": roster.teams[state.batting_team()], "name": hitter.display_name if hitter != null else "", "number": hitter.number if hitter != null else 0,

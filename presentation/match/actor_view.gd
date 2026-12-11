@@ -60,6 +60,13 @@ const CAP_FORWARD := 0.2
 const BALL_IN_PALM := Vector3(0.04, 0.085, 0.0)
 ## The bunt capture plays this much faster than captured (squared in ~0.4 s).
 const BUNT_SPEED := 2.4
+## The most the bat turns to aim through the ball (degrees); his hands
+## slide the rest of the way.
+const STEER_MAX_TURN := 35.0
+## The most his hands slide along the bat to bring the sweet spot to the
+## ball (m): past it the ball is met up the barrel instead, rather than his
+## arms being folded into his body.
+const STEER_MAX_SLIDE := 0.08
 ## The umpire's called strike, a little quicker than captured (~1.7 s).
 const UMP_CALL_SPEED := 1.3
 ## Hands off the knees into the ready crouch.
@@ -404,6 +411,41 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.follow_elbows = BaseballMoves.has_mocap()
 	_grip_ik.from_hands = BaseballMoves.has_mocap()
 	_grip_ik.carry = false
+	_grip_ik.steer_weight = 0.0
+
+
+## How to steer his captured swing so the bat meets the ball at `ball`
+## (world) at contact: {"turn", "shift"} for steer_bat (in his bottom
+## hand's frame), or
+## {} without the capture. The bat turns about his bottom grip to aim
+## through the ball (up to STEER_MAX_TURN) and slides a little along
+## itself toward the sweet spot (STEER_MAX_SLIDE), so the swing keeps the
+## capture's shape, hands and all, and only lands on the ball.
+func bat_steer(ball: Vector3, choke: float = 0.0) -> Dictionary:
+	if not BaseballMoves.has_mocap() or _skeleton == null:
+		return {}
+	var sw := BaseballMoves.swing_for(style)
+	var clip := BaseballMoves.clip("Bat_Swing_%s" % sw[0], _lefty)
+	if not _player.has_animation(clip):
+		return {}
+	var line := BatGrip.captured_bat(_skeleton, _player.get_animation(clip), float(sw[2]), _lefty)
+	# Bottom grip to sweet spot, m, in the (scaled) skeleton's units.
+	var reach := (BatMesh.LENGTH - SwingPath.SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM) / _skeleton.global_transform.basis.get_scale().x
+	var scale := _skeleton.global_transform.basis.get_scale().x
+	var steer := BatGrip.steer_for(line, _skeleton.global_transform.affine_inverse() * ball, reach, STEER_MAX_TURN, STEER_MAX_SLIDE / scale)
+	# Into the bottom hand's frame at contact: the grip carries it with him.
+	var hb: Basis = line["hand"]
+	return {"turn": (hb.inverse() * Basis(steer["turn"] as Quaternion) * hb).get_rotation_quaternion(), "shift": hb.inverse() * (steer["shift"] as Vector3)}
+
+
+## Steers the captured bat (bat_steer's turn and shift), `weight` of the
+## way; grip_bat clears it, so set it after each grip_bat.
+func steer_bat(steer: Dictionary, weight: float) -> void:
+	if _grip_ik == null or steer.is_empty():
+		return
+	_grip_ik.steer_turn = steer["turn"]
+	_grip_ik.steer_shift = steer["shift"]
+	_grip_ik.steer_weight = weight
 
 
 ## Crouching roles (catcher) idle in a crouch.

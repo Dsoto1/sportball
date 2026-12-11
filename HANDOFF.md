@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 223 headless tests.
+(`presentation/`, `ui/`, `app/`). 226 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -90,7 +90,7 @@ More tools added 2026-11-02..04:
 |---|---|
 | `mocap_check.gd -- out.png <Mixamo clip> [frames] [from to] [yaw:<deg>] [hands]` | A Mixamo clip baked onto a player, raw (no bat or grip). |
 | `batter_closeup.gd ... swing <style> [chest\|rear\|pitcher] [hands] [bunt\|strike\|walkup\|umpire\|sideline [dugouts]]` | The batter's swing close-ups, plus bunt, called-strike step-out, walk-up, umpire and on-deck/dugout views. `GRIP_PROBE=1` prints grip offsets. |
-| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. |
+| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the other box, through the follow-through; `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
@@ -116,6 +116,9 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-11: bat steered onto the ball, bat and ball in sync, batter
+  swings through before he runs** (see Open work 3).
 
 - **2026-12-09: swing vs pitch location from Savant, captured swings'
   contact frames fixed, barrel slow motion rendered** (see Open work 3).
@@ -208,8 +211,8 @@ More tools added 2026-11-02..04:
    the cloud session. Owner to playtest how they feel at speed. The barrel
    slow motion has now been rendered and measured (works as designed).
    Owner to playtest: walk-up (~2.4 s) and step-out (~3.6 s) pacing, the
-   swing height (the capture's, no longer aimed at the pitch), the bat
-   angle per style (no longer per style).
+   swing height (the capture's, steered onto the ball only for the last
+   stretch into contact), the bat angle per style (no longer per style).
 
 1. **Atmosphere:** skies are in; fog and post-processing per park still
    need a screenshot from the owner's machine (Forward+ renders differently).
@@ -218,9 +221,11 @@ More tools added 2026-11-02..04:
 3. **Swing (2026-12-09, see DECISIONS):** pitch location now moves the
    swing (fit to Savant pitch-by-pitch data); the captured swings'
    contact frames were moved to where the bat really meets the ball.
-   Owner's call pending: the captured bat still passes ~20 cm from the
-   ball (raw capture, nothing steers it onto each pitch), at 102-108 mph,
-   and pulls more than Savant. No Savant data exists after contact.
+   2026-12-11: the bat is now steered onto the ball at contact (turn up to
+   35 deg, hands slide at most 8 cm; see DECISIONS) and the batter swings
+   through before he runs. The leg kick still meets the ball halfway up
+   the bat (sliding further folds his arms into his body). Owner's call
+   pending: 102-108 mph bat speed, pulls more than Savant.
 4. Sakura's waterfall is partly hidden by the towers from low angles.
 5. Dugout props read small from wide shots.
 6. Couldn't confirm in this environment that the flattened field layers
