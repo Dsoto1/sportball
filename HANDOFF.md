@@ -20,6 +20,11 @@ deterministic rules/physics core (`baseball/`) with presentation on top
   from `origin/main`, work on the session's branch and mirror finished,
   tested work to `main` (fast-forward only:
   `git push -q origin HEAD:main`); retry with backoff on a server error.
+- **Lead session (since 2026-12-11):** the owner made the session on
+  `claude/nifty-hamilton-d0txfh` the lead. Other sessions: pull `main`
+  before starting, keep to the task the owner gave you, and don't
+  fast-forward `main` over the lead's work (if a push to `main` is
+  rejected, merge `origin/main` into your branch, retest, then push).
 - **Commits** end with the session's attribution lines (the harness gives
   them); never put model names or IDs in commits, PRs or code.
 - **No pull requests** unless the owner asks.
