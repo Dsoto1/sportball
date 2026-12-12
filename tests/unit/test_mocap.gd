@@ -104,6 +104,23 @@ func test_power_swing_stands_further_off_the_plate() -> void:
 	check(BattingStyles.off_plate(&"classic") == 0.0 and BattingStyles.off_plate(&"slap") == 0.0, "the others stand on the spot")
 
 
+## For a ball below the bat the aim tips the barrel down no more than
+## max_drop past the capture's; the hands carry the bat down the rest, so
+## the ball stays on its line.
+func test_steer_drops_the_hands_not_the_barrel() -> void:
+	var line := {"bottom": Vector3(0.0, 1.1, 0.0), "d": Vector3(1.0, -0.3, 0.0).normalized()}
+	var d: Vector3 = line["d"]
+	var ball := Vector3(0.7, 0.55, 0.1)
+	var steer := BatGrip.steer_for(line, ball, 0.8, 35.0, INF, 8.0)
+	var d2: Vector3 = (steer["turn"] as Quaternion) * d
+	var drop := rad_to_deg(asin(d.y) - asin(d2.y))
+	check(drop <= 8.01, "the barrel tips %.1f deg further down (8 at most)" % drop)
+	var b2: Vector3 = (line["bottom"] as Vector3) + (steer["shift"] as Vector3)
+	var rel := ball - b2
+	check((rel - d2 * rel.dot(d2)).length() < 0.001, "the ball is on the bat's line")
+	check((steer["shift"] as Vector3).y < -0.05, "the hands go down to it (%.2f m)" % (steer["shift"] as Vector3).y)
+
+
 ## Where the captured swing will have the bat (BatGrip.captured_bat, read
 ## from the clip's tracks) is where posing the clip puts it.
 func test_captured_bat_read_from_the_clip_matches_the_posed_hands() -> void:

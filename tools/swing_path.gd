@@ -7,7 +7,7 @@ extends SceneTree
 ## attack direction and the contact point the way Savant does and draws the
 ## path from behind the catcher, from the side and from above. Needs a
 ## display:
-##   godot --path . --resolution 400x400 --fixed-fps 60 -s res://tools/swing_path.gd -- out.json <style> [lefty|righty] [savant:tilt,attack,direction,mph]
+##   godot --path . --resolution 400x400 --fixed-fps 60 -s res://tools/swing_path.gd -- out.json <style> [lefty|righty] [savant:tilt,attack,direction,mph] [at:x,height]
 
 ## The sweet spot, m from the barrel's end (about 6 in in).
 const SWEET_FROM_TIP := 0.15
@@ -75,7 +75,13 @@ func _process(_d: float) -> bool:
 				# direction (- pull), bat speed.
 				var n := a.substr(7).split_floats(",")
 				_view._swing_profile = {"tilt": n[0], "attack_lift": n[1], "attack_yaw": n[2], "bat_speed": n[3]}
-		_view.swing_bat()
+		var aim := Vector2(0.0, SwingPath.DEFAULT_HEIGHT)
+		for a: String in args:
+			if a.begins_with("at:"):
+				# Where the pitch crosses: x (m, + toward first) and height.
+				var at := a.substr(3).split_floats(",")
+				aim = Vector2(at[0], at[1])
+		_view.swing_bat(false, aim)
 	if frame >= PRESS:
 		var xf := _view._bat_pivot.global_transform
 		_samples.append({

@@ -67,6 +67,10 @@ const STEER_MAX_TURN := 35.0
 ## ball (m): past it the ball is met up the barrel instead, rather than his
 ## arms being folded into his body.
 const STEER_MAX_SLIDE := 0.08
+## The most the aim tips the barrel down past the capture's (degrees): for a
+## low pitch his hands go down to it; tipped further, the bat hung nearly
+## straight down off level forearms just before contact.
+const STEER_MAX_DROP := 8.0
 ## The umpire's called strike, a little quicker than captured (~1.7 s).
 const UMP_CALL_SPEED := 1.3
 ## Hands off the knees into the ready crouch.
@@ -432,7 +436,7 @@ func bat_steer(ball: Vector3, choke: float = 0.0) -> Dictionary:
 	# Bottom grip to sweet spot, m, in the (scaled) skeleton's units.
 	var reach := (BatMesh.LENGTH - SwingPath.SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM) / _skeleton.global_transform.basis.get_scale().x
 	var scale := _skeleton.global_transform.basis.get_scale().x
-	var steer := BatGrip.steer_for(line, _skeleton.global_transform.affine_inverse() * ball, reach, STEER_MAX_TURN, STEER_MAX_SLIDE / scale)
+	var steer := BatGrip.steer_for(line, _skeleton.global_transform.affine_inverse() * ball, reach, STEER_MAX_TURN, STEER_MAX_SLIDE / scale, STEER_MAX_DROP)
 	# Into the bottom hand's frame at contact: the grip carries it with him.
 	var hb: Basis = line["hand"]
 	return {"turn": (hb.inverse() * Basis(steer["turn"] as Quaternion) * hb).get_rotation_quaternion(), "shift": hb.inverse() * (steer["shift"] as Vector3)}
@@ -443,6 +447,7 @@ func bat_steer(ball: Vector3, choke: float = 0.0) -> Dictionary:
 func steer_bat(steer: Dictionary, weight: float) -> void:
 	if _grip_ik == null or steer.is_empty():
 		return
+	_grip_ik.steer_max_drop = STEER_MAX_DROP
 	_grip_ik.steer_turn = steer["turn"]
 	_grip_ik.steer_shift = steer["shift"]
 	_grip_ik.steer_weight = weight

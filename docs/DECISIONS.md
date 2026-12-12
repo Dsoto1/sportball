@@ -2732,3 +2732,18 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   27.4), which puts it back on the barrel (0.54). Still from the capture:
   for about a frame before contact the bat hangs steeply down under level
   forearms, from the fists' captured roll.
+- **The barrel no longer hangs down into contact (2026-12-12, owner: "fix
+  the bat hanging straight down before contact"):** measured with
+  `swing_path.gd`, the raw captures never tip the bat more than 18 deg
+  below level, but the contact steer turned the barrel down onto low and
+  middle pitches: classic reached 58 deg below level just before contact
+  and 45 at it. The steer now tips the barrel no more than 8 deg past the
+  capture's own angle (`ActorView.STEER_MAX_DROP`, in `BatGrip.steer_for`
+  and again every frame of the blend in `_fit_to_hands`); the rest of the
+  reach comes from the hands dropping, as a hitter does on a low pitch.
+  After: classic 45 / 31 deg (steepest / at contact), leg kick 33 / 20,
+  slap 13 / 4; still met on the barrel (0.61 / 0.54 / 0.51 m from the
+  knob, 0 off the line). Part of the "straight down" look was the review
+  camera: from the other batter's box the bat at contact points straight
+  at it and reads as vertical, so `playtest_bot.gd ... contact` now shoots
+  from the pitcher's side and logs each frame's bat angle.

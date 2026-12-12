@@ -53,6 +53,11 @@ var from_hands := false
 var steer_turn := Quaternion()
 var steer_shift := Vector3.ZERO
 var steer_weight := 0.0
+## The most the steer tips the barrel down past the capture's, degrees, on
+## every frame (steer_for holds it at contact; ridden in the hand's frame,
+## the same turn tipped it further on the way in and hung the bat straight
+## down just before contact).
+var steer_max_drop := INF
 ## Carried, not swung (stepping out, walking up): the top hand holds the
 ## bat alone, along its fist (barrel out past the thumb), fingers round it.
 var carry := false
@@ -160,6 +165,12 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		var hb := sk.get_bone_global_pose(sk.find_bone("hand_" + bottom_side)).basis.orthonormalized()
 		var w := clampf(steer_weight, 0.0, 1.0)
 		var q := Quaternion().slerp((hb * Basis(steer_turn) * hb.inverse()).get_rotation_quaternion(), w)
+		var turned := q * d
+		var floor_elev := asin(clampf(d.y, -1.0, 1.0)) - deg_to_rad(steer_max_drop)
+		if asin(clampf(turned.y, -1.0, 1.0)) < floor_elev:
+			var flat := Vector3(turned.x, 0.0, turned.z).normalized()
+			var lifted := (flat * cos(floor_elev) + Vector3.UP * sin(floor_elev)).normalized()
+			q = (Quaternion(turned, lifted) * q).normalized()
 		var shift := hb * steer_shift * w
 		for side: String in [bottom_side, top_side]:
 			var hand := sk.find_bone("hand_" + side)
@@ -249,8 +260,9 @@ static func _wrist_limited(rest: Basis, local: Basis) -> Basis:
 ## put), then slid along itself toward putting the point `reach` up it from
 ## the bottom grip (the sweet spot) on the ball, by no more than
 ## `max_slide` (so the hands never get dragged into the body). Whatever
-## the turn can't reach, the hands make up.
-static func steer_for(line: Dictionary, ball: Vector3, reach: float, max_turn: float, max_slide: float = INF) -> Dictionary:
+## the turn can't reach, the hands make up. The turn tips the barrel down
+## no more than `max_drop` degrees past the capture's.
+static func steer_for(line: Dictionary, ball: Vector3, reach: float, max_turn: float, max_slide: float = INF, max_drop: float = INF) -> Dictionary:
 	var bottom: Vector3 = line["bottom"]
 	var d: Vector3 = line["d"]
 	var to_ball := (ball - bottom).normalized()
@@ -259,6 +271,14 @@ static func steer_for(line: Dictionary, ball: Vector3, reach: float, max_turn: f
 	if angle > deg_to_rad(max_turn):
 		turn = Quaternion().slerp(turn, deg_to_rad(max_turn) / angle)
 	var d2 := turn * d
+	# The barrel tipped down no more than `max_drop` degrees past the
+	# capture's (skeleton +Y is up): for a low ball the hands go down to it
+	# instead of the bat hanging off them.
+	var floor_elev := asin(clampf(d.y, -1.0, 1.0)) - deg_to_rad(max_drop)
+	if asin(clampf(d2.y, -1.0, 1.0)) < floor_elev:
+		var flat := Vector3(d2.x, 0.0, d2.z).normalized()
+		d2 = (flat * cos(floor_elev) + Vector3.UP * sin(floor_elev)).normalized()
+		turn = Quaternion(d, d2) if d.dot(d2) < 0.9999 else Quaternion()
 	# Off the turned line (a turn held short): the hands carry the bat over.
 	var rel := ball - bottom
 	var along := rel.dot(d2)

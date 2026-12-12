@@ -240,12 +240,13 @@ func _watch_contact() -> bool:
 	if _watching < 0.0:
 		return false
 	Engine.time_scale = 0.1
-	# From the other batter's box, level with the contact spot: square to
-	# the bat's way through the zone, the pitch crossing the frame.
 	var spot := view._contact_spot(_director._pitch.location)
 	var batter_side := 1.0 if view._bats_left else -1.0
-	_side_cam.position = spot + Vector3(-2.8 * batter_side, 0.35, 0.1)
-	_side_cam.look_at(spot + Vector3(0.25 * batter_side, 0.05, 0.0))
+	# From the pitcher's side, a little toward the batter: at contact the bat
+	# runs across the plate, so it's seen full length (from the other box it
+	# points straight at the camera and reads as hanging down).
+	_side_cam.position = spot + Vector3(0.9 * batter_side, 0.4, -3.0)
+	_side_cam.look_at(spot + Vector3(0.45 * batter_side, 0.1, 0.0))
 	_side_cam.make_current()
 	var t := view._view_clock - _watching
 	var at := view._swing_to_contact
@@ -254,6 +255,8 @@ func _watch_contact() -> bool:
 	var every := 3 if t < at + 0.09 else 12
 	if t > at - 0.045 and _watch_frame % every == 0 and _shot_dir != "":
 		root.get_texture().get_image().save_png(_shot_dir.path_join("contact_%d_%04d.png" % [_contacts, _watch_frame]))
+		var bat := view._bat_pivot.global_transform.basis * Vector3.FORWARD
+		print("CONTACT %d_%04d  %+.0f ms  bat %.0f deg from level, dir %s" % [_contacts, _watch_frame, (t - at) * 1000.0, rad_to_deg(asin(bat.y)), bat.snapped(Vector3.ONE * 0.01)])
 	_watch_frame += 1
 	if t > at + 0.4:
 		_watching = -1.0

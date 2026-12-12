@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 228 headless tests.
+(`presentation/`, `ui/`, `app/`). 229 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -71,7 +71,7 @@ deterministic rules/physics core (`baseball/`) with presentation on top
 |---|---|
 | `stadium_tour.gd -- <out_dir> <park_id> [cam:x,y,z,tx,ty,tz] [fov:N] [orbit] [mound] [cheer:0..1] [nocrowd]` | Park shots. `cam:` for one exact view, `orbit` for 8 drone shots, `mound` for a first-person turn from the rubber. |
 | `batter_closeup.gd -- <out_dir> [style:<name>] [righty\|lefty] [hands]` | Batter stills from the pitcher, chest side, back side and high behind (catcher and umpire hidden). `swing <style> [slowmo\|pitcher\|flip]` for a swing sequence. The default match batter bats **left**. |
-| `swing_path.gd -- out.json <style> [righty\|lefty] [savant:tilt,attack,dir,mph]` + `swing_path_plot.py out.png a.json [b.json ...]` | Records the bat's sweet spot through a real swing and measures it the way Baseball Savant does (tilt, attack angle, attack direction, contact depth), with 3 views. |
+| `swing_path.gd -- out.json <style> [righty\|lefty] [savant:tilt,attack,dir,mph] [at:x,height]` + `swing_path_plot.py out.png a.json [b.json ...]` | Records the bat's sweet spot through a real swing and measures it the way Baseball Savant does (tilt, attack angle, attack direction, contact depth), with 3 views. |
 | `pitch_view_shot.gd`, `pitch_motion_shot.gd`, `grip_test.gd`, `flight_shots.gd`, `board_shots.gd`, `model_sheet.gd` | Pitching camera + HUD, pitcher feet on the mound, grip close-ups, ball flights, scoreboards, a sheet of GLB models. |
 | `pitch_view_shot.gd -- out.png [batting\|card\|final\|callout]` | The match HUD: pitching (default), batting, the matchup card, the final card, a callout. |
 | `body_check.gd -- out.png [robot] [side]`, `glb_turn.gd -- res://model.glb out.png` | A worn body in six poses beside a person; any GLB from four sides. |
@@ -90,7 +90,7 @@ More tools added 2026-11-02..04:
 |---|---|
 | `mocap_check.gd -- out.png <Mixamo clip> [frames] [from to] [yaw:<deg>] [hands]` | A Mixamo clip baked onto a player, raw (no bat or grip). |
 | `batter_closeup.gd ... swing <style> [chest\|rear\|pitcher] [hands] [bunt\|strike\|walkup\|umpire\|sideline [dugouts]]` | The batter's swing close-ups, plus bunt, called-strike step-out, walk-up, umpire and on-deck/dugout views. `GRIP_PROBE=1` prints grip offsets. |
-| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the other box, through the follow-through; `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
+| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the pitcher's side (bat seen full length), through the follow-through, and logs each frame's bat angle (`CONTACT ... deg from level`); `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
