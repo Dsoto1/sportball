@@ -126,3 +126,19 @@ func test_catch_pose_matches_how_the_ball_is_taken() -> void:
 	check_eq(PlayAnimator.catch_pose(t, f), ActorView.Pose.DIVE, "stays down until he is up")
 	t = 3.0
 	check_eq(PlayAnimator.catch_pose(t, f), -1, "back up after the dive")
+
+
+func test_long_throws_get_a_crow_hop_toward_the_target() -> void:
+	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
+	var bases: Array[StringName] = ["", "", ""]
+	var play := LivePlay.new(bases, &"bat", 0, -6.0, traj, _fielded(Vector3(-9, 0, -34), 1.0), tuning(), true)
+	play.ball = LivePlay.Ball.FLIGHT
+	play.flight = {"from": Vector3(-30, 0, -70), "to": Vector3(0, 0, 0), "release": 2.0}
+	play.time = 1.0
+	check_eq(MatchView._crow_hop(play), Vector3.ZERO, "set, not hopping yet")
+	play.time = 2.0
+	var hop := MatchView._crow_hop(play)
+	check_near(hop.length(), MatchView.CROW_HOP, 0.001, "hopped by the release")
+	check(hop.normalized().dot(Vector3(30, 0, 70).normalized()) > 0.99, "toward the target")
+	play.flight = {"from": Vector3(-9, 0, -20), "to": Vector3(-19, 0, -19), "release": 2.0}
+	check_eq(MatchView._crow_hop(play), Vector3.ZERO, "no hop on a short throw")

@@ -88,6 +88,10 @@ const FOCUS_EASE := 0.28
 ## cutoff man hurry a little past a normal run.
 const FIRST_STEP := 0.35
 const COVER_HURRY := 1.15
+## Throws this long (m) get a crow hop of CROW_HOP m over CROW_HOP_TIME s.
+const CROW_HOP_THROW := 32.0
+const CROW_HOP := 1.4
+const CROW_HOP_TIME := 0.3
 ## Faster than this (m/s) a fielder faces where he runs, else the ball.
 const FACE_RUN_SPEED := 1.5
 ## On a ball in play the pitching or batting shot holds through the swing
@@ -516,6 +520,10 @@ func pitch_contact_time(pitch: PitchResult) -> float:
 ## contact depth in front of the plate (the plate's middle without one).
 func _contact_spot(location: Vector2) -> Vector3:
 	return Vector3(location.x, location.y, _swing_path.contact.z if _swing_path != null and _bat_swing_start >= 0.0 else 0.0)
+
+
+func fielder_position(i: int) -> Vector3:
+	return _fielders[i].position if i >= 0 and i < _fielders.size() else Vector3.ZERO
 
 
 func set_field_focus(point: Vector3) -> void:
@@ -1049,29 +1057,40 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 		var since := maxf(t - tuning.fielder_reaction, 0.0)
 		var speed := bip.fielders[i].speed if i < bip.fielders.size() else tuning.fielder_speed
 		if i == holder:
-			actor.position = play.holder_pos
-		elif i == cutoff:
-			# Out to the cutoff spot at a sprint (a step a frame was 3x that).
-			actor.position = actor.position.move_toward(play.covers[LivePlay.CUTOFF], speed * COVER_HURRY * frame)
-		elif secured and covers.values().has(i):
-			actor.position = actor.position.move_toward(play.covers[covers.find_key(i)], speed * COVER_HURRY * frame)
-		elif live != null:
+			actor.position = play.holder_pos + _crow_hop(play)
+			continue
+		if live != null and not secured:
 			actor.position = live.positions[i]
 			if i == live.controlled:
 				_control_ring.position = live.positions[i] + Vector3.UP * 0.05
-		elif i == fielding.fielder_index and not secured:
+			continue
+		if i == fielding.fielder_index and not secured:
 			actor.position = _chase_position(start, fielding, since, speed)
+			continue
+		# Everyone else heads for a spot, never faster than a sprint: a
+		# body never jumps (the fielder who threw used to snap back to his
+		# position, a cover to his bag).
+		var spot := actor.position
+		if i == cutoff:
+			spot = play.covers[LivePlay.CUTOFF]
+		elif secured and covers.values().has(i):
+			spot = play.covers[covers.find_key(i)]
+		elif i == fielding.fielder_index or (live != null and live.chasers.has(i)):
+			pass  # made the play (or went for it): stays where he is
 		elif covers.values().has(i):
-			actor.position = start.move_toward(FieldLayout.base_position(covers.find_key(i)), _run_distance(since, speed))
+			spot = start.move_toward(FieldLayout.base_position(covers.find_key(i)), _run_distance(since, speed))
 		elif i == backup:
 			# The nearest other outfielder backs up the play, behind it.
 			var behind := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z)
 			behind += Vector3(behind.x, 0.0, behind.z).normalized() * 9.0
-			actor.position = start.move_toward(behind, _run_distance(since, speed))
+			spot = start.move_toward(behind, _run_distance(since, speed))
+		elif live != null:
+			spot = live.positions[i]
 		else:
 			# Not his ball: a few ready steps toward the play, then hold.
 			var drift := Vector3(_ball.position.x, 0.0, _ball.position.z)
-			actor.position = start.move_toward(drift, minf(_run_distance(since, speed * 0.5), 2.5))
+			spot = start.move_toward(drift, minf(_run_distance(since, speed * 0.5), 2.5))
+		actor.position = actor.position.move_toward(spot, speed * COVER_HURRY * frame)
 	if play != null:
 		for r in play.runners:
 			var actor: ActorView = _runners.get(r.id)
@@ -1115,6 +1134,21 @@ static func _run_distance(since: float, speed: float) -> float:
 	if since < FIRST_STEP:
 		return 0.5 * speed * since * since / FIRST_STEP
 	return speed * (since - 0.5 * FIRST_STEP)
+
+
+## A long throw's crow hop: the thrower gathers and hops toward his target
+## over the moment before he lets it go, and stays there through the
+## follow-through (the ball itself leaves from the play's spot).
+static func _crow_hop(play: LivePlay) -> Vector3:
+	if play.ball != LivePlay.Ball.FLIGHT or play.flight.is_empty():
+		return Vector3.ZERO
+	var from: Vector3 = play.flight["from"]
+	var to: Vector3 = play.flight["to"]
+	var along := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	if along.length() < CROW_HOP_THROW:
+		return Vector3.ZERO
+	var since := play.time - float(play.flight["release"])
+	return along.normalized() * CROW_HOP * smoothstep(-CROW_HOP_TIME - PlayAnimator.ARM_TIME, -PlayAnimator.ARM_TIME, since)
 
 
 ## Where the fielder making an AI play is: running flat out at the spot he

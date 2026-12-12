@@ -861,9 +861,16 @@ func _drain_play_events() -> void:
 func _field_focus(t: float) -> Vector3:
 	var ball := _play.ball_position() if _play != null else _bip.trajectory.position_at(t)
 	var focus := Vector3(ball.x, 0.0, ball.z)
+	# Frame the ball with whoever is going for it.
 	if _live != null and not _live.is_secured() and _live.controlled >= 0:
 		focus = focus.lerp(_live.positions[_live.controlled], 0.5)
-	focus = focus.lerp(Vector3(0.0, 0.0, -30.0), 0.35)
+	elif _play != null and _play.ball == LivePlay.Ball.LOOSE and _bip.fielding.has_fielder():
+		var chaser := _view.fielder_position(_bip.fielding.fielder_index)
+		focus = focus.lerp(Vector3(chaser.x, 0.0, chaser.z), 0.4)
+	# Leaning toward the infield keeps the runners in the shot; a deep play
+	# leans less (it framed empty grass).
+	var deep := clampf((focus.length() - 40.0) / 50.0, 0.0, 1.0)
+	focus = focus.lerp(Vector3(0.0, 0.0, -30.0), lerpf(0.35, 0.12, deep))
 	focus.y = ball.y  # the camera tilts up to keep a fly ball in frame
 	return focus
 
