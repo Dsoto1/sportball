@@ -2774,3 +2774,12 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   throwing hand until then; the release flash at less than half the size.
   Presentation only, except `catch_height` (a new field); the fielding
   and play models are unchanged.
+- **Fielding pass 2 (2026-12-12):** fielders other than the one with
+  the ball now head for their spot at a sprint at most (the fielder who
+  threw snapped back to his position, a cover to his bag); throws over
+  32 m get a 1.4 m crow hop toward the target over the 0.3 s before the
+  arm comes through (`MatchView._crow_hop`; the ball still leaves from
+  the play's spot); the field camera frames the ball with the fielder
+  going for it and leans less toward the infield on deep plays.
+  Rendered at game speed (`broadcast`): infield plays read clearly,
+  fielders ~25 px tall.

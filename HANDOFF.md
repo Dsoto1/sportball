@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 230 headless tests.
+(`presentation/`, `ui/`, `app/`). 231 headless tests.
 
 ## Owner's standing rules (do not break these)
 
