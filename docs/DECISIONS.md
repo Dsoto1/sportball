@@ -2747,3 +2747,30 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   camera: from the other batter's box the bat at contact points straight
   at it and reads as vertical, so `playtest_bot.gd ... contact` now shoots
   from the pitcher's side and logs each frame's bat angle.
+- **Fielding pass 1 (2026-12-12, owner: "show me a full swing from the
+  broadcast camera. We should also improve fielding immensely"):**
+  recorded at game speed (`playtest_bot.gd ... home broadcast`), the
+  first ball in play showed: the camera cut away the instant the bat met
+  the ball (the swing was never seen from the broadcast camera), then
+  swooped from the plate down to the mound and up; the field camera sat
+  50 m off (fielders ~10 px tall); the release flash hid the batter.
+  Reading the code: fielders always faced the ball (sideways and
+  backwards running under a forward run cycle); base covers and the
+  cutoff man moved a fixed step a frame (19 m/s at 60 fps, 3x a
+  fielder); an AI fielder glided at whatever pace reached the ball just
+  as it arrived; the catch height was zeroed before the pose read it, so
+  no fielder ever reached up; the throw's arm finished up to 0.5 s before
+  the ball left. Now: the shot holds 0.4 s through the swing
+  (`MatchView.SWING_HOLD`) and cuts, framed, to a field camera at half
+  the distance (pulls back at most 15% on deep balls); fielders turn
+  (9 rad/s) to face where they run above 1.5 m/s, else the ball, and the
+  thrower squares to his target; a 0.35 s first step to full speed
+  (`FIRST_STEP`), the AI chaser at his own rated speed to the spot and
+  settling under a routine ball, never late (the play's timing is still
+  the model's); covers and cutoff at 1.15x run speed; a chest-high glove
+  for routine catches (`Pose.CATCH`), `FieldingResult.catch_height`
+  for the high/low choice; the throw cocked while he sets, the arm
+  through on the release (`PlayAnimator.throw_progress`), the ball in the
+  throwing hand until then; the release flash at less than half the size.
+  Presentation only, except `catch_height` (a new field); the fielding
+  and play models are unchanged.

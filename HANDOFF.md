@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 229 headless tests.
+(`presentation/`, `ui/`, `app/`). 230 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -90,7 +90,7 @@ More tools added 2026-11-02..04:
 |---|---|
 | `mocap_check.gd -- out.png <Mixamo clip> [frames] [from to] [yaw:<deg>] [hands]` | A Mixamo clip baked onto a player, raw (no bat or grip). |
 | `batter_closeup.gd ... swing <style> [chest\|rear\|pitcher] [hands] [bunt\|strike\|walkup\|umpire\|sideline [dugouts]]` | The batter's swing close-ups, plus bunt, called-strike step-out, walk-up, umpire and on-deck/dugout views. `GRIP_PROBE=1` prints grip offsets. |
-| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the pitcher's side (bat seen full length), through the follow-through, and logs each frame's bat angle (`CONTACT ... deg from level`); `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
+| `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the pitcher's side (bat seen full length), through the follow-through, and logs each frame's bat angle (`CONTACT ... deg from level`); `broadcast` (with `home`) records three balls in play at game speed from the game's cameras, from the pitch to the end of the play (bc_<n>_<frame>.png, every 2nd frame: `ffmpeg -framerate 30 -i bc_1_%04d.png`; only the pitches are drawn, so a play takes ~10-25 min); `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
@@ -116,6 +116,11 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-12: fielding pass 1** (owner: "improve fielding immensely"):
+  swing held on the broadcast camera, closer field camera, fielders run
+  facing where they go, AI fielders sprint and settle, covers at real
+  speed, chest catches, throws synced to the release (see DECISIONS).
 
 - **2026-12-12: wrists held in range; power swing stands further off the
   plate** (see DECISIONS).
