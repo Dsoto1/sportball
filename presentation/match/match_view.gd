@@ -1209,7 +1209,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.turn_toward(_ball.position, delta)
 		var catch_pose := PlayAnimator.catch_pose(play.time, fielding) if i == fielding.fielder_index else -1
 		if i == thrower:
-			actor.animate(ActorView.Pose.THROW, delta, 0.0, false, _animator.thrower_progress)
+			var throw_pose := ActorView.Pose.RELAY if _animator.thrower_relay else ActorView.Pose.THROW
+			actor.animate(throw_pose, delta, 0.0, false, _animator.thrower_progress)
 		elif i == receiver:
 			actor.animate(ActorView.Pose.CATCH, delta)
 		elif catch_pose >= 0:

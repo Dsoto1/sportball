@@ -11,6 +11,8 @@ const TAG_TIME := 0.35
 ## (set and cocked before that), then follows through.
 const ARM_TIME := 0.25
 const FOLLOW_TIME := 0.35
+## A throw let go this soon after the thrower caught one is a relay.
+const RELAY_WINDOW := 0.2
 const SLIDE_DISTANCE := 4.5
 const SLIDE_BALL_RANGE := 6.0
 const RUNDOWN_RANGE := 12.0
@@ -31,6 +33,9 @@ var holder_speed := 0.0
 ## Set while a throw animation plays on the actor who let it go.
 var thrower_cover := -2
 var thrower_progress := 0.0
+## The throw is a relay: caught and thrown on in one motion (the Relay
+## move, thrower_progress on its timeline).
+var thrower_relay := false
 ## Runner the rundown is about, or &"" when none is on.
 var rundown_runner: StringName = &""
 
@@ -41,6 +46,8 @@ var _turn_until := {}
 var _in_rundown := {}
 var _tag_until := -INF
 var _throw_release := -INF
+var _caught_at := -INF
+var _caught_cover := -2
 var _last_holder_pos := Vector3.ZERO
 var _last_time := 0.0
 
@@ -81,9 +88,14 @@ func update(play: LivePlay) -> void:
 		var e: Dictionary = play.events[_event_cursor]
 		_event_cursor += 1
 		match e["type"]:
+			"throw_caught":
+				_caught_at = play.time
+				_caught_cover = e["base"]
+				holder_cover = e["base"]
 			"throw":
 				thrower_cover = holder_cover
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
+				thrower_relay = thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW
 			"out":
 				if e["kind"] == PlayOutcome.OUT_TAG:
 					_tag_until = play.time + TAG_TIME
@@ -118,7 +130,10 @@ func update(play: LivePlay) -> void:
 		holder_pose = ActorView.Pose.CHASE
 	else:
 		holder_pose = ActorView.Pose.IDLE
-	thrower_progress = throw_progress(play.time - _throw_release)
+	if thrower_relay:
+		thrower_progress = relay_progress(play.time - _throw_release, _throw_release - _caught_at)
+	else:
+		thrower_progress = throw_progress(play.time - _throw_release)
 	if play.time - _throw_release > FOLLOW_TIME:
 		thrower_cover = -2
 
@@ -148,6 +163,16 @@ static func throw_progress(since: float) -> float:
 	var release := BaseballMoves.THROW_RELEASE
 	if since < 0.0:
 		return release * clampf(1.0 + since / ARM_TIME, 0.0, 1.0)
+	return lerpf(release, 1.0, clampf(since / FOLLOW_TIME, 0.0, 1.0))
+
+
+## The relay move's progress `since` seconds after the release, for a
+## catch `windup` seconds before it: catch to release spread over the
+## windup, then the follow-through.
+static func relay_progress(since: float, windup: float) -> float:
+	var release := BaseballMoves.RELAY_RELEASE
+	if since < 0.0:
+		return release * clampf(1.0 + since / maxf(windup, 0.01), 0.0, 1.0)
 	return lerpf(release, 1.0, clampf(since / FOLLOW_TIME, 0.0, 1.0))
 
 

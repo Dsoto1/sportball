@@ -79,6 +79,34 @@ func test_throw_sets_a_short_throw_cue() -> void:
 	check_eq(anim.thrower_cover, -2, "throw cue clears afterwards")
 
 
+func test_cutoff_man_pivots_and_throws_in_one_motion() -> void:
+	var traj := BallTrajectory.simulate(40.0, 35.0, 0.0, tuning())
+	var bases: Array[StringName] = [&"", &"", &"r3"]
+	var play := LivePlay.new(bases, &"bat", 0, 35.0, traj, _fielded(Vector3(0, 0, -95), 4.0, true), tuning(), true)
+	play.human_defense = true
+	var anim := PlayAnimator.new()
+	while play.ball != LivePlay.Ball.HELD and play.time < 8.0:
+		play.step(tuning().sim_play_step)
+		anim.update(play)
+	play.step(tuning().sim_play_step, {"throw": 4})
+	anim.update(play)
+	check(not anim.thrower_relay, "the outfielder's own throw is a plain throw")
+	var relayed := false
+	var last := -1.0
+	while not play.is_done() and play.time < 15.0:
+		play.step(tuning().sim_play_step)
+		anim.update(play)
+		if anim.thrower_cover == LivePlay.CUTOFF:
+			relayed = true
+			check(anim.thrower_relay, "the cutoff man relays it")
+			check(anim.thrower_progress >= last - 0.001, "the relay only moves forward")
+			last = anim.thrower_progress
+	check(relayed, "the cutoff man threw it on")
+	check(last > 0.9, "into the follow-through")
+	check_near(PlayAnimator.relay_progress(-1.0, 0.3), 0.0, 0.001, "glove up before the catch")
+	check_near(PlayAnimator.relay_progress(0.0, 0.3), BaseballMoves.RELAY_RELEASE, 0.001, "out of the hand on the release")
+
+
 func test_runner_slides_into_a_close_play() -> void:
 	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
 	var bases: Array[StringName] = [&"r1", &"", &""]

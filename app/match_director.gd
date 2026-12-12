@@ -17,6 +17,8 @@ const WINDUP_TIME := 0.7
 const CLEAN_RELEASE := 0.08
 const SLOWMO_TIME := 0.55
 const SLOWMO_SCALE := 0.3
+## How far the field camera leans from a thrown ball toward where it is going.
+const THROW_FRAME_LEAN := 0.5
 const SLOWMO_EASE := 0.2
 ## The strikeout's beat: a short slow-down as the K lands.
 const K_SLOWMO_TIME := 0.5
@@ -867,6 +869,11 @@ func _field_focus(t: float) -> Vector3:
 	elif _play != null and _play.ball == LivePlay.Ball.LOOSE and _bip.fielding.has_fielder():
 		var chaser := _view.fielder_position(_bip.fielding.fielder_index)
 		focus = focus.lerp(Vector3(chaser.x, 0.0, chaser.z), 0.4)
+	elif _play != null and _play.ball == LivePlay.Ball.FLIGHT:
+		# A throw: frame where it is going, so a long one in from the wall
+		# shows the man taking it, not empty grass behind the ball.
+		var to: Vector3 = _play.flight["to"]
+		focus = focus.lerp(Vector3(to.x, 0.0, to.z), THROW_FRAME_LEAN)
 	# Leaning toward the infield keeps the runners in the shot; a deep play
 	# leans less (it framed empty grass).
 	var deep := clampf((focus.length() - 40.0) / 50.0, 0.0, 1.0)

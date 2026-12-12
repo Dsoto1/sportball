@@ -12,6 +12,8 @@ const SWING_CONTACT := 0.42
 const PITCH_RELEASE := 1.0
 const PITCH_LENGTH := 1.5
 const THROW_RELEASE := 0.3
+## Where the ball leaves the hand in the relay move.
+const RELAY_RELEASE := 0.62
 
 static var _library: AnimationLibrary
 
@@ -330,6 +332,14 @@ static var GATHER := _with(READY, {
 	"drop": 0.18, "hips": Vector3(18, 0, 0), "chest": Vector3(10, 0, 0), "head": Vector3(-20, 0, 0),
 	"hand_l": P(-0.08, 1.05, 0.32), "hand_r": P(0.06, 1.05, 0.3),
 })
+# A relay man's pivot: ball out of the glove at the chest while he turns,
+# the throwing-side foot stepping round behind and the head already on the
+# target.
+static var RELAY_PIVOT := _with(GATHER, {
+	"drop": 0.14, "hips": Vector3(10, -35, 0), "chest": Vector3(4, -10, 0), "head": Vector3(-10, 40, 0),
+	"foot_r": P(0.1, 0.1, -0.2), "toe_r": -40.0,
+	"hand_r": P(0.2, 1.2, 0.1), "elbow_r": P(1, -0.3, -0.2),
+})
 static var CATCH_HIGH := {
 	"hips": Vector3(-4, 0, 0), "chest": Vector3(-10, 10, 0), "head": Vector3(30, 0, 0),
 	"foot_l": P(-0.14, 0.14, 0.06), "foot_r": P(0.16, 0.12, -0.08),
@@ -418,6 +428,9 @@ static var MOVES := {
 	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},
 	"Catch_High": {"keys": [[0.0, READY], [0.25, CATCH_HIGH], [0.6, CATCH_HIGH]]},
 	"Catch": {"keys": [[0.0, READY], [0.22, CATCH_MID], [0.6, CATCH_MID]]},
+	# Scrubbed from the catch to the release (RELAY_RELEASE) and on through:
+	# glove up, the pivot and transfer, cocked, over the top, through.
+	"Relay": {"keys": [[0.0, CATCH_MID], [0.18, RELAY_PIVOT], [0.42, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	# Played from CATCH_LEAD (0.3 s) before the ball is gloved: on the belly
 	# by then, up on a knee ~0.65 s later (dive_recovery is 0.7), ready by
 	# 1.2 if nothing else has taken over.

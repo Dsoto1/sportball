@@ -7,7 +7,7 @@ extends Node3D
 ## Gameplay decides where everyone is; this only picks a clip per pose,
 ## matches run cycles to speed and keeps the glove on the hand. Visual only.
 
-enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH }
+enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY }
 
 const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
@@ -516,6 +516,8 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				_play(&"Jog_Fwd", maxf(speed / JOG_SPEED, 0.6))
 		Pose.THROW:
 			_scrub("Throw", progress, 1.0)
+		Pose.RELAY:
+			_scrub("Relay", progress, 1.0)
 		Pose.SWING:
 			if BaseballMoves.has_mocap():
 				var sw := BaseballMoves.swing_for(style)
