@@ -1260,7 +1260,7 @@ func _process(delta: float) -> void:
 			goal *= 0.45
 		else:
 			# Pull back as the play goes deep.
-			goal *= lerpf(0.9, 1.5, clampf(flat.length() / 100.0, 0.0, 1.0))
+			goal *= lerpf(0.9, 1.15, clampf(flat.length() / 100.0, 0.0, 1.0))
 		goal += flat
 		target += flat + Vector3.UP * clampf(focus.y, 0.0, 30.0) * 0.6
 	if _cut_now:

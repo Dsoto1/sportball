@@ -79,7 +79,9 @@ func release(at: Vector3, color: Color, strength: float) -> void:
 	if reduce_flashes or strength < 0.2:
 		return
 	var spec: Array = CONTACT[0]
-	var fx := _spawn(spec[0], at, float(spec[1]) * lerpf(0.35, 0.75, strength))
+	# Small: from the broadcast camera the hand is right in line with the
+	# plate, and a big burst hid the batter's swing.
+	var fx := _spawn(spec[0], at, float(spec[1]) * lerpf(0.15, 0.32, strength))
 	if fx != null:
 		_tint(fx, color.lightened(0.5), color)
 
