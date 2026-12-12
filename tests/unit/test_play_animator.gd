@@ -142,3 +142,17 @@ func test_long_throws_get_a_crow_hop_toward_the_target() -> void:
 	check(hop.normalized().dot(Vector3(30, 0, 70).normalized()) > 0.99, "toward the target")
 	play.flight = {"from": Vector3(-9, 0, -20), "to": Vector3(-19, 0, -19), "release": 2.0}
 	check_eq(MatchView._crow_hop(play), Vector3.ZERO, "no hop on a short throw")
+
+
+func test_ai_fielder_reaches_the_ball_and_a_diver_lunges_the_last_of_it() -> void:
+	var view := MatchView.new()
+	view.tuning = tuning()
+	var start := Vector3(0, 0, -40)
+	var f := _fielded(Vector3(12, 0, -40), 1.8)
+	var since := f.secure_time - tuning().fielder_reaction
+	check(view._chase_position(start, f, since, 6.2).distance_to(f.secure_point) < 0.01, "at the ball when he gloves it")
+	f.is_dive = true
+	var before := view._chase_position(start, f, since - MatchView.DIVE_LUNGE_TIME - 0.02, 6.2)
+	check(before.distance_to(f.secure_point) > tuning().dive_reach - 0.05, "still a dive away before he leaves his feet")
+	check(view._chase_position(start, f, since, 6.2).distance_to(f.secure_point) < 0.01, "lunged onto it")
+	view.free()

@@ -315,11 +315,20 @@ static var READY := {
 	"elbow_l": P(-1, 0, 0), "elbow_r": P(1, 0, 0),
 }
 static var READY_BOB := _with(READY, {"drop": 0.17, "hand_l": P(-0.2, 0.67, 0.36), "hand_r": P(0.2, 0.67, 0.36)})
+# Down to the dirt: feet wide, glove out in front of the glove-side foot,
+# the bare hand over it.
 static var SCOOP := _with(READY, {
-	"drop": 0.36, "hips": Vector3(38, 0, 0), "chest": Vector3(22, 0, 0), "head": Vector3(-40, 0, 0),
-	"foot_l": P(-0.36, 0.1, 0.1), "foot_r": P(0.36, 0.1, -0.06),
-	"hand_l": P(-0.04, 0.2, 0.62), "hand_r": P(0.1, 0.26, 0.56),
+	"drop": 0.42, "hips": Vector3(52, 0, 0), "chest": Vector3(30, 0, 0), "head": Vector3(-50, 0, 0),
+	"foot_l": P(-0.4, 0.1, 0.12), "foot_r": P(0.4, 0.1, -0.08),
+	"knee_l": P(-0.5, 0, 1), "knee_r": P(0.5, 0, 1),
+	"hand_l": P(-0.06, 0.1, 0.6), "hand_r": P(0.08, 0.22, 0.52),
 	"elbow_l": P(-1, 0, 0.2), "elbow_r": P(1, 0, 0.2),
+})
+# Up out of the scoop with the ball, glove and hand together at the chest,
+# ready to throw.
+static var GATHER := _with(READY, {
+	"drop": 0.18, "hips": Vector3(18, 0, 0), "chest": Vector3(10, 0, 0), "head": Vector3(-20, 0, 0),
+	"hand_l": P(-0.08, 1.05, 0.32), "hand_r": P(0.06, 1.05, 0.3),
 })
 static var CATCH_HIGH := {
 	"hips": Vector3(-4, 0, 0), "chest": Vector3(-10, 10, 0), "head": Vector3(30, 0, 0),
@@ -341,6 +350,28 @@ static var DIVE := {
 	"knee_l": P(0, -1, 0), "knee_r": P(0, -1, 0),
 	"hand_l": P(-0.2, 0.42, 1.05), "elbow_l": P(-1, 0, 0),
 	"hand_r": P(0.25, 0.3, 0.5), "elbow_r": P(1, 0, 0),
+}
+# The dive, in order: the load (sinks and leans, the glove-side foot
+# pushing), the launch (body stretched out low, glove first), flat on the
+# belly (DIVE), up on a knee, then back to ready.
+static var DIVE_LOAD := _with(READY, {
+	"drop": 0.2, "hips": Vector3(35, 0, -8), "chest": Vector3(22, 0, 0), "head": Vector3(-40, 0, 0),
+	"foot_l": P(-0.36, 0.1, 0.3), "foot_r": P(0.3, 0.1, -0.25),
+	"hand_l": P(-0.2, 0.55, 0.6), "hand_r": P(0.2, 0.6, 0.4),
+})
+static var DIVE_LAUNCH := {
+	"drop": 0.28, "hips": Vector3(72, 0, -12), "chest": Vector3(8, 0, 0), "head": Vector3(-60, 0, 0),
+	"foot_l": P(-0.15, 0.55, -0.55), "foot_r": P(0.2, 0.4, -0.7),
+	"knee_l": P(0, -1, 0), "knee_r": P(0, -1, 0),
+	"hand_l": P(-0.2, 0.7, 1.0), "elbow_l": P(-1, 0, 0),
+	"hand_r": P(0.25, 0.55, 0.6), "elbow_r": P(1, 0, 0),
+}
+static var DIVE_KNEE := {
+	"drop": 0.42, "hips": Vector3(15, 0, 0), "chest": Vector3(20, 0, 0), "head": Vector3(-20, 0, 0),
+	"foot_l": P(-0.25, 0.1, 0.35), "knee_l": P(0, 0, 1),
+	"foot_r": P(0.25, 0.08, -0.45), "knee_r": P(0, -1, 0.3),
+	"hand_l": P(-0.25, 0.75, 0.3), "elbow_l": P(-1, 0, 0),
+	"hand_r": P(0.2, 0.85, 0.2), "elbow_r": P(1, 0, 0),
 }
 static var TAG_DOWN := _with(READY, {
 	"drop": 0.34, "hips": Vector3(40, 0, 0), "chest": Vector3(20, 0, 0), "head": Vector3(-40, 0, 0),
@@ -382,10 +413,15 @@ static var MOVES := {
 	"Pitch": {"keys": [[0.0, SET], [0.4, KICK], [0.72, COCK], [PITCH_RELEASE, RELEASE], [PITCH_LENGTH, FOLLOW]]},
 	"Throw": {"keys": [[0.0, THROW_COCK], [THROW_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	"Ready": {"keys": [[0.0, READY], [0.7, READY_BOB], [1.4, READY]], "loop": true},
-	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.6, SCOOP]]},
+	# Played from CATCH_LEAD (0.3 s) before he has it: down by then, up into
+	# the gather as he comes out of it.
+	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},
 	"Catch_High": {"keys": [[0.0, READY], [0.25, CATCH_HIGH], [0.6, CATCH_HIGH]]},
 	"Catch": {"keys": [[0.0, READY], [0.22, CATCH_MID], [0.6, CATCH_MID]]},
-	"Dive": {"keys": [[0.0, READY], [0.18, DIVE], [0.8, DIVE]]},
+	# Played from CATCH_LEAD (0.3 s) before the ball is gloved: on the belly
+	# by then, up on a knee ~0.65 s later (dive_recovery is 0.7), ready by
+	# 1.2 if nothing else has taken over.
+	"Dive": {"keys": [[0.0, READY], [0.1, DIVE_LOAD], [0.22, DIVE_LAUNCH], [0.32, DIVE], [0.7, DIVE], [0.95, DIVE_KNEE], [1.2, READY]]},
 	"Tag": {"keys": [[0.0, READY], [0.12, TAG_DOWN], [0.35, TAG_DOWN], [0.6, READY]]},
 	"Catcher": {"keys": [[0.0, CATCHER], [1.0, _with(CATCHER, {"drop": 0.52})], [2.0, CATCHER]], "loop": true},
 	"Lead": {"keys": [[0.0, LEAD], [0.5, LEAD_SHUFFLE], [1.0, LEAD]], "loop": true},

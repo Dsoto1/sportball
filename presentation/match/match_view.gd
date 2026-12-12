@@ -88,6 +88,14 @@ const FOCUS_EASE := 0.28
 ## cutoff man hurry a little past a normal run.
 const FIRST_STEP := 0.35
 const COVER_HURRY := 1.15
+## A throw's receiver shows his glove this long before it arrives (s).
+const RECEIVE_LEAD := 0.35
+## The fielder with the ball closes on where the play holds it at up to
+## this (m/s).
+const HOLDER_CATCH_UP := 12.0
+## A diver leaves his feet this long before he gloves it (the Dive move's
+## launch, 0.22 s in, is CATCH_LEAD 0.3 s before the catch).
+const DIVE_LUNGE_TIME := 0.12
 ## Throws this long (m) get a crow hop of CROW_HOP m over CROW_HOP_TIME s.
 const CROW_HOP_THROW := 32.0
 const CROW_HOP := 1.4
@@ -1057,7 +1065,9 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 		var since := maxf(t - tuning.fielder_reaction, 0.0)
 		var speed := bip.fielders[i].speed if i < bip.fielders.size() else tuning.fielder_speed
 		if i == holder:
-			actor.position = play.holder_pos + _crow_hop(play)
+			# Quick, but no jump: a human's diving catch or a cover taking a
+			# throw a step off where the play holds the ball.
+			actor.position = actor.position.move_toward(play.holder_pos + _crow_hop(play), HOLDER_CATCH_UP * frame)
 			continue
 		if live != null and not secured:
 			actor.position = live.positions[i]
@@ -1152,15 +1162,23 @@ static func _crow_hop(play: LivePlay) -> Vector3:
 
 
 ## Where the fielder making an AI play is: running flat out at the spot he
-## gloves it (stopping a glove's reach short), there early on a routine
-## ball and settling under it, never late (the play's timing is the
-## model's).
+## gloves it (where the play holds him once he has it, so no jump), there
+## early on a routine ball and settling under it, never late (the play's
+## timing is the model's). A diver runs to a dive's length short and
+## lunges the rest as he leaves his feet.
 func _chase_position(start: Vector3, fielding: FieldingResult, since: float, speed: float) -> Vector3:
-	var goal := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z).move_toward(start, tuning.catch_reach)
+	var spot := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z)
+	var lunge := tuning.dive_reach if fielding.is_dive else 0.0
+	var goal := spot.move_toward(start, lunge)
 	var need := start.distance_to(goal)
-	var window := maxf(fielding.secure_time - tuning.fielder_reaction, 0.01)
+	var window := maxf(fielding.secure_time - tuning.fielder_reaction - DIVE_LUNGE_TIME, 0.01) if fielding.is_dive \
+		else maxf(fielding.secure_time - tuning.fielder_reaction, 0.01)
 	var run := maxf(_run_distance(since, speed), need * clampf(since / window, 0.0, 1.0))
-	return start.move_toward(goal, minf(run, need))
+	var at := start.move_toward(goal, minf(run, need))
+	if fielding.is_dive:
+		var t := since + tuning.fielder_reaction
+		at = at.move_toward(spot, lunge * smoothstep(fielding.secure_time - DIVE_LUNGE_TIME, fielding.secure_time, t))
+	return at
 
 
 ## Poses every body for this frame and puts a held ball in the glove.
@@ -1170,6 +1188,12 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		return
 	_animator.update(play)
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
+	# Whoever a throw is coming to gives a target with his glove as it
+	# arrives.
+	var receiver := -1
+	if play.ball == LivePlay.Ball.FLIGHT and not play.flight.get("wild", false) \
+			and play.time > float(play.flight["arrival"]) - RECEIVE_LEAD:
+		receiver = _actor_for_cover(int(play.flight["base"]), fielding, covers, cutoff)
 	for i in _fielders.size():
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
@@ -1186,6 +1210,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		var catch_pose := PlayAnimator.catch_pose(play.time, fielding) if i == fielding.fielder_index else -1
 		if i == thrower:
 			actor.animate(ActorView.Pose.THROW, delta, 0.0, false, _animator.thrower_progress)
+		elif i == receiver:
+			actor.animate(ActorView.Pose.CATCH, delta)
 		elif catch_pose >= 0:
 			actor.animate(catch_pose, delta)
 		elif i == holder:
