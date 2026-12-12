@@ -120,6 +120,18 @@ static func _with(base: Dictionary, changes: Dictionary) -> Dictionary:
 ## The style a player swings with: his own if set, else one that suits him
 ## (big power: leg kick or wrap; quick contact hitters: slap or open;
 ## everyone else spread over classic, crouch and open), steady per player.
+## How much further off the plate than BATTER_SPOT a style stands, m. The
+## power capture (Leg Kick, Bat Wrap) reaches its hands right out over the
+## plate at contact, 0.3 m from a middle pitch, so even steered its bat
+## met the ball on the handle; a step back puts it on the barrel. (Savant's
+## median hitter stands 27.4 in off the plate; this is about 35.)
+const OFF_PLATE := {&"power": 0.2}
+
+
+static func off_plate(style: StringName) -> float:
+	return float(OFF_PLATE.get(BaseballMoves.STYLE_SWING.get(style, &"hit"), 0.0))
+
+
 static func for_player(p: PlayerDef) -> StringName:
 	return SwingProfile.style_for(p)
 

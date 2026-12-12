@@ -72,6 +72,38 @@ func test_bunt_squares_to_the_pitcher() -> void:
 	sk.get_parent().get_parent().free()
 
 
+## Through every captured swing the grip keeps each wrist within a real
+## wrist's range (the captures bend them 60-90 deg sideways), and leaves a
+## wrist already in range as captured.
+func test_wrists_stay_in_range_through_the_swings() -> void:
+	if not BaseballMoves.has_mocap():
+		return
+	var sk := _rig()
+	for key: StringName in BaseballMoves.SWINGS:
+		var s: Array = BaseballMoves.SWINGS[key]
+		var anim := MixamoRetarget.bake(s[0], sk, s[1], float(s[1]) + float(s[3]))
+		var worst := 0.0
+		for i in 15:
+			_pose_at(sk, anim, anim.length * i / 14.0)
+			for side: String in ["l", "r"]:
+				var hand := sk.find_bone("hand_" + side)
+				var rest := sk.get_bone_rest(hand).basis.orthonormalized()
+				var held := BatGrip._wrist_limited(rest, Basis(sk.get_bone_pose_rotation(hand)))
+				var f := (rest.inverse() * held) * Vector3.UP
+				worst = maxf(worst, maxf(absf(rad_to_deg(atan2(f.z, f.y))) - BatGrip.WRIST_DEVIATION, absf(rad_to_deg(atan2(f.x, f.y))) - BatGrip.WRIST_FLEXION))
+		check(worst < 0.5, "%s: wrists within range (%.1f deg over at worst)" % [key, worst])
+	var small := Basis(Vector3(1, 0, 0), deg_to_rad(10.0)) * Basis(Vector3(0, 0, 1), deg_to_rad(20.0))
+	check(BatGrip._wrist_limited(Basis.IDENTITY, small).is_equal_approx(small), "a wrist in range is left as captured")
+	sk.get_parent().get_parent().free()
+
+
+## Leg Kick and Bat Wrap (the power capture, whose hands reach out over the
+## plate) stand further off it; the rest on BATTER_SPOT.
+func test_power_swing_stands_further_off_the_plate() -> void:
+	check(BattingStyles.off_plate(&"leg_kick") > 0.1 and BattingStyles.off_plate(&"wrap") > 0.1, "the power swing steps back")
+	check(BattingStyles.off_plate(&"classic") == 0.0 and BattingStyles.off_plate(&"slap") == 0.0, "the others stand on the spot")
+
+
 ## Where the captured swing will have the bat (BatGrip.captured_bat, read
 ## from the clip's tracks) is where posing the clip puts it.
 func test_captured_bat_read_from_the_clip_matches_the_posed_hands() -> void:
@@ -82,7 +114,12 @@ func test_captured_bat_read_from_the_clip_matches_the_posed_hands() -> void:
 		var swing := MixamoRetarget.bake("Baseball_Hit", sk, 1.12, 1.75, false, lefty)
 		for t: float in [0.1, 0.29, 0.4]:
 			var line := BatGrip.captured_bat(sk, swing, t, lefty)
-			var g := _pose_at(sk, swing, t)
+			_pose_at(sk, swing, t)
+			# The wrists held in range, as the grip holds them.
+			for side: String in ["l", "r"]:
+				var hand := sk.find_bone("hand_" + side)
+				sk.set_bone_pose_rotation(hand, BatGrip._wrist_limited(sk.get_bone_rest(hand).basis.orthonormalized(), Basis(sk.get_bone_pose_rotation(hand))).get_rotation_quaternion())
+			var g := MixamoRetarget._globals(sk)
 			var top := "l" if lefty else "r"
 			var bottom := "r" if lefty else "l"
 			var gb := BatGrip._grip_point_of(sk, bottom, g[sk.find_bone("hand_" + bottom)])

@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 226 headless tests.
+(`presentation/`, `ui/`, `app/`). 228 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -117,6 +117,8 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **2026-12-12: wrists held in range; power swing stands further off the
+  plate** (see DECISIONS).
 - **2026-12-11: bat steered onto the ball, bat and ball in sync, batter
   swings through before he runs** (see Open work 3).
 
@@ -223,9 +225,10 @@ More tools added 2026-11-02..04:
    contact frames were moved to where the bat really meets the ball.
    2026-12-11: the bat is now steered onto the ball at contact (turn up to
    35 deg, hands slide at most 8 cm; see DECISIONS) and the batter swings
-   through before he runs. The leg kick still meets the ball halfway up
-   the bat (sliding further folds his arms into his body). Owner's call
-   pending: 102-108 mph bat speed, pulls more than Savant.
+   through before he runs. 2026-12-12: wrists held within a real wrist's
+   range (the captures bent them 60-90 deg); Leg Kick and Bat Wrap stand
+   0.2 m further off the plate so the ball still meets the barrel. Owner's
+   call pending: 102-108 mph bat speed, pulls more than Savant.
 4. Sakura's waterfall is partly hidden by the towers from low angles.
 5. Dugout props read small from wide shots.
 6. Couldn't confirm in this environment that the flattened field layers

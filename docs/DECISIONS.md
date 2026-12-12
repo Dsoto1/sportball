@@ -2713,3 +2713,22 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   bat is tossed and he eases from the box onto the path over 0.3 s.
   `playtest_bot.gd ... contact` renders three met swings slowed, from the
   other box, through the follow-through.
+- **Wrists held in a real wrist's range (2026-12-12, owner: "those
+  wrists"):** measured from the clips, the captures bend the wrists 60-67
+  deg sideways (thumb/pinky side) at contact and up to 90 deg in the
+  finish; a real wrist goes about 20-35. The grip now holds each hand
+  within 32 deg of deviation and 70 of flexion from the forearm's line
+  (`BatGrip.WRIST_DEVIATION` / `WRIST_FLEXION`, `_wrist_limited`), turning
+  only the fingers' direction back (the roll stays as captured), in the
+  live pose and in `captured_bat`, so the steer aims from the same bat. A
+  joint limit on the raw capture, not a stance correction. Tried first and
+  dropped: swivelling the elbows to line the forearm up with the hand (the
+  bat untouched) barely changed the bend. Holding the wrists moves the
+  bat's meeting point toward the hands (classic 0.68 -> 0.61 m up from the
+  knob, slap 0.57; a looser 45 deg limit gains only 2 cm), and the power
+  capture's (Leg Kick, Bat Wrap) fell onto the handle (0.38): its hands
+  reach out over the plate at contact. So those styles stand 0.2 m further
+  off the plate (`BattingStyles.OFF_PLATE`; about 35 in vs Savant's median
+  27.4), which puts it back on the barrel (0.54). Still from the capture:
+  for about a frame before contact the bat hangs steeply down under level
+  forearms, from the fists' captured roll.

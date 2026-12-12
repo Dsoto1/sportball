@@ -80,6 +80,14 @@ const MAX_BEND := [95.0, 110.0, 90.0]
 ## Wrist extension: the hand bent back from the forearm line (degrees).
 const EXTENSION := 28.0
 const FINGERS := ["index", "middle", "ring", "pinky"]
+## How far a wrist bends from its rest line, degrees: toward the thumb or
+## pinky side (deviation; a real wrist goes about 20-35) and toward the palm
+## or back of the hand (flexion, about 70). The captures bend the wrists
+## 60-67 deg sideways at contact (to 90 in the finish), which snaps the
+## hand off the forearm; past these the hand is brought back toward the
+## forearm (its roll left alone).
+const WRIST_DEVIATION := 32.0
+const WRIST_FLEXION := 70.0
 ## How much of the hand's roll about the forearm the forearm takes.
 const FOREARM_ROLL := 0.8
 
@@ -116,6 +124,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 func _fit_to_hands(sk: Skeleton3D) -> void:
 	var top_side := "l" if lefty else "r"
 	var bottom_side := "r" if lefty else "l"
+	for side: String in ["l", "r"]:
+		var hand := sk.find_bone("hand_" + side)
+		var local := Basis(sk.get_bone_pose_rotation(hand))
+		sk.set_bone_pose_rotation(hand, _wrist_limited(sk.get_bone_rest(hand).basis.orthonormalized(), local).get_rotation_quaternion())
 	var bottom := _grip_point(sk, bottom_side)
 	var top := _grip_point(sk, top_side)
 	var solo := one_hand
@@ -201,12 +213,34 @@ static func captured_bat(sk: Skeleton3D, anim: Animation, t: float, lefty: bool)
 	var cache := {}
 	var hands := {}
 	for side: String in [bottom_side, top_side]:
-		hands[side] = _clip_global(sk, anim, sk.find_bone("hand_" + side), t, cache)
+		var hand := sk.find_bone("hand_" + side)
+		var g := _clip_global(sk, anim, hand, t, cache)
+		# The wrist held within its range, as _fit_to_hands holds it.
+		var arm := _clip_global(sk, anim, sk.get_bone_parent(hand), t, cache).basis.orthonormalized()
+		var local := arm.inverse() * g.basis.orthonormalized()
+		hands[side] = Transform3D(arm * _wrist_limited(sk.get_bone_rest(hand).basis.orthonormalized(), local), g.origin)
 	var bottom := _grip_point_of(sk, bottom_side, hands[bottom_side])
 	var top := _grip_point_of(sk, top_side, hands[top_side])
 	var d := (_fist_axis_of(sk, bottom_side, hands[bottom_side]) + _fist_axis_of(sk, top_side, hands[top_side])).normalized()
 	var mid := (bottom + top) * 0.5
 	return {"bottom": mid - d * d.dot(mid - bottom), "d": d, "hand": (hands[bottom_side] as Transform3D).basis.orthonormalized()}
+
+
+## A hand's local rotation (under its forearm) with the wrist's bend held
+## within WRIST_DEVIATION / WRIST_FLEXION of its rest line. Fingers run
+## +Y, the palm faces +-X and the thumb side is +-Z, so flexion turns the
+## fingers toward X and deviation toward Z.
+static func _wrist_limited(rest: Basis, local: Basis) -> Basis:
+	var bend := rest.inverse() * local
+	var f := (bend * Vector3.UP).normalized()
+	var flex := atan2(f.x, f.y)
+	var dev := atan2(f.z, f.y)
+	var held_flex := clampf(flex, -deg_to_rad(WRIST_FLEXION), deg_to_rad(WRIST_FLEXION))
+	var held_dev := clampf(dev, -deg_to_rad(WRIST_DEVIATION), deg_to_rad(WRIST_DEVIATION))
+	if held_flex == flex and held_dev == dev:
+		return local
+	var g := Vector3(tan(held_flex), 1.0, tan(held_dev)).normalized()
+	return rest * (Basis(Quaternion(f, g)) * bend)
 
 
 ## The steer (skeleton space) that brings a bat on `line` (captured_bat)

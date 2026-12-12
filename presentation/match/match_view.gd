@@ -558,6 +558,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	for i in _fielders.size():
 		var role := StringName(tuning.fielder_ids[i])
 		_fielders[i].relaxed = role != &"p" and role != &"c"
+	batter.style = BattingStyles.for_player(hitter)  # (his spot depends on it)
 	batter.position = _batter_spot()
 	batter.face(batter.position + (Vector3.LEFT if _bats_left else Vector3.RIGHT))  # square to the plate
 	_place_umpire()
@@ -1719,7 +1720,11 @@ func update_scoreboard(state: MatchState) -> void:
 
 
 func _batter_spot() -> Vector3:
-	return Vector3(-BATTER_SPOT.x, BATTER_SPOT.y, BATTER_SPOT.z) if _bats_left else BATTER_SPOT
+	var spot := BATTER_SPOT
+	var batter: ActorView = _runners.get(_batter_id)
+	if batter != null:
+		spot.x -= BattingStyles.off_plate(batter.style)  # (a righty stands at -x)
+	return Vector3(-spot.x, spot.y, spot.z) if _bats_left else spot
 
 
 ## Jersey number over a fielder (position code without a roster).
