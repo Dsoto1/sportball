@@ -17,8 +17,6 @@ const WINDUP_TIME := 0.7
 const CLEAN_RELEASE := 0.08
 const SLOWMO_TIME := 0.55
 const SLOWMO_SCALE := 0.3
-## How far the field camera leans from a thrown ball toward where it is going.
-const THROW_FRAME_LEAN := 0.5
 const SLOWMO_EASE := 0.2
 ## The strikeout's beat: a short slow-down as the K lands.
 const K_SLOWMO_TIME := 0.5
@@ -27,6 +25,8 @@ const MPH := 2.23694
 ## After an early meter press, the rest of the windup takes this share of
 ## WINDUP_TIME per full windup (so at most ~0.2 s).
 const WINDUP_FINISH_SHARE := 0.3
+## How far the field camera leans from a thrown ball toward where it is going.
+const THROW_FRAME_LEAN := 0.5
 ## Hit pause by contact tier (seconds the play clock holds after contact).
 ## A barely-there beat on the barrel (longer read as the game freezing).
 const HIT_STOP := {ContactFeedback.Tier.SOLID: 0.03, ContactFeedback.Tier.SWEET: 0.05}

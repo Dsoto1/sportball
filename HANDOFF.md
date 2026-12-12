@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 232 headless tests.
+(`presentation/`, `ui/`, `app/`). 233 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -117,6 +117,10 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-12: relays and the throw camera**: the cutoff man catches,
+  pivots and throws in one motion; the camera frames where a throw is
+  going (see DECISIONS).
 
 - **2026-12-12: fielding passes 2-3**: no snapping back after throws,
   crow hop on long throws, a real dive, scoop to the dirt, receivers

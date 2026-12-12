@@ -2795,3 +2795,14 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   of three deep balls: the camera follows the ball to the wall and the
   throw back in; fielders at the wall are small (~10 px), so the crow
   hop is covered by its test, not the render.
+- **Relays and the throw camera (2026-12-12):** a throw let go within
+  0.2 s of catching one is a relay (`PlayAnimator.thrower_relay`) and
+  plays the `Relay` move, scrubbed from the catch to the release over the
+  real windup (`relay_progress`): glove up, the ball to the chest while
+  he turns (RELAY_PIVOT), cocked, over the top, through. The field camera
+  leans halfway from a thrown ball toward where it is going
+  (`MatchDirector.THROW_FRAME_LEAN`), so a long throw in from the wall
+  shows the man taking it instead of empty grass. Rendered at game
+  speed: three plays through the cutoff; the camera frames the
+  outfielder and the cutoff man on the way in, then follows the relay
+  home.
