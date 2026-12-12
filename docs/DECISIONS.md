@@ -2783,3 +2783,15 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   going for it and leans less toward the infield on deep plays.
   Rendered at game speed (`broadcast`): infield plays read clearly,
   fielders ~25 px tall.
+- **Fielding pass 3 (2026-12-12):** the dive is a sequence (load, launch
+  glove-first, belly, up to a knee, ready) instead of one held pose, and
+  an AI diver lunges the last of it (`DIVE_LUNGE_TIME`); the scoop takes
+  the glove to the dirt and gathers to the chest; the fielder a throw is
+  going to (cover or cutoff) shows a glove for its last 0.35 s; the
+  catch height is kept (`FieldingResult.catch_height`) so high/low catch
+  poses pick correctly; AI chasers end on the secure point and the
+  holder closes at 12 m/s (no more 0.75-2 m snap at the catch). Poses
+  checked frame by frame with `tools/pose_strip.gd`; game-speed render
+  of three deep balls: the camera follows the ball to the wall and the
+  throw back in; fielders at the wall are small (~10 px), so the crow
+  hop is covered by its test, not the render.
