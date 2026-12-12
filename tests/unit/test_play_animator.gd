@@ -95,18 +95,31 @@ func test_runner_slides_into_a_close_play() -> void:
 	check(slid, "runner from first slides into second on a close play")
 
 
+func test_fielders_take_a_first_step_then_run_flat_out() -> void:
+	var speed := 6.2
+	check_eq(MatchView._run_distance(0.0, speed), 0.0, "not before his first step")
+	var early := MatchView._run_distance(MatchView.FIRST_STEP * 0.5, speed)
+	check(early < speed * MatchView.FIRST_STEP * 0.5, "slower than flat out at first (%.2f m)" % early)
+	var a := MatchView._run_distance(2.0, speed)
+	var b := MatchView._run_distance(3.0, speed)
+	check_near(b - a, speed, 0.001, "flat out after the first step")
+
+
 func test_catch_pose_matches_how_the_ball_is_taken() -> void:
 	var f := FieldingResult.new()
 	f.fielder_index = 5
 	f.secure_time = 2.0
 	f.ready_time = 2.8
-	f.secure_point = Vector3(0, 0.2, -30)
+	f.secure_point = Vector3(0, 0.0, -30)
+	f.catch_height = 0.2
 	var t := 1.0
 	check_eq(PlayAnimator.catch_pose(t, f), -1, "still running to it")
 	t = 1.9
 	check_eq(PlayAnimator.catch_pose(t, f), ActorView.Pose.SCOOP, "scoops a grounder")
-	f.secure_point.y = 2.2
+	f.catch_height = 1.2
 	f.caught_in_air = true
+	check_eq(PlayAnimator.catch_pose(t, f), ActorView.Pose.CATCH, "gloves a routine one at the chest")
+	f.catch_height = 2.2
 	check_eq(PlayAnimator.catch_pose(t, f), ActorView.Pose.CATCH_HIGH, "reaches up for a high one")
 	f.is_dive = true
 	t = 2.6

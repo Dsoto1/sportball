@@ -19,7 +19,10 @@ const CAMERA_SPOTS := {
 	# Over the pitcher's throwing shoulder, close and long-lens: he fills the
 	# lower left, the plate, batter and catcher sit right of center.
 	CameraMode.PITCH: [Vector3(-0.9, 2.35, -25.8), Vector3(0.35, 1.0, 0.0)],
-	CameraMode.FIELD: [Vector3(0.0, 30.0, 40.0), Vector3.ZERO],  # offset from the field focus
+	# Offset from the field focus: high behind the play, looking out over
+	# it, close enough that the fielders read as players (from 50 m they
+	# were dots).
+	CameraMode.FIELD: [Vector3(0.0, 15.0, 24.0), Vector3.ZERO],
 }
 
 var tuning: BaseballTuning
@@ -81,6 +84,17 @@ var _field_focus := Vector3(0.0, 0.0, -42.0)
 var _focus_eased := Vector3(0.0, 0.0, -42.0)
 var _focus_speed := Vector3.ZERO
 const FOCUS_EASE := 0.28
+## Fielders reach full speed over their first step (s); base covers and the
+## cutoff man hurry a little past a normal run.
+const FIRST_STEP := 0.35
+const COVER_HURRY := 1.15
+## Faster than this (m/s) a fielder faces where he runs, else the ball.
+const FACE_RUN_SPEED := 1.5
+## On a ball in play the pitching or batting shot holds through the swing
+## for this long, then cuts (framed, no swoop) to the field camera.
+const SWING_HOLD := 0.4
+var _field_cut_at := -1.0
+var _cut_now := false
 ## The long-ball camera: a deep fly or a home run, followed from the bat
 ## to where it comes down (into the seats for a homer), then the trot.
 var _flight: BallTrajectory
@@ -276,6 +290,7 @@ const CAMERA_FOV := {CameraMode.BAT: 42.0, CameraMode.PITCH: 23.0, CameraMode.FI
 
 func set_camera_mode(mode: CameraMode) -> void:
 	_camera_mode = mode
+	_field_cut_at = -1.0
 	if mode == CameraMode.FIELD or mode == CameraMode.FLIGHT:
 		# A play (a pickoff, the ball in play) takes him out of his set.
 		_pitcher_set = false
@@ -297,7 +312,14 @@ func set_camera_mode(mode: CameraMode) -> void:
 ## leaves the bat, chasing it out over the field, and for a home run a cut
 ## to the wall to watch it drop into the crowd, then the trot from up high.
 ## A non-homer hands back to the field camera at `until` (catch, bounce).
+## Keeps the current shot through the swing's follow-through, then cuts
+## to the field camera already framed on the play.
+func cut_to_field_after_swing() -> void:
+	_field_cut_at = _view_clock + SWING_HOLD
+
+
 func start_flight(traj: BallTrajectory, home_run: bool, until: float = INF, moment: Dictionary = {}) -> void:
+	_field_cut_at = -1.0
 	_flight = traj
 	_flight_moment = moment
 	_flight_hr = home_run
@@ -1019,44 +1041,37 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 			_:
 				holder = covers.get(play.holder_cover, -1)
 	var backup := _backup_fielder(fielding)
+	var frame := get_process_delta_time()
 	for i in _fielders.size():
 		var start := FieldLayout.fielder_spot(i, tuning)
 		var actor := _fielders[i]
 		actor.set_crouch(false)
 		var since := maxf(t - tuning.fielder_reaction, 0.0)
+		var speed := bip.fielders[i].speed if i < bip.fielders.size() else tuning.fielder_speed
 		if i == holder:
 			actor.position = play.holder_pos
-			actor.face(_ball.position)
 		elif i == cutoff:
-			actor.position = actor.position.move_toward(play.covers[LivePlay.CUTOFF], tuning.fielder_speed * 0.05)
-			actor.face(_ball.position)
+			# Out to the cutoff spot at a sprint (a step a frame was 3x that).
+			actor.position = actor.position.move_toward(play.covers[LivePlay.CUTOFF], speed * COVER_HURRY * frame)
 		elif secured and covers.values().has(i):
-			actor.position = actor.position.move_toward(play.covers[covers.find_key(i)], tuning.fielder_speed * 0.05)
-			actor.face(_ball.position)
+			actor.position = actor.position.move_toward(play.covers[covers.find_key(i)], speed * COVER_HURRY * frame)
 		elif live != null:
 			actor.position = live.positions[i]
-			actor.face(_ball.position)
 			if i == live.controlled:
 				_control_ring.position = live.positions[i] + Vector3.UP * 0.05
 		elif i == fielding.fielder_index and not secured:
-			var u := clampf(since / maxf(fielding.secure_time - tuning.fielder_reaction, 0.01), 0.0, 1.0)
-			var goal := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z)
-			actor.position = start.lerp(goal.move_toward(start, tuning.catch_reach), u)
-			actor.face(_ball.position)
+			actor.position = _chase_position(start, fielding, since, speed)
 		elif covers.values().has(i):
-			actor.position = start.move_toward(FieldLayout.base_position(covers.find_key(i)), since * tuning.fielder_speed)
-			actor.face(_ball.position)
+			actor.position = start.move_toward(FieldLayout.base_position(covers.find_key(i)), _run_distance(since, speed))
 		elif i == backup:
 			# The nearest other outfielder backs up the play, behind it.
 			var behind := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z)
 			behind += Vector3(behind.x, 0.0, behind.z).normalized() * 9.0
-			actor.position = start.move_toward(behind, since * tuning.fielder_speed)
-			actor.face(_ball.position)
+			actor.position = start.move_toward(behind, _run_distance(since, speed))
 		else:
 			# Not his ball: a few ready steps toward the play, then hold.
 			var drift := Vector3(_ball.position.x, 0.0, _ball.position.z)
-			actor.position = start.move_toward(drift, minf(since * tuning.fielder_speed * 0.5, 2.5))
-			actor.face(_ball.position)
+			actor.position = start.move_toward(drift, minf(_run_distance(since, speed * 0.5), 2.5))
 	if play != null:
 		for r in play.runners:
 			var actor: ActorView = _runners.get(r.id)
@@ -1092,6 +1107,28 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 	_animate_play(play, fielding, holder, covers, cutoff)
 
 
+## Meters a fielder has run `since` seconds after his first step: up to
+## speed over his first FIRST_STEP seconds, then flat out.
+static func _run_distance(since: float, speed: float) -> float:
+	if since <= 0.0:
+		return 0.0
+	if since < FIRST_STEP:
+		return 0.5 * speed * since * since / FIRST_STEP
+	return speed * (since - 0.5 * FIRST_STEP)
+
+
+## Where the fielder making an AI play is: running flat out at the spot he
+## gloves it (stopping a glove's reach short), there early on a routine
+## ball and settling under it, never late (the play's timing is the
+## model's).
+func _chase_position(start: Vector3, fielding: FieldingResult, since: float, speed: float) -> Vector3:
+	var goal := Vector3(fielding.secure_point.x, 0.0, fielding.secure_point.z).move_toward(start, tuning.catch_reach)
+	var need := start.distance_to(goal)
+	var window := maxf(fielding.secure_time - tuning.fielder_reaction, 0.01)
+	var run := maxf(_run_distance(since, speed), need * clampf(since / window, 0.0, 1.0))
+	return start.move_toward(goal, minf(run, need))
+
+
 ## Poses every body for this frame and puts a held ball in the glove.
 func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers: Dictionary, cutoff: int) -> void:
 	var delta := maxf(get_process_delta_time(), 1.0 / 240.0)
@@ -1101,8 +1138,17 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
 	for i in _fielders.size():
 		var actor := _fielders[i]
-		var moved: float = actor.position.distance_to(_last_actor_pos.get(actor, actor.position)) / delta
+		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
+		var moved: float = step.length() / delta
 		_last_actor_pos[actor] = actor.position
+		# Facing: a thrower squares to his target, a runner looks where he
+		# runs, anyone else watches the ball.
+		if i == thrower and play.ball == LivePlay.Ball.FLIGHT:
+			actor.turn_toward(play.flight["to"], delta, ActorView.TURN_RATE * 2.0)
+		elif moved > FACE_RUN_SPEED:
+			actor.turn_toward(actor.position + step, delta)
+		elif i != holder:
+			actor.turn_toward(_ball.position, delta)
 		var catch_pose := PlayAnimator.catch_pose(play.time, fielding) if i == fielding.fielder_index else -1
 		if i == thrower:
 			actor.animate(ActorView.Pose.THROW, delta, 0.0, false, _animator.thrower_progress)
@@ -1114,6 +1160,10 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.animate(ActorView.Pose.RUN if moved > 0.8 else ActorView.Pose.IDLE, delta, moved)
 	if holder >= 0 and play.ball == LivePlay.Ball.HELD:
 		_ball.position = _fielders[holder].hand_position()
+		_update_shadow()
+	elif thrower >= 0 and play.ball == LivePlay.Ball.FLIGHT and play.time < play.flight["release"]:
+		# Out of the glove into the throwing hand as he sets to throw.
+		_ball.position = _fielders[thrower].ball_position()
 		_update_shadow()
 	for r in play.runners:
 		var actor: ActorView = _runners.get(r.id)
@@ -1185,6 +1235,9 @@ func _process(delta: float) -> void:
 	_update_windup(delta)
 	_update_umpire(delta)
 	_spin_ball()
+	if _field_cut_at >= 0.0 and _view_clock >= _field_cut_at:
+		set_camera_mode(CameraMode.FIELD)
+		_cut_now = true
 	if _camera_mode == CameraMode.FLIGHT and _flight != null:
 		_flight_camera(delta, kick)
 		return
@@ -1196,6 +1249,9 @@ func _process(delta: float) -> void:
 		goal.x = -goal.x  # look over the lefty's shoulder, not through him
 		target.x = -target.x
 	if _camera_mode == CameraMode.FIELD:
+		if _cut_now:
+			_focus_eased = _field_focus
+			_focus_speed = Vector3.ZERO
 		# A rundown pulls the camera in tight on the runner and the ball.
 		_ease_focus(_rundown_focus if _rundown_zoom else _field_focus, delta)
 		var focus := _focus_eased
@@ -1203,10 +1259,14 @@ func _process(delta: float) -> void:
 		if _rundown_zoom:
 			goal *= 0.45
 		else:
-			# Pull back a little as the play goes deep.
-			goal *= lerpf(0.85, 1.15, clampf(flat.length() / 100.0, 0.0, 1.0))
+			# Pull back as the play goes deep.
+			goal *= lerpf(0.9, 1.5, clampf(flat.length() / 100.0, 0.0, 1.0))
 		goal += flat
 		target += flat + Vector3.UP * clampf(focus.y, 0.0, 30.0) * 0.6
+	if _cut_now:
+		_cut_now = false
+		weight = 1.0
+		_camera.fov = CAMERA_FOV[_camera_mode]
 	_camera.position = _camera.position.lerp(goal, weight)
 	if kick > 0.0:
 		_camera.position += Vector3(_shake_rng.randf_range(-1, 1), _shake_rng.randf_range(-1, 1), 0.0) * 0.06 * kick

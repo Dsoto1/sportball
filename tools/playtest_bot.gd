@@ -10,6 +10,10 @@ extends SceneTree
 ## watches the first CONTACT_SWINGS balls the bat meets from the side at a
 ## tenth of the speed, a frame every few ms from the bat's way in to the
 ## ball leaving it (contact_<n>_<frame>.png; pass `home` so the AI bats).
+## `broadcast` (with `home`) records the first BROADCAST_PLAYS swings the
+## bat meets at game speed from the game's own cameras, from the swing
+## through the fielding play, every 2nd frame (bc_<n>_<frame>.png; join
+## with ffmpeg at 30 fps).
 ## Headless works for logic; screenshots need a rendering display.
 
 const FRAME := 1.0 / 60.0
@@ -44,6 +48,14 @@ var _contacts := 0
 var _watching := -1.0
 var _watch_frame := 0
 var _side_cam: Camera3D
+## With `broadcast`: plays recorded so far, frames into the current one.
+const BROADCAST_PLAYS := 3
+const BROADCAST_TAIL := 1.0
+var _bc_plays := 0
+var _bc_frame := -1
+var _bc_tail := 0.0
+var _bc_tick := 0
+var _bc_buffer: Array[Image] = []
 
 
 func _initialize() -> void:
@@ -76,6 +88,8 @@ func _process(delta: float) -> bool:
 	_events_down.clear()
 	_elapsed += delta
 	if OS.get_cmdline_user_args().has("contact") and _watch_contact():
+		return true
+	if OS.get_cmdline_user_args().has("broadcast") and _record_broadcast(delta):
 		return true
 	_drive()
 	if _director.state.game_over or _elapsed >= _sim_seconds:
@@ -263,6 +277,53 @@ func _watch_contact() -> bool:
 		Engine.time_scale = 1.0
 		view._camera.make_current()
 		return _contacts >= CONTACT_SWINGS
+	return false
+
+
+## Draws each pitch from the moment it is thrown (the rest of the match
+## runs undrawn, much faster), keeping its frames only if the bat puts the
+## ball in play, then records through the play's end; true once
+## BROADCAST_PLAYS are done.
+func _record_broadcast(delta: float) -> bool:
+	var c: ContactResult = _director._contact
+	var phase := _director.current_phase()
+	var live := phase == MatchDirector.Phase.PITCH_FLIGHT or phase == MatchDirector.Phase.CALL \
+		or phase == MatchDirector.Phase.BALL_IN_PLAY
+	if _bc_frame < 0:
+		# Not recording yet: draw the pitch, buffer it.
+		# From the pitch leaving the hand (each drawn frame is slow here, so
+		# not the windup) to the call.
+		var drawn := phase == MatchDirector.Phase.PITCH_FLIGHT or (phase == MatchDirector.Phase.CALL and c != null and c.outcome == ContactResult.Outcome.IN_PLAY)
+		RenderingServer.render_loop_enabled = drawn
+		if not drawn:
+			_bc_buffer.clear()
+			return false
+		_bc_tick += 1
+		if _bc_tick % 2 == 0:
+			_bc_buffer.append(root.get_texture().get_image())
+			if _bc_buffer.size() > 60:
+				_bc_buffer.pop_front()
+		if c != null and c.outcome == ContactResult.Outcome.IN_PLAY and phase != MatchDirector.Phase.CALL:
+			_bc_plays += 1
+			_bc_frame = 0
+			_bc_tail = BROADCAST_TAIL
+			for image in _bc_buffer:
+				image.save_png(_shot_dir.path_join("bc_%d_%04d.png" % [_bc_plays, _bc_frame / 2]))
+				_bc_frame += 2
+			_bc_buffer.clear()
+		elif c != null and c.outcome != ContactResult.Outcome.IN_PLAY and phase == MatchDirector.Phase.CALL:
+			_bc_buffer.clear()
+		return false
+	if not live:
+		_bc_tail -= delta
+	if _bc_frame % 2 == 0:
+		root.get_texture().get_image().save_png(_shot_dir.path_join("bc_%d_%04d.png" % [_bc_plays, _bc_frame / 2]))
+	_bc_frame += 1
+	if _bc_tail <= 0.0 or _bc_frame > 60 * 20:
+		print("[bot] broadcast play %d: %d frames" % [_bc_plays, _bc_frame / 2])
+		_bc_frame = -1
+		_bc_buffer.clear()
+		return _bc_plays >= BROADCAST_PLAYS
 	return false
 
 

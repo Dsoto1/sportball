@@ -80,6 +80,10 @@ func test_routine_fly_to_center_fielder() -> void:
 	check_eq(f.fielder_id, &"cf", "center fielder")
 	check(f.caught_in_air, "caught")
 	check(not f.is_dive, "routine, no dive")
+	# The glove height survives (the spot itself is on the ground), so the
+	# catch is shown at the right height.
+	check_eq(f.secure_point.y, 0.0, "spot on the ground")
+	check(f.catch_height > 0.3 and f.catch_height <= tuning().catch_max_height, "gloved in the air (%.2f m)" % f.catch_height)
 
 
 func test_grounder_to_short_fielded_on_ground() -> void:

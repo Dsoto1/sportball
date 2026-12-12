@@ -327,6 +327,13 @@ static var CATCH_HIGH := {
 	"hand_l": P(-0.12, 1.95, 0.16), "elbow_l": P(-1, 0, 0),
 	"hand_r": P(0.06, 1.8, 0.2), "elbow_r": P(1, 0, 0),
 }
+# A routine catch at the chest: glove out in front, the bare hand beside it
+# to cover the ball.
+static var CATCH_MID := _with(READY, {
+	"drop": 0.06, "hips": Vector3(8, 0, 0), "chest": Vector3(4, 0, 0), "head": Vector3(-8, 0, 0),
+	"hand_l": P(-0.1, 1.28, 0.46), "elbow_l": P(-1, -0.3, 0),
+	"hand_r": P(0.06, 1.22, 0.4), "elbow_r": P(1, -0.3, 0),
+})
 # Glove-side lunge, body flat out toward the ball.
 static var DIVE := {
 	"drop": 0.62, "hips": Vector3(75, 0, -15), "chest": Vector3(10, 0, 0), "head": Vector3(-60, 0, 0),
@@ -377,6 +384,7 @@ static var MOVES := {
 	"Ready": {"keys": [[0.0, READY], [0.7, READY_BOB], [1.4, READY]], "loop": true},
 	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.6, SCOOP]]},
 	"Catch_High": {"keys": [[0.0, READY], [0.25, CATCH_HIGH], [0.6, CATCH_HIGH]]},
+	"Catch": {"keys": [[0.0, READY], [0.22, CATCH_MID], [0.6, CATCH_MID]]},
 	"Dive": {"keys": [[0.0, READY], [0.18, DIVE], [0.8, DIVE]]},
 	"Tag": {"keys": [[0.0, READY], [0.12, TAG_DOWN], [0.35, TAG_DOWN], [0.6, READY]]},
 	"Catcher": {"keys": [[0.0, CATCHER], [1.0, _with(CATCHER, {"drop": 0.52})], [2.0, CATCHER]], "loop": true},

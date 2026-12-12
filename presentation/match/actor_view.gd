@@ -7,7 +7,7 @@ extends Node3D
 ## Gameplay decides where everyone is; this only picks a clip per pose,
 ## matches run cycles to speed and keeps the glove on the hand. Visual only.
 
-enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE }
+enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH }
 
 const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
@@ -80,8 +80,10 @@ const READY_BLEND := 0.35
 const BUILD := Vector3(1.15, 1.08, 1.15)
 ## Ground speed (m/s) the jog and sprint cycles are animated at.
 ## Moves that play once and hold their last frame, by pose.
-const ONE_SHOTS := {Pose.TAG: "Tag", Pose.SLIDE: "Slide", Pose.SCOOP: "Scoop", Pose.CATCH_HIGH: "Catch_High", Pose.DIVE: "Dive"}
+const ONE_SHOTS := {Pose.TAG: "Tag", Pose.SLIDE: "Slide", Pose.SCOOP: "Scoop", Pose.CATCH_HIGH: "Catch_High", Pose.DIVE: "Dive", Pose.CATCH: "Catch"}
 const JOG_SPEED := 3.6
+## How fast a body turns to face where it runs or the ball (rad/s).
+const TURN_RATE := 9.0
 const SPRINT_SPEED := 7.2
 
 var _model: Node3D
@@ -466,6 +468,18 @@ func face(target: Vector3) -> void:
 		look_at(flat, Vector3.UP)
 
 
+## Turns toward `target` at up to `rate` (rad/s): a body turns, it doesn't
+## snap.
+func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void:
+	var to := Vector3(target.x - global_position.x, 0.0, target.z - global_position.z)
+	if to.length() < 0.05:
+		return
+	# look_at aims -Z at the target.
+	var want := atan2(-to.x, -to.z)
+	var diff := wrapf(want - rotation.y, -PI, PI)
+	rotation.y += clampf(diff, -rate * delta, rate * delta)
+
+
 ## Snap back to standing (between plays).
 func reset_pose() -> void:
 	_sway = 0.0
@@ -560,7 +574,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				_play(BaseballMoves.clip("Bunt", _lefty), 1.6)
 		Pose.LEAD:
 			_play(BaseballMoves.clip("Lead", _lefty), 1.0)
-		Pose.TAG, Pose.SLIDE, Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE:
+		Pose.TAG, Pose.SLIDE, Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE, Pose.CATCH:
 			if fresh:
 				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), 1.0, BLEND, true)
 		Pose.DOWN:

@@ -198,6 +198,7 @@ func _secure(i: int, ball: Vector3, airborne: bool, dive: bool) -> void:
 	result.fielder_id = fielders[i].id
 	result.secure_time = time
 	result.secure_point = Vector3(ball.x, 0.0, ball.z)
+	result.catch_height = ball.y
 	result.caught_in_air = airborne
 	result.is_dive = dive
 	result.ready_time = time + (tuning.dive_recovery if dive else 0.0) + trajectory.pickup_delay(time, tuning)

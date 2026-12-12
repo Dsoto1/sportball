@@ -7,7 +7,10 @@ extends RefCounted
 
 const DOWN_TIME := 0.9
 const TAG_TIME := 0.35
-const THROW_TIME := 0.3
+## The throw: the arm comes through over ARM_TIME up to the ball leaving
+## (set and cocked before that), then follows through.
+const ARM_TIME := 0.25
+const FOLLOW_TIME := 0.35
 const SLIDE_DISTANCE := 4.5
 const SLIDE_BALL_RANGE := 6.0
 const RUNDOWN_RANGE := 12.0
@@ -37,7 +40,7 @@ var _last_dir := {}
 var _turn_until := {}
 var _in_rundown := {}
 var _tag_until := -INF
-var _throw_start := -INF
+var _throw_release := -INF
 var _last_holder_pos := Vector3.ZERO
 var _last_time := 0.0
 
@@ -80,7 +83,7 @@ func update(play: LivePlay) -> void:
 		match e["type"]:
 			"throw":
 				thrower_cover = holder_cover
-				_throw_start = play.time
+				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
 			"out":
 				if e["kind"] == PlayOutcome.OUT_TAG:
 					_tag_until = play.time + TAG_TIME
@@ -115,8 +118,8 @@ func update(play: LivePlay) -> void:
 		holder_pose = ActorView.Pose.CHASE
 	else:
 		holder_pose = ActorView.Pose.IDLE
-	thrower_progress = clampf((play.time - _throw_start) / THROW_TIME, 0.0, 1.0)
-	if play.time - _throw_start > THROW_TIME:
+	thrower_progress = throw_progress(play.time - _throw_release)
+	if play.time - _throw_release > FOLLOW_TIME:
 		thrower_cover = -2
 
 
@@ -130,11 +133,22 @@ static func catch_pose(time: float, fielding: FieldingResult) -> int:
 		return -1
 	if fielding.is_dive:
 		return ActorView.Pose.DIVE
-	if fielding.secure_point.y > HIGH_CATCH:
+	if fielding.catch_height > HIGH_CATCH:
 		return ActorView.Pose.CATCH_HIGH
-	if fielding.secure_point.y < LOW_CATCH and not fielding.caught_in_air:
+	if fielding.catch_height < LOW_CATCH and not fielding.caught_in_air:
 		return ActorView.Pose.SCOOP
-	return -1
+	return ActorView.Pose.CATCH
+
+
+## The throw clip's progress (0..1, the ball out at BaseballMoves'
+## THROW_RELEASE) `since` seconds after the ball leaves the hand (< 0 =
+## before): cocked while he sets, the arm through on the release, then the
+## follow-through.
+static func throw_progress(since: float) -> float:
+	var release := BaseballMoves.THROW_RELEASE
+	if since < 0.0:
+		return release * clampf(1.0 + since / ARM_TIME, 0.0, 1.0)
+	return lerpf(release, 1.0, clampf(since / FOLLOW_TIME, 0.0, 1.0))
 
 
 func rundown_active() -> bool:

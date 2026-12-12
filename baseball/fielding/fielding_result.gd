@@ -9,6 +9,8 @@ var secure_time: float = INF
 ## Time the fielder is ready to throw (secure + any dive recovery).
 var ready_time: float = INF
 var secure_point: Vector3 = Vector3.ZERO
+## How high the ball is when it's gloved (secure_point is on the ground).
+var catch_height: float = 0.0
 var caught_in_air: bool = false
 var is_dive: bool = false
 ## Debug: each fielder's earliest feasible time {id, time, point}.

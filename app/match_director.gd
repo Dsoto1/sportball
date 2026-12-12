@@ -712,7 +712,10 @@ func _start_ball_in_play() -> void:
 	_play_event_cursor = 0
 	_play_done_at = -1.0
 	_view.show_debug_play(_bip)
-	_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	if _bip.is_runner_play():
+		_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	else:
+		_view.cut_to_field_after_swing()
 	_view.set_cursor(Vector2.ZERO, 0.0, 0.0, Color.WHITE)
 	_live = null
 	_dive_requested = false
