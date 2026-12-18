@@ -2806,3 +2806,39 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   speed: three plays through the cutoff; the camera frames the
   outfielder and the cutoff man on the way in, then follows the relay
   home.
+
+### Live fielding and close plays (2026-12-18)
+
+- Sample throws, dives and runner orders on render frames. Keep the aim
+  and the selected base through hit pause until the next simulation step.
+  The latest throw replaces the pending destination. Separate runner
+  commands get separate steps. Clear pending inputs when switching teams
+  or leaving the play.
+- On a fly, hold safe calls until the ball drops or is caught. After a
+  catch, a runner who left early must come back before a queued advance
+  can start. Retreat cancels the advance. The defense can still double
+  off a runner on the way back.
+- A manual dive commits to a line for 120 ms. Contact inside glove reach
+  holds a fly without a second random drop check. The 700 ms recovery
+  stays with the diver if the player switches. The AI keeps its old drop
+  odds. With Rookie assist and a neutral stick the projected fielder
+  runs to the intercept before chasing a grounder past it.
+- A live map replaces the static base diagram while the cards and swing
+  feedback step aside. The field cue stores a short path in world space.
+  Track the ball across bounces, clear the trail in the glove and start
+  a fresh one on each release. A throw home eases the camera toward the
+  plate so the tag is clear of the controls.
+- On a close force, stretch to the throw and let the batter run through
+  first. Time the slide and glove swipe to the actual arrival. The crowd
+  reacts to diving catches and tags at home. These effects have no
+  influence on the score or player ratings.
+- Replay the last tight finish at a bag within 0.24 seconds either way.
+  Keep a short rolling history of poses and ball positions after pickup.
+  Play 0.6 seconds at half speed, at most once, after the action settles.
+  Playback never steps the match or emits events. Finishing or skipping
+  uses the same result. Check both paths with `tools/fielding_shots.gd`
+  at 60 fixed frames per second.
+- Reviewed the 1280 × 720 Compatibility renderer captures of the 6-4-3
+  and the tag at home. See the [three game frames](../README.md#fielding-and-running).
+  The renderer reports two leaked textures on exit, also present in the
+  earlier captures. Forward+ lighting and effects need a separate check.

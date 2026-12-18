@@ -1,7 +1,7 @@
 # Handoff
 
 State of the project and how to keep working on it, for the next agent
-(or a later session of the same one). Last updated 2026-11-04.
+(or a later session of the same one). Last updated 2026-12-18.
 
 Read this first, then `docs/00_AGENT_START_HERE.md` for the vision and the
 full doc order. `docs/DECISIONS.md` is the running log of every decision,
@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 233 headless tests.
+(`presentation/`, `ui/`, `app/`). 262 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -91,6 +91,7 @@ More tools added 2026-11-02..04:
 | `mocap_check.gd -- out.png <Mixamo clip> [frames] [from to] [yaw:<deg>] [hands]` | A Mixamo clip baked onto a player, raw (no bat or grip). |
 | `batter_closeup.gd ... swing <style> [chest\|rear\|pitcher] [hands] [bunt\|strike\|walkup\|umpire\|sideline [dugouts]]` | The batter's swing close-ups, plus bunt, called-strike step-out, walk-up, umpire and on-deck/dugout views. `GRIP_PROBE=1` prints grip offsets. |
 | `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the pitcher's side (bat seen full length), through the follow-through, and logs each frame's bat angle (`CONTACT ... deg from level`); `broadcast` (with `home`) records three balls in play at game speed from the game's cameras, from the pitch to the end of the play (bc_<n>_<frame>.png, every 2nd frame: `ffmpeg -framerate 30 -i bc_1_%04d.png`; only the pitches are drawn, so a play takes ~10-25 min); `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
+| `fielding_shots.gd -- <dir> [double\|home]` | At `--fixed-fps 60`, captures a 6-4-3 and a swipe tag at home including replays. Headless runs the same checks without writing images. |
 | `pose_strip.gd -- out.png <Move> t1,t2,... [front]` | One actor per time, a baked move frozen at each (time reads left to right). |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
@@ -117,6 +118,12 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-18 · Live fielding and close plays** — The live map shows
+  runner orders, defenders and throws. Dives use the stick and timing.
+  Short taps survive a paused frame and a caught fly forces the retouch.
+  Close calls get a skippable replay. See the [screens](README.md#fielding-and-running)
+  and `tools/fielding_shots.gd` for the two repeatable plays.
 
 - **2026-12-12: relays and the throw camera**: the cutoff man catches,
   pivots and throws in one motion; the camera frames where a throw is

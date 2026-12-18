@@ -60,7 +60,7 @@ fast runners beat out grounders, good gloves bobble less.
 | With the ball: run at a runner / to a bag | WASD or arrows | Left stick |
 | Batting, ball in play: runners advance / retreat | E / Q | RB / LB |
 | ...only the runner on (or heading to) a base: hold that base | 1 / 2 / 3 / 4 | B / Y / X / A |
-| Skip to next pitch after a play | J | A |
+| Skip the close-play replay or move on after a play | J | A |
 | Switch team | Tab | Back |
 | Debug overlay | ` (backtick) or F1 | R-stick click |
 | Pause menu (resume, settings, restart, quit to menu) | Esc | Start |
@@ -75,7 +75,7 @@ the game window once if keys don't respond (it needs focus).
 
 Batting is about timing: watch the pitcher wind up, then swing as the
 white ring on the plate closes (it turns green when the ball arrives).
-Rookie assist (on by default) slows pitches a little and widens the timing
+Rookie assist (toggle with T or a left-stick click) slows pitches a little and widens the timing
 window while you bat. The bat finds the ball's height on its own. Lay off
 pitches far off the plate, since they cost contact quality or can't be
 reached. The small yellow marker on the zone shows what your stick is
@@ -127,11 +127,19 @@ left-hander's pitches break the other way. Breaking balls are nastier
 against same-handed hitters, and changeups and splitters against
 opposite-handed ones.
 
-After every swing the callout tells you how it went and why, for example
-"SOLID contact · a hair late (9 ms) · on the edge of the zone". Hitting the
-sweet spot (perfect timing on a pitch over the middle) flashes at the
-plate and calls out **BARRELED!**, or **CRUSHED!** with a power swing. For
-home runs: power swing, hold up for lift, perfect timing, middle pitch.
+On a miss or foul, the callout tells you how you swung. On a fair ball,
+the cards and timing readout step aside until the play ends. The result
+then shows exit speed, launch angle and distance. For a home run, try a
+power swing with the stick up and time it on a pitch over the middle.
+
+### Fielding and running
+
+Follow the white ball and its short gold trail. The shadow marks the
+ground underneath it. On the live map, gold dots are runners, the gold
+ring marks your fielder and the white dot tracks the ball. A solid line
+follows the throw in progress. The dashed line shows your next throw.
+
+[![Shortstop lining up a grounder with a throw to second queued](docs/fielding/queued.jpg)](docs/fielding/queued.jpg)
 
 On defense, Rookie assist also makes your fielder a little quicker with
 more reach, and if you let go of the stick he runs to the ball himself.
@@ -149,16 +157,29 @@ more than 0.6 s, the AI takes over. Once you have the ball, the stick
 moves the fielder holding it: run a runner down in a rundown, or step on
 a bag yourself.
 
-Fielders are not perfect: grounders get bobbled, throws sail, and about
-a third of dives that reach the ball still don't hold it. Runners take an
-extra base when that happens, and a ball off the wall takes a moment to
-play. Rookie assist halves your fielders' errors.
+**Diving** takes timing and direction. Aim across the ball’s path and
+press Shift, L or RT just before it reaches you. With the stick centered,
+you dive toward the ball. A clean manual catch sticks. Dive too soon or
+the wrong way and you have to recover, even if you switch fielders.
+AI divers can still drop a fly. Grounders can bobble and throws can sail.
+Rookie assist halves your fielders’ error chances.
 
 When you are batting, runners decide for themselves until you give them
 an order. Advance or retreat on its own orders everyone. Hold a base
 button first to order just the runner on, heading to, or just off that
 base; a yellow ring shows who that is. Runners you have ordered do what
 you said, and the rest stay AI-run.
+
+**Tagging up** works even if you press Advance early. On a caught fly,
+the runner returns to the original bag before taking off. Watch for
+**TAG UP** on the map. Press Retreat to cancel the advance. Breaking
+early still gives the defense time to double you off.
+
+**Close plays** get a short half-speed replay. Press J or A to skip it.
+
+| [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
+| --- | --- |
+| ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
 
 Bindings live in `project.godot` as semantic actions. To change them, edit
 the table in `tools/generate_input_map.gd` and run
@@ -305,6 +326,7 @@ godot --headless --path . -s res://tools/foot_diagram_data.gd | grep '^{' > feet
 godot --headless --path . -s res://tools/elbow_check.gd -- [lefty] [verbose <style>]   # how close elbows come to the body, per style
 godot --headless --path . -s res://tools/swing_report.gd   # every hitter's swing: style, bat speed, attack angle, direction, tilt
 godot --headless --path . -s res://tools/league_report.gd -- 12 0 1   # round robin standings (slice it: -- 12 <k> 4, then -- merge files)
+godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/fielding_shots.gd -- /tmp/fielding  # double play and tag at home
 godot --headless --path . --fixed-fps 60 -s res://tools/playtest_bot.gd -- 900   # drive the real scene with fake input (append `"" home` to field first)
 ```
 
