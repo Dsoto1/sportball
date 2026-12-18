@@ -12,6 +12,9 @@ uniform vec4 jersey : source_color = vec4(0.2, 0.3, 0.7, 1.0);
 uniform vec4 trim : source_color = vec4(1.0, 0.8, 0.2, 1.0);
 uniform vec4 pants : source_color = vec4(0.93, 0.93, 0.9, 1.0);
 
+uniform sampler2D digits : filter_linear_mipmap, repeat_disable;
+uniform int jersey_number = -1;
+
 varying vec3 v_rest;
 varying float v_region;
 
@@ -69,9 +72,31 @@ void fragment() {
 	}
 	// Piping down the outside of each pant leg.
 	if (r == 3 && abs(p.z) < 0.012 && abs(p.x) > 0.06) { col = trim.rgb; }
+	// Print on the skinned back panel. Body +X is left as seen from behind.
+	vec2 panel = vec2(-p.x / 0.146, (1.315 - p.y) / 0.228);
+	if (jersey_number >= 0 && jersey_number <= 99 && r == 0 && p.z < -0.035) {
+		bool pair = jersey_number >= 10;
+		int digit = pair && panel.x < 0.0 ? jersey_number / 10 : jersey_number % 10;
+		vec2 cell = vec2(float(digit % 8), float(digit / 8));
+		vec2 local = vec2(pair ? abs(panel.x) - 0.5 : panel.x, panel.y);
+		if (pair && panel.x < 0.0) { local.x = -local.x; }
+		if (abs(local.x) < 0.5 && abs(local.y) < 0.5) {
+			vec4 ink = texture(digits, (cell + local + 0.5) / vec2(8.0, 2.0));
+			vec3 face = mix(trim.rgb, vec3(1.0), 0.60);
+			col = mix(col, mix(jersey.rgb * 0.22, face, ink.r), ink.a);
+		}
+	}
+	// Contrasting sleeve bands and a narrow shoulder seam. Fade threads
+	// smaller than a pixel so distant players do not sparkle in motion.
+	float footprint = max(length(fwidth(p)), 0.0001);
+	if (r == 0 && abs(p.x) > 0.19) {
+		float seam = abs(abs(p.x) - 0.245);
+		float coverage = 1.0 - smoothstep(0.003, 0.006 + footprint, seam);
+		col = mix(col, mix(trim.rgb, vec3(1.0), 0.38), coverage * min(1.0, 0.012 / footprint));
+	}
 	// A fine woven grain.
 	float grain = noise(vec2(p.x + p.z, p.y) * 900.0) - 0.5;
-	col *= 1.0 + grain * 0.06;
+	col *= 1.0 + grain * 0.06 * (1.0 - smoothstep(0.0005, 0.002, footprint));
 	// Seen from behind: inside a sleeve or pant leg, a little shaded; and
 	// where a deep bend (the seat in a crouch, behind the knee) folds the
 	// cloth over, the fold must still read as the same cloth (darker read
@@ -79,6 +104,9 @@ void fragment() {
 	if (!FRONT_FACING) {
 		col *= 0.8;
 	}
+	// Stadium edge light separates the silhouette from the stands.
+	float edge_light = 1.0 - abs(dot(NORMAL, VIEW));
+	EMISSION = vec3(0.10, 0.15, 0.23) * pow(edge_light, 3.0);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;

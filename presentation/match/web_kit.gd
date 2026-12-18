@@ -61,25 +61,24 @@ static func _loft(st: SurfaceTool, color: Color, rows: Array, segments: int = 14
 
 
 static func _hat(st: SurfaceTool, helmet: bool) -> void:
-	var width := 0.108 if helmet else 0.098
+	var width := 0.105 if helmet else 0.098
 	var floor_y := -0.114 if helmet else -0.098
 	_loft(st, Color.WHITE, [
-		[floor_y, 0, 0, 0], [floor_y, width, 0.121, -0.007], [-0.068, width, 0.119, -0.007],
-		[-0.035, width * 0.88, 0.104, -0.008], [-0.012, width * 0.55, 0.074, -0.008],
+		[floor_y, 0, 0, 0], [floor_y, width, 0.122, -0.003], [-0.068, width, 0.121, -0.004],
+		[-0.035, width * 0.89, 0.107, -0.004], [-0.012, width * 0.55, 0.074, -0.008],
 		[0, 0, 0, -0.008],
 	], 18)
-	# A curved bill and a dark seam under the crown.
+	# Let the bill emerge from inside the crown. Trim is printed in the
+	# shader so it cannot fight the shell for depth at field distance.
 	_loft(st, Color.WHITE, [
-		[floor_y - 0.009, 0, 0, 0.137], [floor_y - 0.006, 0.094, 0.064, 0.118],
-		[floor_y + 0.002, 0.091, 0.066, 0.114], [floor_y + 0.013, 0, 0, 0.086],
-	])
-	_loft(st, Color("bdbfc4"), [[floor_y, width + 0.001, 0.122, -0.007],
-		[floor_y + 0.005, width + 0.001, 0.122, -0.007]], 18)
+		[floor_y - 0.012, 0, 0, 0.144], [floor_y - 0.008, 0.088, 0.063, 0.135],
+		[floor_y + 0.001, 0.087, 0.064, 0.133], [floor_y + 0.009, 0, 0, 0.091],
+	], 18)
 	if helmet:
 		for side: int in [-1, 1]:
 			_loft(st, Color.WHITE, [
-				[-0.192, 0, 0, 0.0], [-0.178, 0.012, 0.031, 0.01],
-				[-0.11, 0.019, 0.061, 0], [-0.078, 0, 0, 0],
+				[-0.194, 0, 0, 0.006], [-0.18, 0.014, 0.034, 0.007],
+				[-0.145, 0.018, 0.044, 0.004], [-0.111, 0.019, 0.052, 0], [-0.088, 0, 0, 0],
 			], 10, side * 0.089)
 	else:
 		_loft(st, Color.WHITE, [[-0.003, 0.012, 0.012, -0.008], [0.005, 0, 0, -0.008]], 8)

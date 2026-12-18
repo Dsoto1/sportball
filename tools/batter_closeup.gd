@@ -63,6 +63,9 @@ func _process(_d: float) -> bool:
 	_frames += 1
 	if _view == null:
 		_view = root.get_node_or_null("Main/MatchView")
+		if _view != null and not OS.get_cmdline_user_args().has("walkup"):
+			# Inspect the actual waiting stance, after the entrance animation.
+			_view._walkup_until = -1.0
 		var hud: Control = root.get_node_or_null("Main/UI/MatchHud")
 		if hud != null:
 			hud.visible = false

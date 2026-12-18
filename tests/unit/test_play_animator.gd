@@ -362,3 +362,34 @@ func test_ai_fielder_reaches_the_ball_and_a_diver_lunges_the_last_of_it() -> voi
 	check(before.distance_to(f.secure_point) > tuning().dive_reach - 0.05, "still a dive away before he leaves his feet")
 	check(view._chase_position(start, f, since, 6.2).distance_to(f.secure_point) < 0.01, "lunged onto it")
 	view.free()
+
+
+func test_runner_turns_through_every_intermediate_bag() -> void:
+	for bag in [1, 2, 3]:
+		var at: float = bag * LivePlay.BASE
+		var base := FieldLayout.base_position(bag)
+		var incoming := FieldLayout.base_position(bag - 1).direction_to(base)
+		var outgoing := base.direction_to(FieldLayout.base_position(bag + 1))
+		check(PlayAnimator.base_path(at, 0, 4).distance_to(base) < 0.001, "touch the bag on time")
+		var before := PlayAnimator.base_path(at - 3.0, 0, 4)
+		var after := PlayAnimator.base_path(at + 3.0, 0, 4)
+		check((before - base).dot(outgoing) < -0.5, "flare outside before the turn")
+		check((after - base).dot(incoming) > 0.5, "carry momentum past the bag")
+		var facing := PlayAnimator.running_direction(at, 0, 4)
+		check(facing.dot((incoming + outgoing).normalized()) > 0.999, "bisect the corner")
+		check(PlayAnimator.running_direction(at - 0.02, 0, 4).dot(PlayAnimator.running_direction(at + 0.02, 0, 4)) > 0.999, "no snap at the bag")
+
+
+func test_runner_faces_current_leg_and_stops_straight() -> void:
+	var first := FieldLayout.base_position(1)
+	var toward := first.normalized()
+	check(PlayAnimator.running_direction(6.0, 0, 3).dot(toward) > 0.999, "a triple starts toward first")
+	check(PlayAnimator.running_direction(6.0, 0, 0).dot(-toward) > 0.999, "turn back on a retreat")
+	check(PlayAnimator.base_path(LivePlay.BASE - 2.0, 0, 1).distance_to(first - toward * 2.0) < 0.001, "direct line into a final bag")
+
+
+func test_fielder_keeps_stepping_until_stopped() -> void:
+	check_eq(PlayAnimator.stride_pose(0.0, false), ActorView.Pose.IDLE)
+	check_eq(PlayAnimator.stride_pose(0.6, false), ActorView.Pose.RUN, "short adjustment steps")
+	check_eq(PlayAnimator.stride_pose(3.0, true), ActorView.Pose.CHASE, "holder catching up")
+	check_eq(PlayAnimator.stride_pose(0.0, true), ActorView.Pose.IDLE)

@@ -112,7 +112,7 @@ const CROW_HOP_THROW := 32.0
 const CROW_HOP := 1.4
 const CROW_HOP_TIME := 0.3
 ## Faster than this (m/s) a fielder faces where he runs, else the ball.
-const FACE_RUN_SPEED := 1.5
+const FACE_RUN_SPEED := PlayAnimator.STRIDE_SPEED
 ## On a ball in play the pitching or batting shot holds through the swing
 ## for this long, then cuts (framed, no swoop) to the field camera.
 const SWING_HOLD := 0.4
@@ -576,7 +576,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	_wall_shot = false
 	for i in _fielders.size():
 		_fielders[i].reset_pose()
-		_fielders[i].set_look(fielding_color, _fielder_tag(state, tuning.fielder_ids[i]), fielding_trim, state.fielding_team() == MatchState.HOME)
+		_fielders[i].set_look(fielding_color, String(tuning.fielder_ids[i]).to_upper(), fielding_trim, state.fielding_team() == MatchState.HOME)
 		var fielder_id: StringName = state.defense[state.fielding_team()].get(tuning.fielder_ids[i], &"") if _roster != null else &""
 		var fielder_def := _roster.player(fielder_id) if fielder_id != &"" else null
 		_fielders[i].set_player(String(fielder_id) if fielder_def != null else String(tuning.fielder_ids[i]), fielder_def.number if fielder_def != null else -1, fielder_def.body if fielder_def != null else &"")
@@ -1083,6 +1083,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 	for i in _fielders.size():
 		var start := FieldLayout.fielder_spot(i, tuning)
 		var actor := _fielders[i]
+		_last_actor_pos[actor] = actor.position
 		actor.set_crouch(false)
 		var since := maxf(t - tuning.fielder_reaction, 0.0)
 		var speed := bip.fielders[i].speed if i < bip.fielders.size() else tuning.fielder_speed
@@ -1128,32 +1129,33 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 			var actor: ActorView = _runners.get(r.id)
 			if actor == null:
 				continue
-			if r.id == selected_runner:
-				# The runner the held base button would order.
-				_control_ring.visible = true
-				_control_ring.position = play.runner_position(r) + Vector3.UP * 0.05
 			actor.visible = r.state != LivePlay.State.OUT and r.state != LivePlay.State.SCORED
 			if r.id == _batter_id and _batter_holding:
 				continue  # still swinging, in the box (_update_bat poses him)
-			var at := play.runner_position(r)
+			var at := PlayAnimator.base_path(r.s, r.start_base, r.target)
 			if r.id == _batter_id:
 				at = _batter_merge(t, at)
 			actor.position = at
-			actor.face(at.move_toward(FieldLayout.base_position(r.target), 1.0) + Vector3(0.0, 0.0, 0.001))
+			if r.state == LivePlay.State.RUNNING:
+				actor.face(at + PlayAnimator.running_direction(r.s, r.start_base, r.target))
+			if r.id == selected_runner:
+				_control_ring.visible = true
+				_control_ring.position = at + Vector3.UP * 0.05
 	elif outcome != null:
 		# Home run trot.
 		for advance in outcome.advances:
 			var actor: ActorView = _runners.get(advance["runner_id"])
 			if actor == null or (advance["runner_id"] == _batter_id and _batter_holding):
 				continue
-			var trot := RunnerPlan.new()
-			trot.start_base = advance["from"]
-			trot.target_base = FieldLayout.SCORED
-			trot.start_time = tuning.batter_start_delay
-			trot.arrival_time = RunnerResolver.arrival_between(trot.start_base, trot.target_base, trot.start_time, tuning)
-			actor.position = trot.position_at(t)
+			var start: int = advance["from"]
+			var end := FieldLayout.SCORED
+			var arrival := RunnerResolver.arrival_between(start, end, tuning.batter_start_delay, tuning)
+			var u := clampf(inverse_lerp(tuning.batter_start_delay, arrival, t), 0.0, 1.0)
+			var meters := lerpf(start * LivePlay.BASE, end * LivePlay.BASE, u)
+			actor.position = PlayAnimator.base_path(meters, start, end)
 			if advance["runner_id"] == _batter_id:
 				actor.position = _batter_merge(t, actor.position)
+			actor.face(actor.position + PlayAnimator.running_direction(meters, start, end))
 			actor.animate(ActorView.Pose.RUN, get_process_delta_time(), tuning.runner_speed * 0.7)
 	_animate_play(play, fielding, holder, covers, cutoff, live, t)
 	if wall or _wall_shot:
@@ -1287,10 +1289,25 @@ func _chase_position(start: Vector3, fielding: FieldingResult, since: float, spe
 	return at
 
 
+## Follow a loose ball even when the play has no throw or tag cues.
+func _track_fielder(actor: ActorView, step: Vector3, delta: float) -> void:
+	var moved := step.length() / delta
+	if moved > FACE_RUN_SPEED:
+		actor.turn_toward(actor.position + step.normalized(), delta, ActorView.TURN_RATE * 1.6)
+	else:
+		actor.turn_toward(_ball.position, delta)
+	actor.animate(PlayAnimator.stride_pose(moved, false), delta, moved)
+
+
 ## Poses every body for this frame and puts a held ball in the glove.
 func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers: Dictionary, cutoff: int, live: LiveFielding, t: float) -> void:
 	var delta := maxf(get_process_delta_time(), 1.0 / 240.0)
 	if play == null:
+		# A home run has no live throw decisions, but the defense is still
+		# chasing the ball and backing up the play.
+		for actor in _fielders:
+			var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
+			_track_fielder(actor, step, delta)
 		return
 	_animator.update(play, t)
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
@@ -1315,7 +1332,6 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
 		var moved: float = step.length() / delta
-		_last_actor_pos[actor] = actor.position
 		if i == jumper and jump >= 0.0:
 			var projection := play.projection
 			var outward := projection.secure_point.normalized()
@@ -1339,7 +1355,7 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		elif i == stretching:
 			actor.turn_toward(_animator.stretch_target, delta, ActorView.TURN_RATE * 2.0)
 		elif moved > FACE_RUN_SPEED:
-			actor.turn_toward(actor.position + step, delta)
+			actor.turn_toward(actor.position + step.normalized(), delta, ActorView.TURN_RATE * 1.6)
 		elif i != holder:
 			actor.turn_toward(_ball.position, delta)
 		# A human can change course, miss a dive or let a teammate take it.
@@ -1356,14 +1372,14 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.animate(ActorView.Pose.TAG, delta, 0.0, false, _animator.holder_progress)
 		elif i == stretching:
 			actor.animate(ActorView.Pose.STRETCH, delta, 0.0, false, _animator.stretch_progress)
-		elif i == receiver:
+		elif i == receiver and moved <= FACE_RUN_SPEED:
 			actor.animate(ActorView.Pose.CATCH, delta)
 		elif catch_pose >= 0:
 			actor.animate(catch_pose, delta)
-		elif i == holder:
+		elif i == holder and _animator.holder_pose not in [ActorView.Pose.IDLE, ActorView.Pose.CHASE]:
 			actor.animate(_animator.holder_pose, delta, _animator.holder_speed)
 		else:
-			actor.animate(ActorView.Pose.RUN if moved > 0.8 else ActorView.Pose.IDLE, delta, moved)
+			actor.animate(PlayAnimator.stride_pose(moved, i == holder), delta, moved)
 	if holder >= 0 and play.ball == LivePlay.Ball.HELD and not play.is_bobbling():
 		_ball.position = _fielders[holder].glove_position()
 		_update_shadow()
@@ -2048,14 +2064,6 @@ func _batter_spot() -> Vector3:
 	return Vector3(-spot.x, spot.y, spot.z) if _bats_left else spot
 
 
-## Jersey number over a fielder (position code without a roster).
-func _fielder_tag(state: MatchState, position: StringName) -> String:
-	if _roster == null:
-		return String(position).to_upper()
-	var p := _roster.player(state.defense[state.fielding_team()].get(position, &""))
-	return "#%d" % p.number if p != null else String(position).to_upper()
-
-
 func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)) -> ActorView:
 	var actor := ActorView.new()
 	add_child(actor)
@@ -2064,7 +2072,7 @@ func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)
 	actor.setup(color, String(id).get_slice("_", 1))
 	actor.set_glove_visible(false)
 	if p != null:
-		actor.set_look(color, "#%d %s" % [p.number, p.display_name.to_upper()], trim, _batting_home)
+		actor.set_look(color, p.display_name.to_upper(), trim, _batting_home)
 	else:
 		actor.set_look(color, String(id).get_slice("_", 1), trim, _batting_home)
 	actor.set_player(String(id), p.number if p != null else -1, p.body if p != null else &"")

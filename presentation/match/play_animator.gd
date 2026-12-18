@@ -5,6 +5,7 @@ extends RefCounted
 ## and runners going down when they are out. Presentation only: nothing
 ## here feeds back into the play. Pure (no nodes), so it can be tested.
 
+const STRIDE_SPEED := 0.35
 const DOWN_TIME := 0.9
 const TAG_TIME := 0.36
 const TAG_LEAD := 0.13
@@ -340,3 +341,39 @@ func _sliding(play: LivePlay, r: LivePlay.Runner) -> bool:
 		LivePlay.Ball.FLIGHT:
 			return play.flight["base"] == r.target and not play.flight.get("wild", false)
 	return false
+
+
+## Visual path only. The simulation owns the distance, bag touches and calls.
+## Flare outside the baseline on either side of a through-bag. The cubic
+## offset is zero at the bag, with a common diagonal tangent there, and
+## rejoins each straight leg with zero offset and slope.
+static func base_path(meters: float, start: int, target: int) -> Vector3:
+	const TURN := 8.0
+	var s := clampf(meters, 0.0, 4.0 * LivePlay.BASE)
+	var leg := mini(floori(s / LivePlay.BASE), 3)
+	var a := FieldLayout.base_position(leg)
+	var b := FieldLayout.base_position(leg + 1)
+	var axis := a.direction_to(b)
+	var straight := a + axis * (s - leg * LivePlay.BASE)
+	var bag := roundi(s / LivePlay.BASE)
+	var distance := s - bag * LivePlay.BASE
+	if bag <= start or bag >= target or absf(distance) >= TURN:
+		return straight
+	var tangent := FieldLayout.base_position(bag - 1).direction_to(FieldLayout.base_position(bag + 1))
+	var falloff := 1.0 - absf(distance) / TURN
+	return straight + (tangent - axis) * distance * falloff * falloff
+
+
+static func running_direction(meters: float, start: int, target: int) -> Vector3:
+	var before := base_path(meters - 0.05, start, target)
+	var after := base_path(meters + 0.05, start, target)
+	var forward := before.direction_to(after)
+	return -forward if meters > target * LivePlay.BASE else forward
+
+
+## Use the speed of the rendered player, including the last few catch-up
+## steps when the simulated ball holder has already reached the bag.
+static func stride_pose(speed: float, holding: bool) -> ActorView.Pose:
+	if speed <= STRIDE_SPEED:
+		return ActorView.Pose.IDLE
+	return ActorView.Pose.CHASE if holding else ActorView.Pose.RUN

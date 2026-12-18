@@ -33,10 +33,7 @@ const WebGlove := preload("res://presentation/match/web_glove.gd")
 const GLOVE_SCALE := 0.15
 const GEAR_DIR := "res://assets/generated/meshy/gear/"
 const WEB_GEAR := "res://web_generated/%s.res"
-const BACK_FONT := preload("res://assets/third_party/fonts/bungee/Bungee-Regular.ttf")
-## Rest-pose (skeleton space, m) spots: the number between the shoulder
-## blades, the crown of the head. +X is the body's left, +Z its front.
-const BACK_NUMBER_AT := Vector3(0.0, 1.3, -0.2)
+## Crown in skeleton rest space (+Z faces forward).
 const CROWN := Vector3(0.0, 1.68, 0.0)
 const BLEND := 0.12
 ## Cleats over the feet (the foot is 27 cm long, from z -0.14 to 0.13 at
@@ -110,7 +107,6 @@ var _skeleton: Skeleton3D
 ## Batting helmet (with ear flap) for batters and runners, cap for fielders.
 var _helmet: Node3D
 var _cap: Node3D
-var _back: Label3D
 var _mask: Node3D
 var _chest: Node3D
 var _shins: Array[Node3D] = []
@@ -127,6 +123,7 @@ var style: StringName = &"classic"
 var _twist := 0.0
 var _tag: Label3D
 var _clock := 0.0
+var _idle_phase := 0.0
 var _sway := 0.0
 var _crouched := false
 var _cleats: Array[Node3D] = []
@@ -151,6 +148,7 @@ var _carried_bat: Node3D
 ## The pitcher winds up (bases empty) instead of pitching from the stretch.
 var full_windup := false
 var _pose := -1
+var _ready_grip := 0.0
 var _wall_pocket := Vector3.ZERO
 var _clip := &""
 ## A body worn over the skeleton instead of the person in the kit (the
@@ -216,13 +214,6 @@ func setup(color: Color, tag: String) -> void:
 	_grip = grip
 	_build_headwear(skeleton)
 	_build_cleats(skeleton)
-	_back = Label3D.new()
-	_back.font = BACK_FONT
-	_back.font_size = 72
-	_back.pixel_size = 0.0035
-	_back.outline_size = 10
-	_back.double_sided = false
-	_attach(skeleton, "spine_03", _back, Transform3D(Basis(Vector3.UP, PI), BACK_NUMBER_AT))
 	_tag = Label3D.new()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.position.y = 2.55
@@ -347,6 +338,11 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 		for part: MeshInstance3D in gear.find_children("*", "MeshInstance3D", true, false):
 			if not part.has_meta("gear_part"):
 				continue
+			if part.material_override is ShaderMaterial and gear in [_helmet, _cap]:
+				var shell := part.material_override as ShaderMaterial
+				shell.set_shader_parameter("team", color)
+				shell.set_shader_parameter("trim", second)
+				continue
 			# The model's own (white) texture tinted to the team: its
 			# shading, seams and stitching stay; the mask's cage stays dark.
 			var source := part.mesh.surface_get_material(0) as StandardMaterial3D
@@ -354,14 +350,13 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 			tinted.albedo_color = color.lightened(0.08) if gear in [_helmet, _cap, _mask] else color.lerp(Color(0.2, 0.2, 0.22), 0.35)
 			tinted.roughness = 0.3 if gear == _helmet else 0.8
 			part.material_override = tinted
-	_back.modulate = second.lightened(0.25)
-	_back.outline_modulate = color.darkened(0.5)
 	_tag.text = tag
 
 
 ## Who wears the kit: skin tone, hair color and beard from his id, number
 ## on his back.
 func set_player(id: String, number: int, body: StringName = &"") -> void:
+	_idle_phase = float(absi(hash(id)) % 101) / 101.0
 	set_body(body)
 	var machine := _faceplate != null and _faceplate.visible
 	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
@@ -374,13 +369,13 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 			mi.material_override = hair_mat
 	if _beard != null:
 		_beard.visible = _body == &"" and not machine and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
-	_back.text = str(number) if number >= 0 else ""
+	_cloth_mat.set_shader_parameter("jersey_number", number)
 
 
 ## Who takes the field: &"" the person in the kit, &"robot" the robot
 ## player, worn over the same skeleton (BodyDouble) so it moves with every
 ## animation and IK. The robot brings its own cap and plating: the kit,
-## hair and headwear step aside; the glove, bat and number stay.
+## hair and headwear step aside with the jersey number.
 func set_body(kind: StringName) -> void:
 	# The browser's robot wears the same kit and follows the same rig.
 	if WebProfile.enabled():
@@ -451,6 +446,8 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.cocked = cocked
 	_grip_ik.follow_elbows = BaseballMoves.has_mocap()
 	_grip_ik.from_hands = BaseballMoves.has_mocap()
+	_grip_ik.ready_weight = _ready_grip
+	_grip_ik.waggle = 0.095 * sin(4.8 * _clock + TAU * _idle_phase) * (1.0 - cocked)
 	_grip_ik.carry = false
 	_grip_ik.steer_weight = 0.0
 
@@ -586,6 +583,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_clock += delta
 	var fresh := pose != _pose
 	_pose = pose
+	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
+	if pose == Pose.APPROACH:
+		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
 	if fresh and fx != null and pose in [Pose.SLIDE, Pose.DIVE]:
 		# Dirt kicked up where he hits the ground, a stride ahead.
 		var ahead := -global_transform.basis.z * 0.8
@@ -596,9 +596,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_play(_idle_clip(), 1.0)
 		Pose.RUN, Pose.CHASE:
 			if speed > (JOG_SPEED + SPRINT_SPEED) * 0.5:
-				_play(&"Sprint", speed / SPRINT_SPEED)
+				_play(&"Sprint", speed / SPRINT_SPEED, 0.055)
 			else:
-				_play(&"Jog_Fwd", maxf(speed / JOG_SPEED, 0.6))
+				_play(&"Jog_Fwd", maxf(speed / JOG_SPEED, 0.22), 0.055)
 		Pose.THROW:
 			_scrub("Throw", progress, 1.0)
 		Pose.RELAY:
@@ -799,6 +799,14 @@ func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: 
 		var hat := Node3D.new()
 		var shell := WebKit.piece(model)
 		shell.set_meta("gear_part", part)
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://presentation/match/web_hat.gdshader")
+		paint.set_shader_parameter("helmet", model == "batting_helmet")
+		shell.material_override = paint
+		# Center the browser crown on the skull. Its visor is part of the
+		# mesh, so it needs less forward offset than the sculpted helmet.
+		shell.position.z = -0.014 if model == "batting_helmet" else 0.006
+		shell.rotation.x = deg_to_rad(3.0)
 		hat.add_child(shell)
 		_attach(skeleton, bone, hat, Transform3D(Basis.IDENTITY, at))
 		return hat
@@ -891,3 +899,6 @@ func _play(clip: StringName, speed: float, blend: float = BLEND, restart: bool =
 		return
 	_clip = clip
 	_player.play(clip, blend)
+	# Fielders settle and scan independently, even after a simultaneous reset.
+	if clip == BaseballMoves.clip("Ready", _lefty) or clip == BaseballMoves.clip("Knees_Mocap", _lefty):
+		_player.seek(_idle_phase * _player.current_animation_length, true)

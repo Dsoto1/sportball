@@ -545,9 +545,9 @@ func _build_lighting(web: bool) -> void:
 		add_child(flood)
 		var fill := DirectionalLight3D.new()
 		fill.name = "FloodFill"
-		fill.rotation_degrees = Vector3(-60, 200, 0)
-		fill.light_energy = 0.45
-		fill.light_color = Color(0.92, 0.95, 1.0)
+		fill.rotation_degrees = Vector3(-28, 196, 0) if web else Vector3(-60, 200, 0)
+		fill.light_energy = 0.74 if web else 0.45
+		fill.light_color = Color(0.65, 0.84, 1.0) if web else Color(0.92, 0.95, 1.0)
 		fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		add_child(fill)
 	var env := WorldEnvironment.new()
@@ -574,6 +574,9 @@ func _build_lighting(web: bool) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = horizon_for(_park, web).lerp(Color(0.85, 0.85, 0.8), 0.6)
 	environment.ambient_light_energy = look[6]
+	if web:
+		environment.ambient_light_color = Color(0.84, 0.88, 1.0)
+		environment.ambient_light_energy = 0.56
 	if lights_on or roof:
 		environment.glow_enabled = not web
 		environment.glow_intensity = 0.6

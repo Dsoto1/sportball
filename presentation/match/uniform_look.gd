@@ -173,6 +173,7 @@ static func _stand_off(region: int, bone: String, rest: Vector3) -> float:
 static func cloth_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = CLOTH_SHADER
+	m.set_shader_parameter("digits", preload("res://presentation/match/jersey_digits.png"))
 	return m
 
 

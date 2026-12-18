@@ -194,3 +194,24 @@ func test_capped_steer_keeps_the_ball_on_the_bat() -> void:
 		check(absf(shift.dot(d2)) <= 0.0801, "%s: the hands slide %.3f m along the bat (0.08 at most)" % [off, absf(shift.dot(d2))])
 		check(d2.dot(ball - b2) > 0.45, "%s: met on the bat, %.2f m up it" % [off, d2.dot(ball - b2)])
 	sk.get_parent().get_parent().free()
+
+
+func test_waiting_grip_is_stacked_on_both_sides() -> void:
+	var grip := BatGrip.new()
+	grip.gap = 0.09
+	var scale_basis := Basis.from_scale(ActorView.BUILD)
+	for left in [false, true]:
+		grip.lefty = left
+		grip.ready_weight = 1.0
+		var neck := Vector3.UP * 1.4
+		var ready := grip.waiting_grip(neck, scale_basis, Vector3.ZERO, Vector3.UP)
+		var axis := (scale_basis * ready[2]).normalized()
+		check(axis.y > 0.7, "barrel rises above the hands")
+		check((axis.x > 0.0) == left, "barrel over the rear shoulder")
+		check((ready[0].x > 0.0) == left, "hands back")
+		var stacked := scale_basis * (ready[1] - ready[0])
+		check(stacked.distance_to(axis * grip.gap) < 0.001, "hands together on the handle")
+		grip.ready_weight = 0.0
+		var loaded := grip.waiting_grip(neck, scale_basis, Vector3.ONE, Vector3.LEFT)
+		check(loaded[0].is_equal_approx(Vector3.ONE) and loaded[2].is_equal_approx(Vector3.LEFT), "return to capture")
+	grip.free()

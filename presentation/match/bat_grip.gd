@@ -46,6 +46,8 @@ var follow_elbows := false
 ## nothing moves the arms or turns the hands; the bat is fitted to them,
 ## along the line through both grips, and only the fingers close round it.
 var from_hands := false
+var ready_weight := 0.0
+var waggle := 0.0
 ## Steering the captured bat onto the ball (with from_hands): both hands
 ## turned by `steer_turn` about the bottom grip and moved by `steer_shift`
 ## (in the bottom hand's own frame), `steer_weight` (0..1) of the way. ActorView.bat_steer
@@ -156,6 +158,17 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		bottom = mid - d * d.dot(mid - bottom)
 	d = d.normalized()
 	var xf := sk.global_transform
+	if ready_weight > 0.0 and not solo and not carry:
+		# The idle capture spreads the fists like a bunt. Stack them beside
+		# the rear shoulder, then hand back to the capture before the swing.
+		var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
+		var ready := waiting_grip(neck, xf.basis, bottom, d)
+		set_up = ready_weight
+		follow_elbows = false
+		_grip(sk, bottom_side, ready[0], ready[2])
+		_grip(sk, top_side, ready[1], ready[2])
+		_place_bat(xf, ready[0], ready[2])
+		return
 	if steer_weight > 0.0 and not solo:
 		# Both hands as one with the bat: turned about the bottom grip and
 		# moved, so the bat lands where the steer says.
@@ -207,6 +220,21 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 				_wrap(sk, "%s_%02d_%s" % [finger, j + 1, side], "%s_%02d%s_%s" % [finger, j + 2, "_leaf" if j == 2 else "", side], on_axis, d, Vector3(1, 0, 0), 0.0, MAX_BEND[j])
 		for j in 3:
 			_wrap(sk, "thumb_%02d_%s" % [j + 1, side], "thumb_%02d%s_%s" % [j + 2, "_leaf" if j == 2 else "", side], on_axis, d, Vector3.ZERO, -80.0, 80.0, 1.2)
+	_place_bat(xf, bottom, d)
+
+
+## Bottom palm, top palm and barrel axis in skeleton space.
+func waiting_grip(neck: Vector3, scale_basis: Basis, captured_bottom: Vector3, captured_axis: Vector3) -> Array[Vector3]:
+	var rear := Vector3.RIGHT if lefty else Vector3.LEFT
+	var mid := neck + rear * (0.255 + cocked * 0.055) + Vector3.BACK * 0.21 - Vector3.UP * 0.04
+	var barrel := (Vector3.UP + rear * (0.46 + waggle) + Vector3.FORWARD * 0.38).normalized()
+	var d := captured_axis.slerp(barrel, ready_weight).normalized()
+	var span := d * gap / (scale_basis * d).length()
+	var bottom := captured_bottom.lerp(mid - span * 0.5, ready_weight)
+	return [bottom, bottom + span, d]
+
+
+func _place_bat(xf: Transform3D, bottom: Vector3, d: Vector3) -> void:
 	var world_d := (xf.basis * d).normalized()
 	var up := Vector3.UP if absf(world_d.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
 	bat.global_transform = Transform3D(Basis.looking_at(world_d, up), xf * bottom - world_d * (choke + KNOB_ROOM))

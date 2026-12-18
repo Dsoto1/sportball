@@ -23,12 +23,15 @@ void vertex() {
 
 void fragment() {
 	float grain = dot(texture(detail, field / tile).rgb, vec3(0.299, 0.587, 0.114)) - detail_mid;
-	float shade = 1.0 + grain * detail_strength * 1.6;
+	float shade = 1.0 + grain * detail_strength * 1.15;
 	if (pattern != 0) {
 		float w = PI * 0.7071 / stripe_width;
 		float cut = pattern == 6 ? sin(atan(field.x, -field.y) * 18.0)
 			: sin((field.x + field.y) * w) * sin((field.x - field.y) * w);
 		shade += (smoothstep(-0.25, 0.25, cut) * 2.0 - 1.0) * stripe_strength;
 	}
-	ALBEDO = base_color.rgb * shade;
+	// A brighter center under the lights and deeper green at the fence.
+	float light = 1.0 - smoothstep(25.0, 115.0, length(field));
+	vec3 tint = pattern == 0 ? vec3(1.06, 1.04, 1.0) : vec3(0.86, 1.15, 1.24);
+	ALBEDO = base_color.rgb * tint * shade * (0.94 + 0.14 * light);
 }
