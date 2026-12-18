@@ -1,6 +1,6 @@
 # Claude handoff: browser performance
 
-The session on `claude/new-session-c2j0fm` owns browser rendering performance (`presentation/` and its rendering tests). It started from `origin/main` at 8460863, the first browser build. Codex coordinates and reviews; nothing here has been merged to `main`.
+The session on `claude/new-session-c2j0fm` owns browser rendering performance (`presentation/` and its rendering tests). It started from `origin/main` at 8460863, the first browser build. Round 1 through `1afca9a` is integrated in `04fdf91`. Start follow-up work from the current main branch. The actor conflict is resolved. Keep the jersey number on the cloth material shared with the far mesh, and read trim from the kit when creating catcher gear on demand.
 
 ## Completed (round 1)
 
@@ -8,7 +8,7 @@ The session on `claude/new-session-c2j0fm` owns browser rendering performance (`
 | --- | --- | --- |
 | Players' painted body and uniform shell are baked at build time, with index levels of detail. Previously the runtime rebuild threw away the importer's levels of detail. | `uniform_look.gd` (`with_lods`, `WEB_BODY_MESH`), `tools/bake_web_actors.gd` | Batting view: 232k → 130k primitives. No per-vertex GDScript on the first pitch. |
 | Distant players swap to compact skinned copies beyond 30 m: body 7,281 → 1,910 vertices, shell 1,983 → 486. Compatibility re-skins every vertex of a visible mesh each frame, whatever level of detail it draws. | `uniform_look.gd` (`compact_lod`, `FAR_FROM`), `actor_view.gd` (`_limit_detail`) | Fielders skin about a quarter of the vertices. |
-| Detail ranges: eyes and brows stop at 24 m; hair, cleats and back number at 34–45 m. | `actor_view.gd` (`DETAIL_RANGES`) | Fewer draws and less skinning for fielders. |
+| Detail ranges: eyes and brows stop at 24 m; hair and cleats at 45 m. Jersey numbers now use the cloth shader. | `actor_view.gd` (`DETAIL_RANGES`) | Fewer draws and less skinning for fielders. |
 | Catcher gear is built only for the catcher. Every fielder used to carry four hidden pieces on bone attachments. | `actor_view.gd` (`_build_catcher_gear`) | Four fewer hidden meshes and bone attachments per fielder. Desktop is unchanged. |
 | Ball and marker spheres reduced from 64×32 to 24×12 segments. | `match_view.gd` (`_sphere`) | Web only. |
 | Shader warm-up behind the matchup card, the first time a park loads (`web_prewarm.gd`). Every material in the match view is drawn once at 1 mm, including the bat, burst ink and home-run effects. An off-screen SubViewport sharing the world then renders the batter, pitcher, field, deep-drive and wall views at 0.8 scale, so the scaled shader variants are compiled too. | `web_prewarm.gd`, `match_view.gd` (`_web_prewarm`) | No GL program links during play in the cold-cache native run. Drill worst frame 2,504 → 310 ms. |

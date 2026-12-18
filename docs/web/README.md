@@ -4,6 +4,14 @@ The first browser build includes six-inning exhibitions with any two of the 18 c
 
 ![The browser menu at dusk](menu.jpg)
 
+## Arcade graphics pass
+
+- [Waiting stance](arcade/stance.jpg) shows the earlier kit above the new one. [Right-handed view](arcade/right.jpg) shows the opposite grip.
+- [Halo Dome comparison](arcade/park.jpg) shows the earlier browser build on the left and updated lighting on the right. The captures use the same cameras at slightly different moments in each play.
+- [Adaptive resolution](arcade/adaptive.jpg) shows the final build at 60% 3D scale with the HUD rendered at 960 × 540.
+- [Rounding first](arcade/bank.gif) follows a staged run through the bag using the live path and stride logic.
+- [Shortstop before the pitch](arcade/shortstop.gif) shows the ready stance from an infield camera.
+
 ## Play locally
 
 Build from source below, or use **Run workflow** on the [Browser playtest page](https://github.com/Dsoto1/sportball/actions/workflows/web.yml) and unzip the resulting artifact. Manual runs attach a download visible to signed-in readers of the public repository for 14 days. Pushes to main only build and verify. In the directory containing `index.html`, run

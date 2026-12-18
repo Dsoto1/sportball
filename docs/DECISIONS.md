@@ -2995,3 +2995,41 @@ these changes.
   fixes it. The HUD stays at full resolution.
 - See [the handoff](CLAUDE_HANDOFF.md) for measurements and what is
   still open.
+
+## 2026-12-18 — Player silhouettes, movement and stadium light
+
+Integrated browser performance work through 1afca9a in 04fdf91. The
+near and distant shirts share one numbered material. Lazy catcher gear
+uses the kit's current trim. A headless browser-profile check switched
+the same player into and out of catcher gear in two colours, verified
+the printed number and helmet trim and restored a replay pose.
+
+The [graphics comparisons and motion clips](web/README.md#arcade-graphics-pass)
+show both batting sides, a shortstop waiting, a runner turning and two
+game cameras. The new skeleton modifier scales the head together with
+its attachments and layers upper-body movement before foot and grip IK.
+Turn rate drives a bounded lean. Fielders look around before the pitch
+and settle during the windup. Replay frames retain the angles. Contact,
+throws and tags keep their authored timing and hand positions. No changes
+to simulation, hit windows or scoring.
+
+The uniform uses contrasting sleeve bands, a chest diamond and warm and
+cool edge highlights. In the browser the Halo Dome gets deeper violet
+trim, a dusk gradient, a cooler outfield, light pools on the grass and
+one instanced batch for glare at the lights. Depth testing keeps that
+glare behind the players. The close-up tool still logs two small GL
+texture leaks at shutdown, also observed before the change.
+
+The fixed 960 × 540 Chromium check used Mesa with the suite running and
+reached the pitch call after three wall drills. It averaged 12.4 and
+12.0 fps on the two timed drills. This capture preceded the final
+pre-pitch scan update. Software rendering under load is a functional
+check only. Measure the result on hardware before setting a frame budget.
+
+On the final 49,126,230-byte export, Chromium with SwiftShader and
+adaptive resolution stepped down to 60% and completed the same checks
+with zero reported browser errors or warnings. At 2.0 and 2.3 fps the
+drills were too slow to assess gameplay feel. The two runs used different
+renderers and shared CPU time with tests, so their frame rates cannot
+isolate the effect of resolution. The [adaptive capture](web/arcade/adaptive.jpg)
+shows the loss of detail in the distance while the HUD stays sharp.
