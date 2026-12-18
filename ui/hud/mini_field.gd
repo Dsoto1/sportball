@@ -4,6 +4,7 @@ extends Control
 
 const HALF := 43.0  # pixels from the mound to first
 const REACH := 146.0  # home to the wall
+const JUMP_METER_TIME := 1.5  # seconds to track through wall contact
 const TARGET := Color("74ffdc")
 const BASES := ["AUTO", "1B", "2B", "3B", "HOME"]
 
@@ -121,6 +122,8 @@ func _draw_live() -> void:
 	var ball := project(ball_pos)
 	if not play.is_done():
 		_draw_throw_route(ball)
+		if _wall_play():
+			_draw_wall_cue()
 	for runner in play.runners:
 		if runner.state == LivePlay.State.OUT or runner.state == LivePlay.State.SCORED:
 			continue
@@ -150,13 +153,116 @@ func _draw_relay_meter() -> void:
 	var duration := maxf(air_time + play.windup, 0.001)
 	var progress := clampf(1.0 - (arrival - play.time) / duration, 0.0, 1.0)
 	var track := Rect2(28, 31, size.x - 56, 6)
-	var window := track.size.x * minf(play.tuning.no_look_window, air_time) / duration
+	var window := minf(play.no_look_window(), air_time) / duration
+	_draw_meter(track, progress, 1.0 - window, 1.0)
+
+
+func _draw_meter(track: Rect2, progress: float, start: float, end: float) -> void:
 	var fill := track.size.x * progress
 	draw_rect(track.grow(2.0), MenuStyle.DEEP)
 	draw_rect(track, MenuStyle.BLUE)
 	draw_rect(Rect2(track.position, Vector2(fill, track.size.y)), TARGET)
-	draw_rect(Rect2(track.end.x - window, track.position.y, window, track.size.y), MenuStyle.GOLD)
+	var zone := Rect2(track.position.x + track.size.x * start, track.position.y, track.size.x * (end - start), track.size.y)
+	draw_rect(zone, MenuStyle.GOLD)
 	draw_rect(Rect2(track.position.x + fill - 2, track.position.y - 3, 4, track.size.y + 6), Color.WHITE)
+
+
+## The map stays visible while the outfielder runs to a wall outside the
+## camera frame. Mark the actual takeoff point, even if the ball will clear it.
+func _wall_play() -> bool:
+	if play == null or not play.human_defense or play.is_done() or play.ball != LivePlay.Ball.LOOSE:
+		return false
+	if chase == null or not chase.projection.is_wall_jump or chase.is_secured():
+		return false
+	return chase.jump_available() or (chase.jump_index >= 0 and chase.time < chase.projection.secure_time)
+
+
+func _wall_label() -> String:
+	var i := chase.jump_index if chase.jump_index >= 0 else chase.controlled
+	var title := "WALL CLIMBER" if chase.fielders[i].wall_climber else "WALL JUMP"
+	return title + "  ·  " + String(chase.fielders[i].id).to_upper()
+
+
+func _jump_status() -> String:
+	var center := chase.projection.secure_time - FieldingResolver.JUMP_LEAD
+	if chase.jump_index >= 0:
+		if chase.jump_on_time:
+			return "ON TIME"
+		return "EARLY" if chase.jump_started < center else "LATE"
+	if chase.jump_ready():
+		return "JUMP NOW"
+	if chase.time > center + chase.jump_window() * 0.5:
+		return "LATE"
+	if not chase.jump_in_range():
+		var gap := chase.positions[chase.controlled].distance_to(chase.projection.secure_point)
+		return "%d FT TO GO" % ceili(gap * 3.28084)
+	return "HOLD POSITION"
+
+
+func _draw_wall_cue() -> void:
+	var landing := chase.projection.secure_point
+	var i := chase.jump_index if chase.jump_index >= 0 else chase.controlled
+	var fielder := project(chase.positions[i])
+	var goal := project(landing)
+	var status := _jump_status()
+	var color := TARGET
+	if status == "JUMP NOW" or status == "ON TIME":
+		color = MenuStyle.GOLD
+	elif status == "EARLY" or status == "LATE":
+		color = Color("ff9075")
+	if fielder.distance_to(goal) > 20.0:
+		draw_dashed_line(fielder, goal, color, 2.0, 4.0, true)
+	_ring(goal, 14.0, color)
+	# No mark over the batter while the camera holds through the swing.
+	if chase.time < MatchView.SWING_HOLD:
+		return
+	# Keep the route above the controls during the run. Bring it under
+	# the fielder for the close-up, once he's clear of the panel.
+	var viewport := get_viewport_rect()
+	var local := get_global_transform_with_canvas().affine_inverse()
+	var panel := local * Vector2(viewport.get_center().x, viewport.end.y - 158)
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and not camera.is_position_behind(landing):
+		var screen := camera.unproject_position(landing)
+		if viewport.grow(-30).has_point(screen):
+			_draw_takeoff_mark(local * screen, color)
+		if chase.projection.secure_time - chase.time <= MatchView.WALL_SHOT_LEAD \
+				and viewport.grow_individual(-100, -36, -100, -174).has_point(screen):
+			panel = local * screen + Vector2(0, 26)
+	_draw_jump_panel(Rect2(panel - Vector2(92, 0), Vector2(184, 52)), status, color)
+
+
+## Mark the takeoff window in gold. Freeze the marker at the actual tap,
+## so the player can see which way to correct a missed attempt.
+func _draw_jump_panel(box: Rect2, status: String, color: Color) -> void:
+	MatchHud.draw_hud_panel(self, box, MatchHud.PANEL, color, 0.0, false, 8.0)
+	var indent := 0.0
+	if chase.jump_available() and not chase.jump_in_range() and status != "LATE":
+		# Match the stick and the map even when the camera turns at the wall.
+		var offset := chase.projection.secure_point - chase.positions[chase.controlled]
+		var dir := Vector2(offset.x, offset.z).normalized()
+		var at := box.position + Vector2(30, 17)
+		var wing := dir.orthogonal() * 6
+		var tip := at + dir * 8
+		draw_line(at - dir * 8, tip, color, 3.0, true)
+		draw_polyline(PackedVector2Array([at + wing, tip, at - wing]), color, 3.0, true)
+		indent = 24.0
+	draw_string(MenuStyle.HEAD_FONT, box.position + Vector2(1 + indent, 25), status,
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x - indent, 24, color)
+	var sample := chase.jump_started if chase.jump_index >= 0 else chase.time
+	var progress := clampf(1.0 - (chase.projection.secure_time - sample) / JUMP_METER_TIME, 0.0, 1.0)
+	var center := 1.0 - FieldingResolver.JUMP_LEAD / JUMP_METER_TIME
+	var half := chase.jump_window() * 0.5 / JUMP_METER_TIME
+	_draw_meter(Rect2(box.position + Vector2(16, 34), Vector2(box.size.x - 32, 7)), progress, center - half, center + half)
+
+
+func _draw_takeoff_mark(at: Vector2, color: Color) -> void:
+	for sign_x: float in [-1.0, 1.0]:
+		var tip := at + Vector2(16 * sign_x, 0)
+		var wing := Vector2(10 * sign_x, 8)
+		var arrow := PackedVector2Array([tip + wing, tip, tip + Vector2(wing.x, -wing.y)])
+		draw_polyline(arrow, MenuStyle.DEEP, 7.0, true)
+		draw_polyline(arrow, color, 3.5, true)
 
 
 ## Solid to the current receiver, dashed for the next throw. A queued
@@ -182,6 +288,8 @@ func order_label() -> String:
 		return ""
 	if not play.human_defense:
 		return _runner_order()
+	if _wall_play():
+		return _wall_label()
 	var order := _throw_order()
 	if play.no_look_queued():
 		return order + "  ·  NO LOOK"

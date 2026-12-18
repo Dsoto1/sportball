@@ -50,6 +50,7 @@ func _initialize() -> void:
 	print("BIP: %d   avg EV: %.1f m/s   air outs: %d   ground outs: %d   dives: %d   multi-out plays: %d" % [
 		totals["balls_in_play"], totals["exit_velocity_sum"] / bip, totals["air_outs"], totals["ground_outs"],
 		totals["dives"], totals["double_plays"]])
+	print("wall catches: %d   home runs robbed: %d" % [totals["wall_catches"], totals["robberies"]])
 	for t in 2:
 		print("%-12s W %3d   R/G %.2f   H/G %.2f   HR/G %.2f   E/G %.2f" % [names[t], team[t]["wins"], team[t]["runs"] / float(matches),
 			team[t]["hits"] / float(matches), team[t]["hr"] / float(matches), team[t]["errors"] / float(matches)])

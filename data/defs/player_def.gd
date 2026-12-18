@@ -15,6 +15,9 @@ extends Resource
 ## Who takes the field: &"" a person in the club's kit, &"robot" the
 ## robot player (BodyDouble). Presentation only.
 @export var body: StringName = &""
+## Leave empty for a profile based on role and ratings. Named players
+## can also have a hand-authored list in PlayerTraits.
+@export var traits: Array[StringName] = []
 
 @export_group("Hitting and Running")
 ## How he stands and swings (BattingStyles: classic, crouch, open, leg_kick,

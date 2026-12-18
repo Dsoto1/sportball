@@ -14,14 +14,18 @@ const PITCH_LENGTH := 1.5
 const THROW_RELEASE := 0.3
 ## Where the ball leaves the hand in the relay move.
 const RELAY_RELEASE := 0.62
-## Where the second baseman gets the ball out of his glove.
-const NO_LOOK_TRANSFER := 0.18
+## Where the fielder gets the ball out of his glove.
+const RELAY_TRANSFER := 0.18
 const FUMBLE_TRANSFER := 0.32
 ## On the throw's arrival the cover has one foot on the bag and the
 ## glove at full extension. A sliding runner meets the bag toe first.
 const STRETCH_CATCH := 0.58
 const SLIDE_TOUCH := 0.62
 const TAG_TOUCH := 0.42
+## Normalized keys on the warning-track leap.
+const WALL_PUSH := 0.08
+const WALL_CATCH := 0.46
+const WALL_TOUCHDOWN := 0.88
 
 static var _library: AnimationLibrary
 
@@ -387,6 +391,33 @@ static var CATCH_MID := _with(READY, {
 	"hand_l": P(-0.1, 1.28, 0.46), "elbow_l": P(-1, -0.3, 0),
 	"hand_r": P(0.06, 1.22, 0.4), "elbow_r": P(1, -0.3, 0),
 })
+# Plant at the padding, drive a knee up and reach with the glove over
+# the coping. The body rises separately to match the actual ball height.
+static var WALL_LOAD := _with(READY, {
+	"drop": 0.28, "hips": Vector3(18, -15, 0), "chest": Vector3(4, 0, 0), "head": Vector3(-56, 16, 0),
+	"foot_l": P(-0.13, 0.1, 0.18), "foot_r": P(0.19, 0.15, -0.37),
+	"hand_l": P(-0.32, 0.87, 0.33), "hand_r": P(0.33, 0.81, -0.23),
+})
+static var WALL_DRIVE := _with(WALL_LOAD, {
+	"drop": 0.04, "hips": Vector3(2, -22, 0), "chest": Vector3(-9, 4, -5), "head": Vector3(-38, 20, 0),
+	"foot_l": P(-0.12, 0.13, -0.18), "foot_r": P(0.2, 0.52, 0.39),
+	"knee_r": P(0.3, 1, 1), "hand_l": P(-0.22, 1.8, 0.47), "hand_r": P(0.38, 1.1, 0.41),
+})
+static var WALL_REACH := _with(WALL_DRIVE, {
+	"hips": Vector3(5, -25, 0), "chest": Vector3(1, 7, -12), "head": Vector3(-52, 20, 0),
+	"foot_l": P(-0.2, 0.36, -0.42), "foot_r": P(0.22, 0.36, 0.35),
+	"hand_l": P(-0.07, 2.04, 0.47), "elbow_l": P(-1, 0.2, 0),
+	"hand_r": P(0.42, 1.2, 0.46), "elbow_r": P(1, 0, 0),
+})
+static var WALL_TUCK := _with(WALL_DRIVE, {
+	"hips": Vector3(2, -12, 0), "chest": Vector3(6, 5, 0), "head": Vector3(-1, 10, 0),
+	"foot_l": P(-0.2, 0.15, -0.15), "foot_r": P(0.23, 0.28, 0.19),
+	"hand_l": P(-0.12, 1.38, 0.29), "hand_r": P(0.05, 1.3, 0.31),
+})
+static var WALL_LAND := _with(GATHER, {
+	"drop": 0.36, "hips": Vector3(27, -6, 0), "chest": Vector3(10, 3, 0), "head": Vector3(-24, 0, 0),
+	"hand_l": P(-0.08, 0.84, 0.4), "hand_r": P(0.06, 0.84, 0.41),
+})
 # Glove-side lunge, body flat out toward the ball.
 static var DIVE := {
 	"drop": 0.62, "hips": Vector3(75, 0, -15), "chest": Vector3(10, 0, 0), "head": Vector3(-60, 0, 0),
@@ -498,11 +529,15 @@ static var MOVES := {
 	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},
 	"Catch_High": {"keys": [[0.0, READY], [0.25, CATCH_HIGH], [0.6, CATCH_HIGH]]},
 	"Catch": {"keys": [[0.0, READY], [0.22, CATCH_MID], [0.6, CATCH_MID]]},
+	"WallJump": {"keys": [[0.0, READY], [WALL_PUSH, WALL_LOAD], [0.25, WALL_DRIVE],
+		[WALL_CATCH, WALL_REACH], [0.5, WALL_REACH], [0.77, WALL_TUCK], [WALL_TOUCHDOWN, WALL_LAND], [1.0, GATHER]]},
+	"WallReturn": {"keys": [[0.0, GATHER], [RELAY_TRANSFER, RELAY_PIVOT], [0.42, THROW_COCK],
+		[RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	# Scrubbed from the catch to the release (RELAY_RELEASE) and on through:
 	# glove up, the pivot and transfer, cocked, over the top, through.
 	"Relay": {"keys": [[0.0, CATCH_MID], [0.18, RELAY_PIVOT], [0.42, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	# Both attempts start at full stretch, matching the force at second.
-	"NoLookRelay": {"keys": [[0.0, STRETCH], [NO_LOOK_TRANSFER, NO_LOOK_PIVOT], [0.38, NO_LOOK_COCK],
+	"NoLookRelay": {"keys": [[0.0, STRETCH], [RELAY_TRANSFER, NO_LOOK_PIVOT], [0.38, NO_LOOK_COCK],
 		[RELAY_RELEASE, NO_LOOK_RELEASE], [0.8, NO_LOOK_FOLLOW], [1.0, THROW_FOLLOW]]},
 	"FumbleRelay": {"keys": [[0.0, STRETCH], [0.12, FUMBLE_DIP], [0.2, FUMBLE_DIP],
 		[FUMBLE_TRANSFER, FUMBLE_GRAB], [0.47, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},

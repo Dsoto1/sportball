@@ -23,6 +23,7 @@ var _cursor := 0
 var _turn_from := INF
 var _turn_to := INF
 var _turn_camera: Camera3D
+var _wall: FieldingResult
 
 
 func clear() -> void:
@@ -36,6 +37,7 @@ func clear() -> void:
 	_turn_from = INF
 	_turn_to = INF
 	_turn_camera = null
+	_wall = null
 
 
 ## Find the last race at a bag. A tag in the middle of a rundown or a
@@ -56,9 +58,18 @@ static func close_call(play: LivePlay, event: Dictionary) -> bool:
 
 
 func record(t: float, play: LivePlay, ball: Vector3, tracking: bool) -> void:
+	# Keep the wall grab even if a long relay or tag-up follows.
+	if _wall != null and t > _at + FieldingResolver.JUMP_LAND + 0.1:
+		return
 	while _events_seen < play.events.size():
 		var event := play.events[_events_seen]
 		_events_seen += 1
+		if event["type"] == "catch" and play.fielding != null and play.fielding.is_wall_jump:
+			_wall = play.fielding
+			_at = _wall.secure_time
+			label = "HOME RUN ROBBERY" if play.trajectory.result == BallTrajectory.Result.HOME_RUN else "WALL CATCH"
+		if _wall != null:
+			continue
 		if event["type"] == "no_look" and not play.flight.get("wild", false):
 			_turn_from = t - 0.14
 			_turn_to = t + (play.flight["release"] - play.time) + 0.09
@@ -85,7 +96,14 @@ func begin(camera: Camera3D) -> bool:
 	active = true
 	for actor in actors:
 		actor.set_tag_visible(false)
-	if is_finite(_turn_from) and _base == FieldLayout.FIRST and _turn_to < _at - FINISH_LEAD and _turn_from >= _frames[0]["t"]:
+	if _wall != null:
+		var turf := _wall.secure_point
+		var radial := turf.normalized()
+		var side := radial.cross(Vector3.UP)
+		camera.fov = 50.0
+		camera.position = turf - radial * 4.6 + side * (5.5 if radial.x >= 0.0 else -5.5) + Vector3.UP * 2.1
+		camera.transform = camera.transform.looking_at(turf + Vector3.UP * _wall.catch_height * 0.55)
+	elif is_finite(_turn_from) and _base == FieldLayout.FIRST and _turn_to < _at - FINISH_LEAD and _turn_from >= _frames[0]["t"]:
 		_turn_camera = camera
 		var center := FieldLayout.base_position(FieldLayout.SECOND) + Vector3.UP * 1.0
 		camera.fov = 34.0
@@ -116,7 +134,7 @@ func sample(elapsed: float) -> Dictionary:
 				_frame_bag(_turn_camera)
 				_turn_camera = null
 			t = _at - FINISH_LEAD + (elapsed - TURN_SECONDS) * SPEED
-	if t > _at + FOLLOW:
+	if t > _at + (FieldingResolver.JUMP_LAND if _wall != null else FOLLOW):
 		return {}
 	while _cursor + 2 < _frames.size() and _frames[_cursor + 1]["t"] < t:
 		_cursor += 1

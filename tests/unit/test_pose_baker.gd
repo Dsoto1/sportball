@@ -68,6 +68,20 @@ func test_no_look_release_turns_the_head_but_preserves_the_throwing_hand() -> vo
 	model.free()
 
 
+func test_wall_leap_extends_the_glove_and_lands_ready_to_throw() -> void:
+	var model := _rig()
+	for lefty in [false, true]:
+		var reach := _posed(model, PoseBaker.mirror(BaseballMoves.WALL_REACH) if lefty else BaseballMoves.WALL_REACH)
+		var glove := "hand_r" if lefty else "hand_l"
+		var hand := (reach[glove] as Transform3D).origin
+		check(hand.y > (reach["Head"] as Transform3D).origin.y + 0.2, "reaches above the cap")
+		check(hand.z > 0.25, "reaches out toward the padding")
+	var landing: Array = BaseballMoves.MOVES["WallJump"]["keys"]
+	var transfer: Array = BaseballMoves.MOVES["WallReturn"]["keys"]
+	check_eq(landing[-1][1], transfer[0][1], "the throw starts right where he lands")
+	model.free()
+
+
 func test_uniform_regions_follow_the_body() -> void:
 	check_eq(UniformLook.region_for("Head", Vector3(0, 1.7, 0)), UniformLook.Region.SKIN, "head is skin")
 	check_eq(UniformLook.region_for("spine_02", Vector3(0, 1.2, 0)), UniformLook.Region.JERSEY, "chest is jersey")

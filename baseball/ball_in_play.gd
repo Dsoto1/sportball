@@ -134,10 +134,15 @@ func _read_roster(state: MatchState, roster: MatchRoster) -> void:
 			if id != &"":
 				runner_speeds[id] = tuning.runner_speed
 	fielders = FielderState.default_defense(tuning, players)
+	if roster != null:
+		for f in fielders:
+			roster.apply_defense(f, players.get(f.id), state)
 
 
+## A reachable drive stays live until the catch or a missed leap. Preserve
+## the original flight so a miss can resume its path into the seats.
 func is_home_run() -> bool:
-	return trajectory.result == BallTrajectory.Result.HOME_RUN
+	return trajectory.result == BallTrajectory.Result.HOME_RUN and not fielding.is_wall_jump
 
 
 ## rng enables fielding errors; without one the play is error-free.

@@ -13,7 +13,7 @@ var tuning: BaseballTuning
 var park: StadiumDef
 var stats := {
 	"pitches": 0, "in_zone": 0, "swings": 0, "whiffs": 0, "fouls": 0, "balls_in_play": 0,
-	"hits": 0, "home_runs": 0, "strikeouts": 0, "walks": 0, "dives": 0, "air_outs": 0,
+	"hits": 0, "home_runs": 0, "strikeouts": 0, "walks": 0, "dives": 0, "wall_catches": 0, "robberies": 0, "air_outs": 0,
 	"ground_outs": 0, "double_plays": 0, "errors": 0, "dive_misses": 0, "pitching_changes": 0, "steals": 0, "caught_stealing": 0, "sacrifices": 0, "bunts": 0, "pickoffs": 0, "picked_off": 0, "slide_steps": 0, "plate_appearances": 0, "exit_velocity_sum": 0.0,
 }
 var outcome_counts := {}
@@ -35,7 +35,7 @@ func _init(p_seed: int, p_content: ContentLibrary, away: StringName = &"gearhead
 			MatchState.placeholder_lineup("home"),
 			tuning.innings)
 	else:
-		roster = MatchRoster.new(content.team(away), content.team(home))
+		roster = MatchRoster.new(content.team(away), content.team(home), p_seed)
 		state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
 
 
@@ -61,7 +61,7 @@ func play_pitch() -> void:
 	var batter := roster.player(state.current_batter()) if roster != null else null
 	var intent := AiPitcher.choose(state, content.pitches, tuning, rng, defense_club, pitcher, batter)
 	var family := content.pitch(intent.family_id)
-	var mods := Ratings.pitcher_mods(pitcher, state.pitches_thrown(state.pitcher(state.fielding_team())), tuning)
+	var mods := roster.pitcher_mods(pitcher, state, tuning) if roster != null else {}
 	var steals := AiManager.steal_attempts(state, roster, tuning, rng)
 	var pick := AiManager.pickoff_choice(state, roster, tuning, rng, steals)
 	if pick > 0:
@@ -75,7 +75,7 @@ func play_pitch() -> void:
 	stats["pitches"] += 1
 	if pitch.in_zone:
 		stats["in_zone"] += 1
-	var swing := AiBatter.decide(pitch, family, state, tuning, rng, offense_club, batter)
+	var swing := AiBatter.decide(pitch, family, state, tuning, rng, offense_club, batter, roster)
 	var contact := ContactResolver.resolve(pitch, swing, tuning, rng)
 	if swing.type != SwingIntent.Type.NONE:
 		stats["swings"] += 1
@@ -160,6 +160,10 @@ func _count_outcome(bip: BallInPlay, outcome: PlayOutcome) -> void:
 		stats["hits"] += 1
 	if outcome.kind == PlayOutcome.KIND_HOME_RUN:
 		stats["home_runs"] += 1
+	if bip.fielding.is_wall_jump:
+		stats["wall_catches"] += 1
+		if bip.trajectory.result == BallTrajectory.Result.HOME_RUN:
+			stats["robberies"] += 1
 	if bip.fielding.is_dive:
 		stats["dives"] += 1
 	if bip.fielding.caught_in_air and not outcome.errors.any(func(e: Dictionary) -> bool: return e["type"] == "dive_miss"):

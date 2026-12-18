@@ -4,13 +4,13 @@ Stylized retro-futurist arcade baseball. **Godot 4.7.2 stable + GDScript.**
 The design brief lives in [`docs/`](docs/00_AGENT_START_HERE.md); start there.
 
 Current state: **Phase 1 — Baseball Vertical Slice**, with a first art pass
-(rigged players with the game's own baseball animations, eleven ballparks
+(rigged players with the game's own baseball animations, 18 ballparks
 with their own walls, air and turf, a reactive crowd and live scoreboard,
 field surfaces, fonts, button icons and sound;
 every third-party asset is in `docs/13_ASSET_MANIFEST.md`). A 6-inning
-exhibition between any two of eleven clubs, each at home in its own park
+exhibition between any two of 18 clubs, each at home in its own park
 (the **Rustwater Gearheads** and **Neon Heights Glitterati**, yes, Who's on
-first, plus nine more), under arcade rules. See [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md)
+first, plus 16 more), under arcade rules. See [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md)
 and the earlier [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md).
 
 ## Run
@@ -28,8 +28,9 @@ where a game can't go full screen (it would take the editor's window
 instead). For full screen, turn off "Embed Game on Next Play" in the Game
 tab's ⋮ menu, or run `godot --path .` from a terminal. **Play Now** goes to the matchup card. On the matchup card, ↑ / ↓ chooses a row and ← / → changes it: the away
 club, the home club, and the venue (the home club's park unless you change
-it). Then pick your side: J / click / A for the Gearheads (you
-bat first), K / right-click / X for the Glitterati (you field first). Tab /
+it). Pick the visitors with J / click / A to bat first, or the home team
+with K / right-click / X to field first. Press Q / LB on this card to try
+the [wall catch drill](#wall-catches-and-home-run-robberies). Tab /
 Back switches sides mid-game.
 
 **Arcade rules:** 6 innings, a designated hitter for everyone, the game
@@ -53,6 +54,8 @@ fast runners beat out grounders, good gloves bobble less.
 | Start meter, then release | Space, J or left click | A |
 | Run with the fielder (yellow ring) | WASD or arrows | Left stick |
 | Dive | Shift or L | RT |
+| Jump at the wall on gold | Hold Q and tap Shift or L | Hold LB and tap RT |
+| Practice a wall catch on the matchup card | Q | LB |
 | Switch to fielder nearest the ball | F | LT |
 | Throw: hold toward the base (→ 1st, ↑ 2nd, ← 3rd, ↓ home) and press throw | WASD + Space, J or left click | Left stick + RB |
 | ...no direction: throw to the best play | Space, J or left click | RB |
@@ -67,8 +70,9 @@ fast runners beat out grounders, good gloves bobble less.
 | Pause menu (resume, settings, restart, quit to menu) | Esc | Start |
 | New match | R or F5 | (pause menu) |
 | Rookie assist on/off | T | L-stick click |
-| Pitching change (fielding) / pinch hitter (batting), between pitches | P | Y |
-| ...in the menu: choose / confirm / cancel | W S, J / P | Stick, A / Y |
+| Open or close substitutions and rosters between pitches | P | Y |
+| Change tab / select player | ← → / ↑ ↓ | Stick or D-pad |
+| Confirm the highlighted substitute | J | A |
 
 **On a MacBook:** click the trackpad to swing (contact); a two-finger click
 is a power swing. Use ` and R instead of F1 and F5, which need fn. Click
@@ -133,6 +137,28 @@ the cards and timing readout step aside until the play ends. The result
 then shows exit speed, launch angle and distance. For a home run, try a
 power swing with the stick up and time it on a pitch over the middle.
 
+### Player traits and form
+
+Press **P** or **Y** before the windup. Use **← / →** to switch between
+substitutions and either club’s roster, then **↑ / ↓** to read a player’s
+card. The pitch clock waits while you look. Only the first tab can make a
+change. Select a pinch hitter or reliever and press **J** or **A**.
+
+Look for a matchup you can use. With a runner on second, a **Clutch**
+batter gets more time to connect. **Glass Cannon** adds power at the
+cost of stricter timing. Facing a pitcher with **Wild Streak**? At three
+balls their control gets worse.
+
+Form moves through **Cold → Off → Steady → Sharp → Hot**. A hit raises
+the batter one step. A strikeout drops the batter and lifts the pitcher.
+Walks and runs allowed lower the pitcher’s form. A player in better form
+has more time to hit, pitches more accurately and makes fewer fielding
+and throwing errors. Each exhibition starts fresh.
+
+| [Scout an opponent](docs/fielding/scouting.jpg) | [Compare pinch hitters](docs/fielding/pinch-hitter.jpg) |
+| --- | --- |
+| ![Wren Calloway's card shows Wall Climber, Bunt Artist and Two-Strike Eye](docs/fielding/scouting.jpg) | ![Roxy Vandermeer and three possible pinch hitters with their current form](docs/fielding/pinch-hitter.jpg) |
+
 ### Fielding and running
 
 Follow the white ball and its short gold trail. The shadow marks the
@@ -182,6 +208,30 @@ early still gives the defense time to double you off.
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
 
+#### Wall catches and home run robberies
+
+**Try it now.** Choose **Play Now** and press **Q** or **LB** on the
+[matchup card](docs/fielding/wall-drill.jpg). The visiting center fielder
+gets a drive just over the fence in the selected park. Each attempt takes
+you back to the card with the exhibition untouched. Start with the
+Gearheads to try Wren Calloway’s **Wall Climber** trait.
+
+1. Run to the gold chevrons. With Rookie assist on, release the stick
+   to let the fielder run there.
+2. Hold **Q** and tap **Shift** or **L** on **JUMP NOW**. On a gamepad,
+   hold **LB** and tap **RT**. A plain dive still works as usual.
+3. On a catch, watch for runners tagging up. You can queue a throw before
+   landing. A miss over the fence scores a homer. A ball that hits the
+   wall stays live, so chase the rebound.
+
+A regular jump reaches 4.6 m with a 160 ms timing window. A **Wall
+Climber** reaches 5.2 m and gets 240 ms. The prompt appears only on a
+drive a fielder can reach before it crosses or strikes the wall.
+
+| [Time the jump](docs/fielding/wall-jump.jpg) | [Rob the homer](docs/fielding/robbery.jpg) |
+| --- | --- |
+| ![The gold jump window under the center fielder](docs/fielding/wall-jump.jpg) | ![Wren Calloway reaching above the Halo Dome fence on replay](docs/fielding/robbery.jpg) |
+
 #### No-look double play
 
 On a grounder with a runner on first and fewer than two outs, press
@@ -189,8 +239,9 @@ On a grounder with a runner on first and fewer than two outs, press
 travels. Hold **Q** and tap **1** when the marker reaches gold and
 **NOW** appears. On a gamepad, hold **LB** and tap **B**.
 
-Hit the last 0.15 seconds before the catch and the infielder gets the
-throw away 0.10 seconds faster. Tap too early while the ball is in flight
+Hit the last 0.15 seconds before the catch (0.20 for a **Double Play
+Artist**) and the infielder gets the throw away 0.10 seconds faster.
+Tap too early while the ball is in flight
 and the transfer takes an extra 0.20 seconds. You still have to get the
 force at second and beat the batter to first. For the usual double play,
 just press **2** then **1** or **Y** then **B**.
@@ -346,6 +397,7 @@ godot --headless --path . -s res://tools/swing_report.gd   # every hitter's swin
 godot --headless --path . -s res://tools/league_report.gd -- 12 0 1   # round robin standings (slice it: -- 12 <k> 4, then -- merge files)
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/fielding_shots.gd -- /tmp/fielding  # double play and tag at home
 # Append clean or early after /tmp/fielding to compare the no-look relay on the same grounder.
+godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/wall_shots.gd -- /tmp/wall  # robbery, missed homer and rebound
 godot --headless --path . --fixed-fps 60 -s res://tools/playtest_bot.gd -- 900   # drive the real scene with fake input (append `"" home` to field first)
 ```
 

@@ -144,7 +144,11 @@ func update(play: LivePlay, view_time: float = 0.0) -> void:
 				thrower_cover = holder_cover
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
 				thrower_pose = ActorView.Pose.THROW
-				if thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW:
+				if thrower_cover == -1 and play.fielding != null and play.fielding.is_wall_jump:
+					# The landing ends with both hands together at the chest.
+					_caught_at = play.time
+					thrower_pose = ActorView.Pose.WALL_RETURN
+				elif thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW:
 					match play.flight.get("no_look", ""):
 						"clean": thrower_pose = ActorView.Pose.NO_LOOK_RELAY
 						"early": thrower_pose = ActorView.Pose.FUMBLE_RELAY
@@ -263,10 +267,28 @@ func _anticipate_tag(play: LivePlay) -> bool:
 	return false
 
 
+## The tap starts the motion. A correctly timed leap peaks on the
+## crossing, an early or late attempt peaks on its own clock.
+static func jump_progress(t: float, started: float, crossing: float, on_time: bool) -> float:
+	var peak := crossing if on_time else started + FieldingResolver.JUMP_LEAD
+	if not is_finite(started) or t < started or t > peak + FieldingResolver.JUMP_LAND:
+		return -1.0
+	if t < peak:
+		return BaseballMoves.WALL_CATCH * inverse_lerp(started, peak, t)
+	return lerpf(BaseballMoves.WALL_CATCH, 1.0, (t - peak) / FieldingResolver.JUMP_LAND)
+
+
+## Parabolic ascent and descent, with the load and landing on the ground.
+static func jump_lift(progress: float) -> float:
+	var apex := BaseballMoves.WALL_CATCH
+	var u := inverse_lerp(apex, BaseballMoves.WALL_PUSH if progress < apex else BaseballMoves.WALL_TOUCHDOWN, progress)
+	return maxf(0.0, 1.0 - u * u)
+
+
 ## How the fielder making the play takes the ball: dive, high catch or
 ## scoop around the moment he secures it (time is contact-relative), else -1 (run or stand as usual).
 static func catch_pose(time: float, fielding: FieldingResult) -> int:
-	if fielding == null or fielding.fielder_index < 0 or not is_finite(fielding.secure_time):
+	if fielding == null or fielding.is_wall_jump or fielding.fielder_index < 0 or not is_finite(fielding.secure_time):
 		return -1
 	var until := fielding.ready_time if fielding.is_dive else fielding.secure_time + CATCH_HOLD
 	if time < fielding.secure_time - CATCH_LEAD or time > until:

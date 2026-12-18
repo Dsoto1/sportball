@@ -19,6 +19,7 @@ extends Control
 ## SIL OFL). Prompts show the player's own key or button icons (Kenney
 ## Input Prompts, CC0).
 
+const Dugout := preload("res://ui/hud/dugout.gd")
 const MiniField := preload("res://ui/hud/mini_field.gd")
 const DISPLAY_FONT := MenuStyle.HEAD_FONT
 const PANEL := Color(0.043, 0.122, 0.239, 0.9)
@@ -40,14 +41,12 @@ var gamepad := false
 
 var _roster: MatchRoster
 var _state: MatchState
-var _menu: Label
-var _menu_title := ""
+var dugout: Dugout
 var _clock: Label
 var _card: VBoxContainer
 var _card_box: PanelContainer
 var _matchup: MatchupCard
 var _final: FinalCard
-var _menu_box: PanelContainer
 var _callout: Label
 var _detail: Label
 ## The callout's panel, off to the right under the little field, out of
@@ -117,7 +116,7 @@ func _ready() -> void:
 	_bug.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bug)
 	_pitcher_card = _build_card(Vector2(LEFT, 110), "P")
-	_batter_card = _build_card(Vector2(LEFT, 182), "AT BAT")
+	_batter_card = _build_card(Vector2(LEFT, 206), "AT BAT")
 	_field = MiniField.new()
 	_field.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_field.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,10 +188,6 @@ func _ready() -> void:
 	_meter.size = Vector2(360, 22)
 	_meter.position = Vector2(-180, -64)
 	add_child(_meter)
-	_menu_box = _centered_box(GOLD)
-	_menu = _label(_menu_box, 21)
-	_menu.add_theme_constant_override("outline_size", 0)
-	_menu_box.visible = false
 	_clock = _label(self, 46)
 	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_clock.position += Vector2(-330, 24)
@@ -216,6 +211,9 @@ func _ready() -> void:
 	_final.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_final.visible = false
 	add_child(_final)
+	dugout = Dugout.new()
+	add_child(dugout)
+	dugout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for big in [_callout, _clock]:
 		big.add_theme_font_override("font", DISPLAY_FONT)
 	show_pitching(false)
@@ -328,12 +326,12 @@ func _text(parent: Control, at: Vector2, font_size: int, color: Color = Color.WH
 	return l
 
 
-## A player card: a round badge, a name line, a stat line and (the
-## pitcher's) a thin stamina bar along the bottom.
+## Name and game stats above form and traits. Pitchers also get a
+## thin stamina bar along the bottom.
 func _build_card(at: Vector2, tag: String) -> Dictionary:
-	var card := _panel(at, Vector2(CARD_W, 64))
+	var card := _panel(at, Vector2(CARD_W, 88))
 	var badge := Badge.new()
-	badge.position = Vector2(12, 10)
+	badge.position = Vector2(12, 18)
 	badge.size = Vector2(44, 44)
 	card.add_child(badge)
 	var head := _text(card, Vector2(66, 2), 27, Color.WHITE, true)
@@ -344,12 +342,14 @@ func _build_card(at: Vector2, tag: String) -> Dictionary:
 	hand.size = Vector2(60, 28)
 	hand.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var line := _text(card, Vector2(66, 33), 14, DIM)
+	var form := _text(card, Vector2(66, 51), 21, Color.WHITE, true)
+	var traits := _text(card, Vector2(143, 54), 15)
 	var bar := Bar.new()
-	bar.position = Vector2(64, 55)
+	bar.position = Vector2(64, 79)
 	bar.size = Vector2(CARD_W - 100, 4)
 	bar.visible = false
 	card.add_child(bar)
-	return {"panel": card, "badge": badge, "head": head, "hand": hand, "line": line, "bar": bar, "tag": tag}
+	return {"panel": card, "badge": badge, "head": head, "hand": hand, "line": line, "bar": bar, "tag": tag, "form": form, "traits": traits}
 
 
 ## The repertoire, one row per pitch: its key, a ball, the name and speed.
@@ -494,8 +494,8 @@ func _build_batting() -> void:
 	cname.clip_text = true
 	var chand := _text(card, Vector2(264, 6), 28, GOLD, true)
 	var cpos := _text(card, Vector2(96, 38), 13, GOLD)
-	var cline := _text(card, Vector2(96, 56), 15)
-	var calling := _text(card, Vector2(22, 90), 16, GOLD)
+	var form := _text(card, Vector2(96, 56), 21, Color.WHITE, true)
+	var traits := _text(card, Vector2(22, 90), 15)
 	var bars := []
 	for i in 3:
 		_text(card, Vector2(20, 122 + i * 32), 14).text = ["CONTACT", "POWER", "VISION"][i]
@@ -506,7 +506,7 @@ func _build_batting() -> void:
 		card.add_child(bar)
 		var num := _text(card, Vector2(266, 116 + i * 32), 26, Color.WHITE, true)
 		bars.append([bar, num])
-	_hitter = {"box": card, "badge": cbadge, "name": cname, "hand": chand, "pos": cpos, "line": cline, "calling": calling, "bars": bars}
+	_hitter = {"box": card, "badge": cbadge, "name": cname, "hand": chand, "pos": cpos, "form": form, "traits": traits, "bars": bars}
 
 	var pair := _text_box(16)
 	_swing_box = pair[0]
@@ -574,11 +574,10 @@ func _refresh_batting() -> void:
 	_banner["tonight"].text = "%d-%d" % [today["h"], today["ab"]]
 	(_banner["bases"] as BaseDiamond).set_bases(_state.bases)
 	(_hitter["badge"] as Badge).set_letter(String(position), team)
-	_hitter["name"].text = "#%d %s" % [b.number, b.display_name.get_slice(" ", b.display_name.get_slice_count(" ") - 1).to_upper()]
+	_hitter["name"].text = b.display_name.get_slice(" ", b.display_name.get_slice_count(" ") - 1).to_upper()
 	_hitter["hand"].text = String(b.bats)
-	_hitter["pos"].text = String(position)
-	_hitter["line"].text = "%s  ·  %d HR  ·  %d RBI" % [vals[0], season["hr"], season["rbi"]]
-	_hitter["calling"].text = ("★  \"%s\"" % b.nickname) if b.nickname != "" else ""
+	_hitter["pos"].text = String(position) + ("   ·   " + b.nickname if b.nickname != "" else "")
+	_show_traits(_hitter, b)
 	var ratings := [b.contact, b.power, b.eye]
 	for i in 3:
 		var pair: Array = _hitter["bars"][i]
@@ -589,7 +588,7 @@ func _refresh_batting() -> void:
 	_swing_text.text = heading("SWING") + "\n%s  CONTACT\n%s  POWER\n%s  BUNT\n%s  AIM · LIFT · CHOP" % [
 		PromptIcons.icons(&"swing_contact", pad, 28), PromptIcons.icons(&"swing_power", pad, 28),
 		PromptIcons.icons(&"swing_bunt", pad, 28), PromptIcons.icons(&"move", pad, 28)]
-	_bat_options.text = "%s  PINCH HIT\n%s %s  STEAL / CALL IT OFF" % [
+	_bat_options.text = "%s  PINCH HIT / ROSTERS\n%s %s  STEAL / CALL IT OFF" % [
 		PromptIcons.icons(&"open_subs", pad, 28), PromptIcons.icons(&"runner_advance", pad, 28), PromptIcons.icons(&"runner_retreat", pad, 28)]
 	var on_base := _state.bases.any(func(r: StringName) -> bool: return r != &"")
 	_steal_hint.visible = on_base
@@ -599,6 +598,7 @@ func _refresh_batting() -> void:
 # --- State ----------------------------------------------------------------------
 
 func set_roster(roster: MatchRoster) -> void:
+	dugout.close()
 	_roster = roster
 	_bug.teams = [roster.teams[0], roster.teams[1]]
 	_bug.queue_redraw()
@@ -681,6 +681,18 @@ func show_field_replay(label: String) -> void:
 	_replay.position.x = size.x - 24.0 - _replay.size.x
 
 
+func _show_traits(card: Dictionary, p: PlayerDef) -> void:
+	var level := _roster.condition(p.id, _state)
+	if card.get("level") != level:
+		card["level"] = level
+		var form: Label = card["form"]
+		form.text = PlayerTraits.condition_name(level).to_upper()
+		form.add_theme_color_override("font_color", Dugout.condition_color(level))
+	if card.get("player") != p:
+		card["player"] = p
+		card["traits"].text = Dugout.summary(p, 275.0)
+
+
 func _show_cards(state: MatchState) -> void:
 	if _roster == null:
 		return
@@ -689,6 +701,7 @@ func _show_cards(state: MatchState) -> void:
 	var fielding := _roster.teams[state.fielding_team()]
 	var batting := _roster.teams[state.batting_team()]
 	if pitcher != null:
+		_show_traits(_pitcher_card, pitcher)
 		var line := GameLines.pitcher(state, pitcher.id)
 		_pitcher_card["badge"].set_letter("P", fielding)
 		_pitcher_card["head"].text = "#%d  %s" % [pitcher.number, pitcher.display_name.to_upper()]
@@ -701,6 +714,7 @@ func _show_cards(state: MatchState) -> void:
 			bar.fill = MenuStyle.SUCCESS if bar.value > 0.5 else (MenuStyle.WARNING if bar.value > 0.25 else MenuStyle.DANGER)
 			bar.queue_redraw()
 	if batter != null:
+		_show_traits(_batter_card, batter)
 		var season := SeasonLine.for_player(batter)
 		var today := GameLines.batter(state, batter.id)
 		_batter_card["badge"].set_letter(str(batter.number), batting)
@@ -735,11 +749,9 @@ func show_pitching(visible_now: bool, families: Array[PitchFamilyDef] = [], sele
 
 func _refresh_pitches() -> void:
 	var pitcher: PlayerDef = null
-	var thrown := 0
 	if _roster != null and _state != null:
 		pitcher = _roster.player(_state.pitcher(_state.fielding_team()))
-		thrown = _state.pitches_thrown(pitcher.id) if pitcher != null else 0
-	var mods := Ratings.pitcher_mods(pitcher, thrown, tuning) if pitcher != null and tuning != null else {"speed": 1.0, "scatter": 1.0, "break": 1.0}
+	var mods := _roster.pitcher_mods(pitcher, _state, tuning) if pitcher != null and tuning != null else {"speed": 1.0, "scatter": 1.0, "break": 1.0}
 	# Pitching: the list is yours down the left. Batting: it is the pitcher's,
 	# down the right, as scouting.
 	if _batting:
@@ -786,7 +798,7 @@ func _refresh_pitches() -> void:
 	_controls_text.text = heading("PITCH") + "\n%s  AIM\n%s  THROW\n%s  PITCH" % [
 		PromptIcons.icons(&"move", pad, 28), PromptIcons.icons(&"pitch_primary", pad, 28),
 		PromptIcons.icons(&"pitch_prev", pad, 28) + PromptIcons.icons(&"pitch_next", pad, 28)]
-	_options.text = "%s  PITCHING CHANGE\n%s  PICKOFF\n%s  SLIDE STEP: %s" % [
+	_options.text = "%s  PITCHING CHANGE / ROSTERS\n%s  PICKOFF\n%s  SLIDE STEP: %s" % [
 		PromptIcons.icons(&"open_subs", pad, 28), PromptIcons.icons(&"pickoff", pad, 28),
 		PromptIcons.icons(&"slide_step", pad, 28), "ON" if _slide_step else "OFF"]
 
@@ -911,26 +923,6 @@ func set_clock(seconds: float) -> void:
 	_clock.add_theme_color_override("font_color", MenuStyle.DANGER if seconds <= 3.0 else Color.WHITE)
 
 
-## A simple list menu (substitutions). An empty title hides it.
-func show_menu(title: String, lines: Array, selected: int) -> void:
-	_menu_title = title
-	_menu.visible = title != ""
-	_menu_box.visible = _menu.visible
-	update_menu(lines, selected)
-
-
-func update_menu(lines: Array, selected: int) -> void:
-	if not _menu.visible:
-		return
-	var text := PackedStringArray([_menu_title, ""])
-	for i in lines.size():
-		text.append(("▶ %s" if i == selected else "   %s") % lines[i])
-	text.append("")
-	text.append("Up/Down: choose    %s: confirm    %s: cancel" % ["A" if gamepad else "J", "Y" if gamepad else "P"])
-	_menu.text = "\n".join(text)
-	_menu_box.reset_size()
-
-
 func show_callout(text: String, detail: String = "", seconds: float = 1.4) -> void:
 	_callout.text = text
 	_detail.text = detail
@@ -951,6 +943,7 @@ func set_gamepad(value: bool) -> void:
 	if value == gamepad:
 		return
 	gamepad = value
+	dugout.refresh_hint(value)
 	show_prompt(_prompt_text)
 	if _pitching or _batting:
 		_refresh_pitches()

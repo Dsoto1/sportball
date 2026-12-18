@@ -69,18 +69,27 @@ func test_bullpen_gets_used() -> void:
 
 
 func test_team_styles_show_up_in_the_numbers() -> void:
-	# Glitterati hit for power; the Gearheads put the ball in play.
+	# Keep the original seeds and use a longer series. A few hot starters
+	# can swing the home run totals in a twenty-game sample.
 	var hr := [0, 0]
-	var events := [0, 0]
-	for seed_value in 20:
+	var contact := [0, 0]
+	var pa := [0, 0]
+	for seed_value in 100:
 		var sim := AutoMatch.play(300 + seed_value, content())
 		for e in sim.state.events:
-			if e.type == DomainEvent.BALL_CONTACTED:
-				var team: int = 0 if sim.roster.teams[0].player(e.data["batter"]) != null else 1
-				events[team] += 1
-				if e.data["kind"] == PlayOutcome.KIND_HOME_RUN:
-					hr[team] += 1
+			if e.type != DomainEvent.PLATE_APPEARANCE_ENDED:
+				continue
+			var team: int = 0 if sim.roster.teams[0].player(e.data["batter"]) != null else 1
+			pa[team] += 1
+			if e.data["result"] == PlayOutcome.KIND_HOME_RUN:
+				hr[team] += 1
+			if e.data["result"] not in [&"strikeout", &"walk"]:
+				contact[team] += 1
 	check(hr[1] > hr[0], "Glitterati out-homer the Gearheads (%d vs %d)" % [hr[1], hr[0]])
+	# Account for the home club skipping the last half-inning when ahead.
+	var away_rate: float = float(contact[0]) / pa[0]
+	var home_rate: float = float(contact[1]) / pa[1]
+	check(away_rate > home_rate, "Gearheads put more balls in play per PA (%.3f vs %.3f)" % [away_rate, home_rate])
 
 
 func test_small_ball_shows_up() -> void:

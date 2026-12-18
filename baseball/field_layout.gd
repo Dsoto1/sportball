@@ -15,6 +15,21 @@ const FIRST := 1
 const SECOND := 2
 const THIRD := 3
 const SCORED := 4
+const COVER_PREFERENCE := {1: [&"1b", &"p", &"2b"], 2: [&"2b", &"ss"], 3: [&"3b", &"ss"], 4: [&"c", &"p"]}
+
+
+## The receiver in the rules must be the same player shown on the bag.
+static func cover_assignments(tuning: BaseballTuning, fielder_index: int, cutoff: int = -1) -> Dictionary:
+	var covers := {}
+	var used := {fielder_index: true, cutoff: true}
+	for base in [1, 2, 3, 4]:
+		for id: StringName in COVER_PREFERENCE[base]:
+			var i := tuning.fielder_ids.find(id)
+			if i >= 0 and not used.has(i):
+				covers[base] = i
+				used[i] = true
+				break
+	return covers
 
 
 static func base_position(base: int) -> Vector3:

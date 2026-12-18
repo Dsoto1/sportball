@@ -275,6 +275,65 @@ func test_catch_pose_matches_how_the_ball_is_taken() -> void:
 	check_eq(PlayAnimator.catch_pose(t, f), -1, "back up after the dive")
 
 
+func test_wall_jump_peaks_on_a_good_tap_and_lands_on_the_track() -> void:
+	var f := _fielded(Vector3(0, 0, -120), 5.0, true)
+	f.is_wall_jump = true
+	f.catch_height = 4.4
+	f.ready_time += FieldingResolver.JUMP_LAND
+	var at := f.secure_time
+	check_eq(PlayAnimator.catch_pose(at, f), -1, "no automatic standing catch at the wall")
+	check_eq(PlayAnimator.jump_progress(at, -INF, at, false), -1.0, "human must tap to jump")
+	for offset: float in [-0.1, 0.0, 0.1]:
+		var tap := at - FieldingResolver.JUMP_LEAD + offset
+		check_near(PlayAnimator.jump_progress(tap, tap, at, true), 0.0, 0.001, "plant on the tap")
+		var peak := PlayAnimator.jump_progress(at, tap, at, true)
+		check_near(peak, BaseballMoves.WALL_CATCH, 0.001, "glove up at the wall")
+		check_near(PlayAnimator.jump_lift(peak), 1.0, 0.001, "full height")
+		var land := PlayAnimator.jump_progress(f.ready_time, tap, at, true)
+		check_near(land, 1.0, 0.001, "ready to throw after landing")
+		check_eq(PlayAnimator.jump_lift(land), 0.0, "feet back on the ground")
+		if offset != 0.0:
+			var miss := PlayAnimator.jump_progress(at, tap, at, false)
+			check(PlayAnimator.jump_lift(miss) < 1.0, "mistimed attempt doesn't magically align")
+
+
+func test_wall_catch_finishes_landing_before_the_return_throw() -> void:
+	var traj := BallTrajectory.simulate(40.0, 35.0, 0.0, tuning())
+	var f := _fielded(Vector3(0, 0, -110), 4.0, true)
+	f.is_wall_jump = true
+	f.ready_time += FieldingResolver.JUMP_LAND
+	var play := LivePlay.new([&"", &"", &"r3"], &"bat", 0, 35.0, traj, f, tuning(), true)
+	play.human_defense = true
+	var anim := PlayAnimator.new()
+	var dt := tuning().sim_play_step
+	play.step(dt, {"throw": 4})
+	while play.legs.is_empty() and not play.is_done():
+		play.step(dt)
+		anim.update(play)
+	check(play.time >= f.ready_time, "the leap lands before the throw begins")
+	check_eq(anim.thrower_pose, ActorView.Pose.WALL_RETURN, "starts with the ball at the chest")
+	check_near(anim.thrower_progress, 0.0, 0.001, "begins at the gather")
+	play.step(play.flight["release"] - play.time)
+	anim.update(play)
+	check_near(anim.thrower_progress, BaseballMoves.RELAY_RELEASE, 0.001, "arm releases with the ball")
+
+
+func test_wall_camera_keeps_the_reach_and_the_marker_in_frame() -> void:
+	for angle: float in [-43.0, 0.0, 43.0]:
+		var dir := FieldLayout.direction_for_spray(angle)
+		var turf := dir * 112.0
+		for t: float in [3.35, MatchView.WALL_SHOT_LEAD, 0.7, 0.3, 0.0]:
+			var feet := turf - dir * 6.0 * t
+			var high := turf + dir * (FieldingResolver.WALL_INSET - 14.0 * t) + Vector3.UP * (5.2 + 18.0 * t - 2.6 * t * t)
+			var camera := MatchView.wall_camera(turf, feet, high)
+			check(camera.origin.length() < turf.length(), "camera on the field side of the fence")
+			for point: Vector3 in [feet, turf, high]:
+				var p := camera.inverse() * point
+				var half := -p.z * tan(deg_to_rad(MatchView.WALL_FOV * 0.5))
+				check(p.z < 0.0 and absf(p.x) < half * 1.25, "in front of the camera and clear of the edges")
+				check(p.y >= -half * 0.59 and p.y < half * 0.71, "room for the cue and ball")
+
+
 func test_long_throws_get_a_crow_hop_toward_the_target() -> void:
 	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
 	var bases: Array[StringName] = ["", "", ""]

@@ -88,6 +88,13 @@ var _field_focus := Vector3(0.0, 0.0, -42.0)
 var _focus_eased := Vector3(0.0, 0.0, -42.0)
 var _focus_speed := Vector3.ZERO
 const FOCUS_EASE := 0.28
+## Close in from the warning track as a reachable fly comes down.
+const WALL_SHOT_LEAD := 1.55
+const WALL_FOV := 46.0
+const WALL_REACH := 0.50
+const WALL_MEET_TIME := 0.20
+var _wall_shot := false
+var _wall_camera := Transform3D.IDENTITY
 ## Fielders reach full speed over their first step (s); base covers and the
 ## cutoff man hurry a little past a normal run.
 const FIRST_STEP := 0.35
@@ -323,7 +330,7 @@ func set_camera_mode(mode: CameraMode) -> void:
 	for actor: ActorView in _runners.values():
 		actor.set_tag_visible(tags)
 	for actor in _fielders:
-		actor.set_tag_visible(tags)
+		actor.set_tag_visible(tags and not _wall_shot)
 	if catcher >= 0 and catcher < _fielders.size():
 		_fielders[catcher].visible = mode != CameraMode.BAT
 
@@ -566,6 +573,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	_animator = PlayAnimator.new()
 	_last_actor_pos.clear()
 	_rundown_zoom = false
+	_wall_shot = false
 	for i in _fielders.size():
 		_fielders[i].reset_pose()
 		_fielders[i].set_look(fielding_color, _fielder_tag(state, tuning.fielder_ids[i]), fielding_trim, state.fielding_team() == MatchState.HOME)
@@ -1024,7 +1032,6 @@ func set_cursor(at: Vector2, outer_radius: float, inner_radius: float, color: Co
 ## drawn from the outcome. live is the LiveFielding while a human fields.
 ## Cutoff man by relay target: left side / right side of the field.
 const CUTOFF_PREFERENCE := {1: [&"2b", &"2b"], 2: [&"ss", &"2b"], 3: [&"ss", &"ss"], 4: [&"3b", &"1b"]}
-const COVER_PREFERENCE := {1: [&"1b", &"p", &"2b"], 2: [&"2b", &"ss"], 3: [&"3b", &"ss"], 4: [&"c", &"p"]}
 
 
 func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, live: LiveFielding = null, selected_runner: StringName = &"") -> void:
@@ -1043,15 +1050,19 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 	_pitch_spin = []
 	var fielding := bip.fielding
 	var secured := play != null and play.ball != LivePlay.Ball.LOOSE
+	var wall := play != null and play.projection.is_wall_jump
 	_ball.position = play.ball_position() if play != null else bip.trajectory.position_at(t)
+	if wall and not secured and t > bip.trajectory.end_time():
+		_ball.position = bip.trajectory.flight_position(t)
 	if play == null or play.ball == LivePlay.Ball.LOOSE:
 		_ball.position += _off_bat(t)
 	if _camera_mode == CameraMode.FLIGHT and _flight == bip.trajectory:
 		step_flight(t)
 	_update_shadow()
-	_control_ring.visible = live != null and not live.is_secured() and live.controlled >= 0
+	var over_wall := live != null and live.wall_missed
+	_control_ring.visible = live != null and not live.is_secured() and not over_wall and live.controlled >= 0
 	# Gameplay aid for the human fielder: where a fly ball will come down.
-	_landing_hint.visible = live != null and not live.is_secured() and bip.trajectory.is_airborne_at(t)
+	_landing_hint.visible = live != null and not live.is_secured() and not wall and bip.trajectory.is_airborne_at(t)
 	_landing_hint.position = bip.trajectory.landing_point + Vector3.UP * 0.06
 	var cutoff := -1
 	if play != null and play.cutoff_active:
@@ -1144,8 +1155,10 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 				actor.position = _batter_merge(t, actor.position)
 			actor.animate(ActorView.Pose.RUN, get_process_delta_time(), tuning.runner_speed * 0.7)
 	_animate_play(play, fielding, holder, covers, cutoff, live, t)
+	if wall or _wall_shot:
+		_frame_wall(play, t, live)
 	# Track the ball after animation has placed it in a hand or glove.
-	if play != null and _camera_mode == CameraMode.FIELD:
+	if play != null and _camera_mode == CameraMode.FIELD and not over_wall:
 		if secured:
 			# Clear the names around a contested bag before the throw
 			# arrives. A long runner name can cover both glove and ball.
@@ -1160,7 +1173,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 
 
 func record_field_frame(t: float, play: LivePlay) -> void:
-	if play.ball == LivePlay.Ball.LOOSE:
+	if play.ball == LivePlay.Ball.LOOSE and (not play.projection.is_wall_jump or t < play.projection.secure_time - 0.65):
 		return
 	if _replay.actors.is_empty():
 		_replay.actors.append_array(_fielders)
@@ -1290,11 +1303,32 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 	var tagging := -1
 	if _animator.holder_pose == ActorView.Pose.TAG:
 		tagging = receiver if play.ball == LivePlay.Ball.FLIGHT else holder
+	var jumper := -1
+	var jump := -1.0
+	if play.projection.is_wall_jump:
+		var crossing := play.projection.secure_time
+		jumper = live.jump_index if live != null else play.projection.fielder_index
+		var start := live.jump_started if live != null else crossing - FieldingResolver.JUMP_LEAD
+		jump = PlayAnimator.jump_progress(t, start, crossing, live == null or live.jump_on_time)
 	for i in _fielders.size():
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
 		var moved: float = step.length() / delta
 		_last_actor_pos[actor] = actor.position
+		if i == jumper and jump >= 0.0:
+			var projection := play.projection
+			var outward := projection.secure_point.normalized()
+			actor.turn_toward(actor.position + outward, delta, ActorView.TURN_RATE * 1.5)
+			var reach := outward * WALL_REACH + Vector3.UP * projection.catch_height
+			actor.wall_jump(delta, jump, reach)
+			# The sim's sample is at the fence plane. Meet a clean catch
+			# just in front of the wall trim, without pulling a miss back.
+			if play.ball == LivePlay.Ball.LOOSE and (live == null or live.jump_on_time):
+				var over := play.trajectory.position_at(projection.secure_time)
+				var to_glove := projection.secure_point + reach - over
+				_ball.position += to_glove * (1.0 - smoothstep(0.0, WALL_MEET_TIME, projection.secure_time - play.time))
+				_update_shadow()
+			continue
 		# Facing: a thrower squares to his target, a runner looks where he
 		# runs, anyone else watches the ball.
 		if i == thrower and play.ball == LivePlay.Ball.FLIGHT:
@@ -1395,6 +1429,55 @@ func clear_debug_play() -> void:
 	_intercept_marker.visible = false
 
 
+## Follow the controlled player's route all the way to the track. The AI
+## uses the long-ball camera for the rise, then joins this shot on descent.
+func _frame_wall(play: LivePlay, t: float, live: LiveFielding) -> void:
+	var projection := play.projection if play != null else null
+	# Have the framing prepared for the first frame after the swing cut.
+	var field_view := _camera_mode == CameraMode.FIELD or _field_cut_at >= 0.0
+	if projection == null or not projection.is_wall_jump or not field_view or t > projection.ready_time:
+		if _wall_shot:
+			_wall_shot = false
+			_cut_now = _camera_mode == CameraMode.FIELD
+			for fielder in _fielders:
+				if play == null:
+					# The camera cut to the stands on a missed homer can
+					# interrupt the landing of a late attempt.
+					fielder.reset_pose()
+				fielder.set_tag_visible(true)
+		return
+	var index := projection.fielder_index
+	if live != null:
+		index = live.jump_index if live.jump_index >= 0 else live.controlled
+	var turf := projection.secure_point
+	var feet := _fielders[index].position if index >= 0 else turf
+	if not _wall_shot:
+		for fielder in _fielders:
+			fielder.set_tag_visible(false)
+	_wall_shot = true
+	var high := play.trajectory.position_at(minf(t, projection.secure_time))
+	_wall_camera = wall_camera(turf, feet, high)
+
+
+## Stay inside the park, offset toward center for a view along the wall.
+## Leave room above the ball and below both feet for the timing cue.
+static func wall_camera(turf: Vector3, feet: Vector3, high: Vector3) -> Transform3D:
+	var outward := turf.normalized()
+	var side := outward.cross(Vector3.UP) * (-1.0 if outward.x >= 0.0 else 1.0)
+	var chase := smoothstep(5.5, 20.0, turf.distance_to(high))
+	var back := (-outward + side * lerpf(0.9, 0.5, chase) + Vector3.UP * lerpf(-0.08, 0.48, chase)).normalized()
+	var basis := Basis.looking_at(-back, Vector3.UP)
+	var focus := turf.lerp(feet, 0.5).lerp(high, 0.43)
+	focus.y = maxf(focus.y, 1.55)
+	var distance := 9.5
+	var half_tan := tan(deg_to_rad(WALL_FOV * 0.5))
+	for point: Vector3 in [feet, turf, high]:
+		var at := basis.inverse() * (point - focus)
+		var extent := maxf(absf(at.y) / (0.70 if at.y > 0.0 else 0.58), absf(at.x) / 1.05)
+		distance = maxf(distance, at.z + extent / half_tan)
+	return Transform3D(basis, focus + back * distance)
+
+
 func _process(delta: float) -> void:
 	if _camera == null or _replay.active:
 		return
@@ -1421,6 +1504,11 @@ func _process(delta: float) -> void:
 		_cut_now = true
 	if _camera_mode == CameraMode.FLIGHT and _flight != null:
 		_flight_camera(delta, kick)
+		return
+	if _camera_mode == CameraMode.FIELD and _wall_shot:
+		_cut_now = false
+		_camera.transform = _wall_camera
+		_camera.fov = WALL_FOV
 		return
 	var spot: Array = CAMERA_SPOTS[_camera_mode]
 	var weight := 1.0 - exp(-delta * 6.0)
@@ -1903,16 +1991,7 @@ func _cutoff_fielder(target: int, fielding: FieldingResult) -> int:
 
 ## Which fielder covers each base this play: {base: fielder_index}.
 func _cover_assignments(fielder_index: int, cutoff: int = -1) -> Dictionary:
-	var covers := {}
-	var used := {fielder_index: true, cutoff: true}
-	for base in [1, 2, 3, 4]:
-		for id: StringName in COVER_PREFERENCE[base]:
-			var i := tuning.fielder_ids.find(id)
-			if i >= 0 and not used.has(i):
-				covers[base] = i
-				used[i] = true
-				break
-	return covers
+	return FieldLayout.cover_assignments(tuning, fielder_index, cutoff)
 
 
 ## Highlights the base a directional throw would go to (0 hides it).

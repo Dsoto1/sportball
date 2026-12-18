@@ -13,6 +13,8 @@ var secure_point: Vector3 = Vector3.ZERO
 var catch_height: float = 0.0
 var caught_in_air: bool = false
 var is_dive: bool = false
+## Intercept at the fence, before a homer clears it or a wall ball rebounds.
+var is_wall_jump: bool = false
 ## A player intercepted the ball with the dive's timed, aimed glove.
 ## The AI projection has no such input and uses the usual drop chance.
 var manual_dive: bool = false
@@ -31,4 +33,5 @@ func to_dict() -> Dictionary:
 		"point": secure_point.snapped(Vector3.ONE * 0.1),
 		"in_air": caught_in_air,
 		"dive": is_dive,
+		"wall_jump": is_wall_jump,
 	}

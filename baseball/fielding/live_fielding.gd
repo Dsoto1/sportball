@@ -27,6 +27,11 @@ class Dive:
 
 var _dives: Array[Dive] = []
 var dives_missed: int = 0
+## One committed leap per wall play. The flight itself remains unchanged.
+var jump_started := -INF
+var jump_index := -1
+var jump_on_time := false
+var wall_missed := false
 ## Rookie assist for the human fielder: a little quicker, a little more
 ## reach, and with the stick at rest he runs to the ball on his own.
 var assist := false
@@ -80,13 +85,71 @@ func is_secured() -> bool:
 	return result != null
 
 
-## move: stick direction, +Y = toward center field, +X = toward right field.
-func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
-	if result != null:
+func jump_window() -> float:
+	var i := jump_index if jump_index >= 0 else controlled
+	return FieldingResolver.CLIMBER_WINDOW if i >= 0 and fielders[i].wall_climber else FieldingResolver.JUMP_WINDOW
+
+
+func jump_available() -> bool:
+	if not projection.is_wall_jump or controlled < 0 or jump_index >= 0 or is_diving(controlled):
+		return false
+	if is_secured() or time >= projection.secure_time:
+		return false
+	if controlled == projection.fielder_index:
+		return true
+	return controlled < projection.candidates.size() and projection.candidates[controlled].get("wall_jump", false)
+
+
+func jump_in_range() -> bool:
+	if not jump_available():
+		return false
+	var reach := fielders[controlled].reach + (tuning.assist_reach_bonus if assist else 0.0)
+	return _gap(positions[controlled], projection.secure_point) <= reach
+
+
+func jump_ready() -> bool:
+	var center := projection.secure_time - FieldingResolver.JUMP_LEAD
+	var half := jump_window() * 0.5
+	return jump_in_range() and time >= center - half and time <= center + half
+
+
+func is_jumping(i: int) -> bool:
+	if i < 0 or i != jump_index:
+		return false
+	var peak := projection.secure_time if jump_on_time else jump_started + FieldingResolver.JUMP_LEAD
+	return time < peak + FieldingResolver.JUMP_LAND
+
+
+func _step_jump(dt: float) -> void:
+	if not jump_on_time:
 		return
+	# Close the final glove's reach over the ascent, then land before throwing.
+	var target := projection.secure_point
+	var fraction := dt / maxf(projection.secure_time - time + dt, dt)
+	positions[jump_index] = positions[jump_index].lerp(target, fraction)
+	if time >= projection.secure_time:
+		_secure(jump_index, target + Vector3.UP * projection.catch_height, true, false)
+		result.is_wall_jump = true
+		result.secure_time = projection.secure_time
+		result.ready_time = projection.ready_time
+
+
+## move: stick direction, +Y = toward center field, +X = toward right field.
+func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: bool = false) -> void:
+	if result != null or wall_missed:
+		return
+	# Judge a tap against the position and clock at the start of this step.
+	if jump and jump_in_range():
+		jump_on_time = jump_ready()
+		jump_started = time
+		jump_index = controlled
+	elif controlled < 0 and projection.is_wall_jump and jump_index < 0 and time >= projection.secure_time - FieldingResolver.JUMP_LEAD:
+		jump_on_time = true
+		jump_started = time
+		jump_index = projection.fielder_index
 	time += dt
 	var ball := trajectory.position_at(time)
-	var airborne := trajectory.is_airborne_at(time)
+	var airborne := FieldingResolver.on_fly(trajectory, time)
 	# A ball still loose on the ground a moment after it should have been
 	# fielded: the nearest teammate goes and gets it (a backup, never a
 	# stall).
@@ -103,6 +166,11 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 			_target_times[near] = 0.0
 	for i in fielders.size():
 		var f := fielders[i]
+		if is_jumping(i):
+			_step_jump(dt)
+			if is_secured():
+				return
+			continue
 		if i == controlled and dive and not is_diving(i):
 			_begin_dive(i, ball, move)
 		if is_diving(i):
@@ -116,7 +184,7 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 			var dir := Vector3(move.x, 0.0, -move.y)
 			if dir.length() > 1.0:
 				dir = dir.normalized()
-			positions[i] += dir * speed * dt
+			positions[i] = _inside_wall(positions[i] + dir * speed * dt)
 		elif human or (time > f.reaction and chasers.has(i)):
 			# Rookie with the stick released follows the same intercept as a
 			# teammate. Once that moment has passed, chase the loose ball.
@@ -126,6 +194,9 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 			# Not his ball: a few ready steps toward the play, then hold.
 			var ready := f.start.move_toward(Vector3(ball.x, 0.0, ball.z), READY_STEPS)
 			positions[i] = positions[i].move_toward(ready, f.speed * 0.5 * dt)
+	if trajectory.result == BallTrajectory.Result.HOME_RUN and time >= trajectory.end_time():
+		wall_missed = true
+		return
 	if not airborne:
 		_auto_switch(ball)
 	if ball.y > tuning.catch_max_height:
@@ -133,7 +204,7 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 	var best := -1
 	var best_gap := INF
 	for i in fielders.size():
-		if is_diving(i):
+		if is_diving(i) or is_jumping(i):
 			continue
 		if airborne and controlled >= 0 and i != controlled:
 			continue
@@ -150,11 +221,13 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 
 ## Hands control to the fielder (other than the current one) nearest the ball.
 func switch_to_nearest() -> void:
+	if is_jumping(controlled) and time < projection.secure_time:
+		return  # stick with the attempt through contact
 	var ball := trajectory.position_at(time)
 	var best := -1
 	var best_gap := INF
 	for i in fielders.size():
-		if i == controlled or is_diving(i):
+		if i == controlled or is_diving(i) or is_jumping(i):
 			continue
 		var gap := _gap(positions[i], ball)
 		if gap < best_gap:
@@ -167,7 +240,7 @@ func switch_to_nearest() -> void:
 ## A ball on the ground that has got past the human's fielder hands control
 ## to a teammate who is much closer to it (a grounder through the infield).
 func _auto_switch(ball: Vector3) -> void:
-	if controlled < 0 or is_diving(controlled):
+	if controlled < 0 or is_diving(controlled) or is_jumping(controlled):
 		return
 	# A grounder crosses the catcher and pitcher on the way to the
 	# infielder. Give the projected fielder his chance before switching.
@@ -180,7 +253,7 @@ func _auto_switch(ball: Vector3) -> void:
 	var best_gap := mine * tuning.auto_switch_ratio
 	for i in fielders.size():
 		var gap := _gap(positions[i], ball)
-		if i != controlled and not is_diving(i) and gap < best_gap:
+		if i != controlled and not is_diving(i) and not is_jumping(i) and gap < best_gap:
 			best = i
 			best_gap = gap
 	if best != controlled:
@@ -190,7 +263,18 @@ func _auto_switch(ball: Vector3) -> void:
 
 ## Includes recovery. The view uses this to show an actual dive, including a miss.
 func is_diving(i: int) -> bool:
-	return i >= 0 and i < _dives.size() and _dives[i] != null and time < _dives[i].started + tuning.dive_recovery
+	if i < 0 or i >= _dives.size() or _dives[i] == null:
+		return false
+	return time < _dives[i].started + FieldingResolver.dive_recovery(fielders[i], tuning)
+
+
+## Holding the stick toward the fence plants the fielder there instead
+## of running past the takeoff point into the stands.
+func _inside_wall(p: Vector3) -> Vector3:
+	if not projection.is_wall_jump:
+		return p
+	var fence := FieldLayout.fence_distance(FieldLayout.spray_angle_of(p), tuning)
+	return p.limit_length(fence - FieldingResolver.WALL_INSET)
 
 
 func _begin_dive(i: int, ball: Vector3, move: Vector2) -> void:
@@ -213,7 +297,7 @@ func _step_dive(i: int, ball: Vector3, airborne: bool) -> void:
 	var f := fielders[i]
 	var u := clampf((time - d.started) / maxf(tuning.dive_lunge_time, tuning.sim_step), 0.0, 1.0)
 	var travel := f.dive_reach * u
-	positions[i] = d.origin + d.direction * travel
+	positions[i] = _inside_wall(d.origin + d.direction * travel)
 	var offset := Vector3(ball.x, 0.0, ball.z) - d.origin
 	var along := offset.dot(d.direction)
 	var glove := d.direction * clampf(along, travel, f.dive_reach)
@@ -235,7 +319,7 @@ func _secure(i: int, ball: Vector3, airborne: bool, dive: bool) -> void:
 	result.catch_height = ball.y
 	result.caught_in_air = airborne
 	result.is_dive = dive
-	result.ready_time = time + (tuning.dive_recovery if dive else 0.0) + trajectory.pickup_delay(time, tuning)
+	result.ready_time = time + (FieldingResolver.dive_recovery(fielders[i], tuning) if dive else 0.0) + trajectory.pickup_delay(time, tuning)
 	result.candidates = projection.candidates.duplicate()
 	positions[i] = Vector3(positions[i].x, 0.0, positions[i].z)
 

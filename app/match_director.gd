@@ -61,6 +61,10 @@ var _home_index := 1
 var _card_row := 0
 var _venue_follows_home := true
 var _seed := 0
+## Practice owns a temporary state. Preserve the untouched matchup for
+## returning to the card after the play or its replay.
+var _before_drill: MatchState
+const WallDrill := preload("res://app/wall_drill.gd")
 
 var _view: MatchView
 var _hud: MatchHud
@@ -106,6 +110,7 @@ var _throw_requested := -1
 var _no_look_requested := false
 var _runner_requests: Array[Dictionary] = []
 var _dive_requested := false
+var _jump_requested := false
 var _dive_direction := Vector2.ZERO
 var _replay_start := -1.0
 var _play: LivePlay
@@ -125,9 +130,9 @@ var _pending_swing := SwingIntent.Type.NONE
 var _pending_swing_usec := 0
 var _pending_stick := Vector2.ZERO
 var _input_log: Array[Dictionary] = []
-## Substitution menu: open while not empty. Each option {label, out, in}.
-var _sub_options: Array[Dictionary] = []
-var _sub_selected := 0
+## Current player, then eligible replacements. Keep the current player
+## even with an empty bench so both rosters are still available to scout.
+var _sub_options: Array[StringName] = []
 ## Who's on first: announced once each time he gets there.
 var _who_on_first := false
 ## Human steal orders before the pitch: start base -> phase time pressed.
@@ -161,9 +166,11 @@ func start_match(seed_value: int) -> void:
 	_slowmo_left = 0.0
 	_streak_batter = &""
 	Engine.time_scale = 1.0
+	_before_drill = null
+	_steals.clear()
 	_seed = seed_value
 	rng = MatchRng.new(seed_value)
-	roster = MatchRoster.new(content.teams[_away_index], content.teams[_home_index])
+	roster = MatchRoster.new(content.teams[_away_index], content.teams[_home_index], seed_value)
 	state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
 	_event_cursor = 0
 	_input_log.clear()
@@ -211,10 +218,14 @@ func _show_pregame_card() -> void:
 		"rules": "%d innings  ·  %s rules" % [content.rules.innings, content.rules.display_name],
 		"fine_print": "Mercy rule at %d runs after %d  ·  runner on second in extras  ·  %ds pitch clock" % [content.rules.mercy_runs, content.rules.mercy_after_inning, roundi(content.rules.pitch_clock)],
 	})
-	_hud.show_prompt("Play as the %s (bat first) {swing_contact}        Play as the %s (field first) {swing_power}        Pick away, home, venue {move}" % [away.team_name.to_upper(), home.team_name.to_upper()])
+	_hud.show_prompt("{swing_contact} %s bat first      {swing_power} %s field first      {move} Teams & venue      {show_play} Wall catch drill · %s" % [
+		away.team_name, home.team_name, away.abbreviation])
 
 
 func _process_pregame() -> void:
+	if Input.is_action_just_pressed(&"show_play"):
+		_start_wall_drill()
+		return
 	var row := int(Input.is_action_just_pressed(&"aim_down")) - int(Input.is_action_just_pressed(&"aim_up"))
 	if row != 0:
 		_card_row = posmod(_card_row + row, 3)
@@ -239,6 +250,40 @@ func _process_pregame() -> void:
 	var hint := "You bat first: swing as the white ring closes on the plate" if pick == MatchState.AWAY else "You pitch first: aim, then stop the meter in the white band"
 	_hud.show_callout("PLAY BALL", "You are the %s. %s" % [roster.teams[pick].full_name(), hint], 3.0)
 	_enter_pre_pitch()
+
+
+## One attempt with the visiting center fielder, the current park and
+## the player's usual assist setting. Jump timing and scoring are live.
+func _start_wall_drill() -> void:
+	_before_drill = state
+	state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
+	state.is_top = false
+	user_team = MatchState.AWAY
+	_contact = WallDrill.practice_contact(tuning)
+	_hud.show_card([])
+	_view.reset_for_pitch(state)
+	_start_ball_in_play()
+	if _live == null or not _live.jump_available() or _bip.trajectory.result != BallTrajectory.Result.HOME_RUN:
+		_finish_wall_drill()
+		_hud.show_callout("NO WALL PLAY", "Try a different ballpark.")
+		return
+	var cf := _live.fielders[_live.controlled]
+	_hud.show_callout("WALL CATCH DRILL", _name(cf.player_id), 1.8)
+
+
+func _finish_wall_drill() -> void:
+	state = _before_drill
+	_before_drill = null
+	_bip = null
+	_live = null
+	_play = null
+	_outcome = null
+	_contact = null
+	_set_phase(Phase.PREGAME)
+	_view.clear_debug_play()
+	_view.reset_for_pitch(state)
+	_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	_show_pregame_card()
 
 
 ## Steps the matchup card's selected row: the away club, the home club
@@ -345,10 +390,9 @@ func _process(delta: float) -> void:
 	_tick_clock(delta)
 	if _phase == Phase.BALL_IN_PLAY and _hit_stop > 0.0:
 		_hit_stop -= delta  # the ball hangs off the bat for a beat
-	elif not (_phase == Phase.PRE_PITCH and _view.batter_busy()):
-		# (Held while the next batter walks up or the batter steps out
-		# after a called strike: the pitch clock and the AI's windup wait
-		# for him.)
+	elif not (_phase == Phase.PRE_PITCH and (sub_menu_open() or _view.batter_busy())):
+		# The pitch clock and windup wait through walk-ups, step-outs
+		# and roster checks. Scouting resumes the same pitch setup.
 		_phase_time += delta
 	_handle_global_input()
 	match _phase:
@@ -358,7 +402,10 @@ func _process(delta: float) -> void:
 			if not _sub_options.is_empty():
 				_process_sub_menu()
 			elif _view.batter_busy():
-				_show_leads()
+				if Input.is_action_just_pressed(&"open_subs"):
+					_open_sub_menu()
+				else:
+					_show_leads()
 			else:
 				_process_pre_pitch(delta)
 		Phase.METER:
@@ -393,7 +440,7 @@ func _handle_global_input() -> void:
 		tuning.rookie_assist = not tuning.rookie_assist
 		_hud.show_callout("ROOKIE ASSIST %s" % ("ON" if tuning.rookie_assist else "OFF"), "batting: slower pitches, wider window · fielding: quicker, longer reach, auto-runs to the ball")
 		_hud.show_prompt(_hud_prompt_suffix())
-	if Input.is_action_just_pressed(&"switch_side") and _phase != Phase.PREGAME:
+	if Input.is_action_just_pressed(&"switch_side") and _phase != Phase.PREGAME and _before_drill == null:
 		user_team = MatchState.HOME if user_team == MatchState.AWAY else MatchState.AWAY
 		_clear_play_input()
 		_hud.show_callout("YOU CONTROL THE %s" % roster.teams[user_team].team_name.to_upper())
@@ -544,7 +591,7 @@ func _process_meter(delta: float) -> void:
 func _throw_pitch(intent: PitchIntent) -> void:
 	var family := content.pitch(intent.family_id)
 	var pitcher := state.pitcher(state.fielding_team())
-	_pitch = PitchResolver.resolve(intent, family, tuning, rng, Ratings.pitcher_mods(_player(pitcher), state.pitches_thrown(pitcher), tuning))
+	_pitch = PitchResolver.resolve(intent, family, tuning, rng, roster.pitcher_mods(_player(pitcher), state, tuning))
 	state.record_pitch(_pitch.to_dict())
 	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "slide_step": intent.slide_step})
 	_ai_swing = null
@@ -552,7 +599,7 @@ func _throw_pitch(intent: PitchIntent) -> void:
 	_pitch_hold = INF
 	_decide_steals()
 	if not user_is_batting():
-		_ai_swing = AiBatter.decide(_pitch, family, state, tuning, rng, _club(state.batting_team()), _player(state.current_batter()))
+		_ai_swing = AiBatter.decide(_pitch, family, state, tuning, rng, _club(state.batting_team()), _player(state.current_batter()), roster)
 		_hud.show_pitching(false)
 		_view.set_cursor(_cursor, 0.0, 0.0, Color.WHITE)
 	_debug.clear_section("contact")
@@ -583,7 +630,7 @@ func _process_pitch_flight(_delta: float) -> void:
 				var offset := SwingTiming.offset(_pending_swing_usec, _pitch_release_usec, travel,
 					_frame_interval, tuning.swing_latency_calibration)
 				var swing := SwingIntent.swing(_pending_swing, offset, _pending_stick)
-				Ratings.apply_batter(swing, _player(state.current_batter()), tuning)
+				roster.apply_batter(swing, _player(state.current_batter()), state, _pitch, tuning)
 				if tuning.rookie_assist:
 					swing.window_scale *= tuning.assist_timing_window_scale
 				_resolve_swing(swing)
@@ -729,25 +776,21 @@ func _start_ball_in_play() -> void:
 	_live = null
 	_view.ball_off_bat(_bip.trajectory)
 	if _bip.is_home_run():
-		var hitter := roster.player(_bip.batter_id)
-		var moment := {"team": roster.teams[state.batting_team()], "name": hitter.display_name if hitter != null else "", "number": hitter.number if hitter != null else 0,
-			"exit_velocity": roundi(_contact.exit_velocity * ContactFeedback.MPH), "launch": roundi(_contact.launch_angle),
-			"runs": 1 + _bip.bases_before.filter(func(r: StringName) -> bool: return r != &"").size()}
-		_view.start_flight(_bip.trajectory, true, INF, moment)
-		# Long enough to watch it land, the crowd go up, and the trot.
-		_play_done_at = maxf(_bip.home_run_settle_time(), _bip.trajectory.end_time() + HOME_RUN_SHOW)
-		_finish_play(RunnerResolver.home_run(_bip.bases_before, _bip.batter_id))
+		_award_home_run()
 	else:
 		var human_fields := not user_is_batting() and _bip.fielding.has_fielder()
 		if human_fields:
 			# The human steers whoever the projection says gets there first.
 			_live = LiveFielding.new(_bip.trajectory, _bip.fielders, _bip.fielding, tuning, _bip.fielding.fielder_index)
 			_live.assist = tuning.rookie_assist
-		_play = _bip.start_live(not human_fields, rng)
+		_play = _bip.start_live(not human_fields, rng if _before_drill == null else MatchRng.new(_seed))
 		# A deep fly the AI is chasing gets the long-ball camera until it
 		# comes down; a human fielder keeps the field camera to play it.
 		var traj := _bip.trajectory
-		if not human_fields and not _bip.is_runner_play() and traj.apex_height > 14.0 and traj.distance() > 70.0:
+		if _bip.fielding.is_wall_jump:
+			if not human_fields:
+				_view.start_flight(traj, false, maxf(0.0, _bip.fielding.secure_time - MatchView.WALL_SHOT_LEAD))
+		elif not human_fields and not _bip.is_runner_play() and traj.apex_height > 14.0 and traj.distance() > 70.0:
 			var until := traj.first_bounce_time
 			if _bip.fielding.has_fielder() and _bip.fielding.secure_time < until:
 				until = _bip.fielding.secure_time
@@ -759,6 +802,22 @@ func _start_ball_in_play() -> void:
 			_play.error_scale = tuning.assist_error_scale
 	_set_phase(Phase.BALL_IN_PLAY)
 	_hud.show_prompt(_hud_prompt_suffix())
+
+
+## Ordinary homers and missed robberies share a single scoring path.
+## A miss joins the existing flight at the current time.
+func _award_home_run() -> void:
+	_play = null
+	_live = null
+	_bip.fielding = FieldingResult.new()
+	var hitter := roster.player(_bip.batter_id)
+	var moment := {"team": roster.teams[state.batting_team()], "name": hitter.display_name if hitter != null else "", "number": hitter.number if hitter != null else 0,
+		"exit_velocity": roundi(_contact.exit_velocity * ContactFeedback.MPH), "launch": roundi(_contact.launch_angle),
+		"runs": 1 + _bip.bases_before.filter(func(r: StringName) -> bool: return r != &"").size()}
+	_view.start_flight(_bip.trajectory, true, INF, moment)
+	# Long enough to watch it land, the crowd go up, and the trot.
+	_play_done_at = maxf(_bip.home_run_settle_time(), _bip.trajectory.end_time() + HOME_RUN_SHOW)
+	_finish_play(RunnerResolver.home_run(_bip.bases_before, _bip.batter_id))
 
 
 func _process_ball_in_play() -> void:
@@ -813,6 +872,9 @@ func _process_ball_in_play() -> void:
 ## Normal completion, skipping and finishing a replay all commit the
 ## original result exactly once. No replay frame ever advances LivePlay.
 func _commit_play() -> void:
+	if _before_drill != null:
+		_finish_wall_drill()
+		return
 	if _bip.is_pickoff():
 		state.apply_pickoff(_outcome)
 	elif _bip.is_steal():
@@ -827,16 +889,17 @@ func _clear_play_input() -> void:
 	_no_look_requested = false
 	_runner_requests.clear()
 	_dive_requested = false
+	_jump_requested = false
 
 
 ## Steps fielding and the live play together at the fixed sim step, feeding
 ## the human's intents to whichever side they control.
 func _step_play(t: float) -> void:
 	var move := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
-	var offer := _play.no_look_available()
+	var before := _field_prompt()
 	_sample_play_input(move)
 	_advance_play(t, move)
-	if offer != _play.no_look_available():
+	if _outcome == null and before != _field_prompt():
 		_hud.show_prompt(_hud_prompt_suffix())
 
 
@@ -862,7 +925,8 @@ func _sample_play_input(move: Vector2) -> void:
 			if Input.is_action_just_pressed(&"switch_fielder"):
 				_live.switch_to_nearest()
 			if Input.is_action_just_pressed(&"dive"):
-				_dive_requested = true
+				_jump_requested = _live.jump_available() and Input.is_action_pressed(&"show_play")
+				_dive_requested = not _jump_requested
 				_dive_direction = move
 
 
@@ -876,13 +940,20 @@ func _advance_play(t: float, move: Vector2) -> void:
 	var dt := tuning.sim_step
 	while _play.time + dt <= t and not _play.is_done():
 		if _live != null and not _live.is_secured():
-			_live.step(dt, _dive_direction if _dive_requested else move, _dive_requested)
+			var tap := _dive_requested or _jump_requested
+			_live.step(dt, _dive_direction if tap else move, _dive_requested, _jump_requested)
 			_dive_requested = false
+			_jump_requested = false
+			if _live.wall_missed:
+				# Let the jumper land before the cut. Never step a loose
+				# ball past the fence or count a provisional runner advance.
+				if t >= _bip.trajectory.end_time() + FieldingResolver.JUMP_LAND:
+					_award_home_run()
+				return
 			if _live.is_secured():
 				_play.secure(_live.result)
 				_bip.fielding = _live.result
-				_hud.show_prompt(_hud_prompt_suffix())
-				_log({"fielded": _live.result.fielder_id, "time": snappedf(_live.result.secure_time, 0.01), "in_air": _live.result.caught_in_air, "dive": _live.result.is_dive, "missed_dives": _live.dives_missed})
+				_log({"fielded": _live.result.fielder_id, "time": snappedf(_live.result.secure_time, 0.01), "in_air": _live.result.caught_in_air, "dive": _live.result.is_dive, "wall_jump": _live.result.is_wall_jump, "missed_dives": _live.dives_missed})
 		var offense: Dictionary = _runner_requests.pop_front() if not _runner_requests.is_empty() else {}
 		_play.step(dt, defense, offense)
 		_throw_requested = -1
@@ -932,8 +1003,12 @@ func _drain_play_events() -> void:
 				_log({"throw": e["base"], "time": snappedf(_play.time, 0.01)})
 			"catch":
 				_view.sfx.play(&"glove_big")
-				if _play.fielding.is_dive:
-					_view.cheer(0.7)
+				var fielder := _play.fielding
+				if fielder.is_wall_jump or fielder.is_dive:
+					var id := _play.fielders[fielder.fielder_index].player_id
+					if fielder.is_wall_jump:
+						_hud.show_callout(_wall_call(), _name(id), 1.4)
+					_highlight(id, 0.9 if fielder.is_wall_jump else 0.7)
 			"fielded", "throw_caught":
 				_view.sfx.play(&"glove")
 			"safe":
@@ -974,6 +1049,16 @@ func _no_look_double_play() -> bool:
 		and _outcome.outs[1]["kind"] == PlayOutcome.OUT_FORCE and _outcome.outs[1]["base"] == FieldLayout.FIRST
 
 
+func _wall_call() -> String:
+	return "HOME RUN ROBBERY!" if _bip.trajectory.result == BallTrajectory.Result.HOME_RUN else "WALL CATCH!"
+
+
+func _highlight(id: StringName, level: float) -> void:
+	if level > 0.0 and roster != null and roster.has_trait(id, &"showboat"):
+		level = minf(level + 0.15, 1.0)
+	_view.cheer(level)
+
+
 func _finish_play(outcome: PlayOutcome) -> void:
 	_outcome = outcome
 	_log({"outcome": _outcome.kind, "throws": _outcome.throws.map(func(leg: Dictionary) -> int: return leg["base"]), "runs": _outcome.runs.size(), "outs": _outcome.outs.size()})
@@ -1000,6 +1085,10 @@ func _finish_play(outcome: PlayOutcome) -> void:
 		_view.cheer(0.9)
 	elif _outcome.kind == PlayOutcome.KIND_DOUBLE_PLAY or _outcome.kind == PlayOutcome.KIND_TRIPLE_PLAY:
 		text += "!"
+	elif _play != null and _play.fielding != null and _play.fielding.is_wall_jump:
+		text = _wall_call()
+		var id := _play.fielders[_play.fielding.fielder_index].player_id
+		detail = "%s  ·  %s" % [_name(id), detail]
 	elif _play != null and _play.fielding != null and _play.fielding.is_dive and _play.fielding.caught_in_air:
 		text = "DIVING CATCH!"
 	_hud.show_callout(text, detail, 2.0)
@@ -1028,7 +1117,12 @@ func _drain_events() -> void:
 		_debug.push_event(event)
 		match event.type:
 			DomainEvent.PLATE_APPEARANCE_ENDED:
-				_view.cheer(CROWD.get(event.data["result"], 0.0))
+				var result: StringName = event.data["result"]
+				var performer: StringName = event.data["pitcher"] if result == &"strikeout" else event.data["batter"]
+				if result in [PlayOutcome.KIND_DOUBLE_PLAY, PlayOutcome.KIND_TRIPLE_PLAY]:
+					_view.cheer(CROWD[result])
+				else:
+					_highlight(performer, CROWD.get(result, 0.0))
 				if event.data["result"] == &"strikeout":
 					_strikeout_moment()
 				elif event.data["result"] == &"walk":
@@ -1112,6 +1206,18 @@ func _timing_detail() -> String:
 
 ## Prompt text with {action} tokens; the HUD draws them as the player's own
 ## key or button icons.
+func _field_prompt() -> String:
+	if _live != null and not _live.is_secured() and (_live.wall_missed or _live.is_jumping(_live.controlled)):
+		return ""
+	if _live != null and _live.jump_available():
+		return "{move} Get to the wall    Hold {show_play} + tap {dive} on gold to jump"
+	if _play != null and _play.no_look_available():
+		return "{throw_base_1} Relay to first    Hold {show_play} + tap {throw_base_1} on gold for a no-look"
+	if _live == null or _live.is_secured():
+		return "{move} Aim    {throw_ball} Throw (center for best play)    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
+	return "{move} Move    {dive} Dive    {switch_fielder} Switch    {throw_ball} Throw    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
+
+
 func _hud_prompt_suffix() -> String:
 	var role := "BATTING" if user_is_batting() else "PITCHING / FIELDING"
 	var base := ""
@@ -1126,11 +1232,7 @@ func _hud_prompt_suffix() -> String:
 				return "{skip} Skip replay" if _replay_start >= 0.0 else "{skip} Skip"
 			if user_is_batting():
 				return "{runner_advance} Advance    {runner_retreat} Retreat    Hold a base to select"
-			if _play != null and _play.no_look_available():
-				return "{throw_base_1} Relay to first    Hold {show_play} + tap {throw_base_1} on gold for a no-look"
-			if _live == null or _live.is_secured():
-				return "{move} Aim    {throw_ball} Throw (center for best play)    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
-			return "{move} Move    {dive} Dive    {switch_fielder} Switch    {throw_ball} Throw    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
+			return _field_prompt()
 	var assist := "Rookie assist %s {toggle_assist}" % ("ON" if tuning.rookie_assist else "OFF")
 	return "%s\n%s      {switch_side} switch side   {toggle_debug} debug   {restart_match} restart   %s" % [base, role, assist]
 
@@ -1336,54 +1438,48 @@ func _announce_whos_on_first() -> void:
 ## Pitching change when fielding, pinch hitter when batting.
 func _open_sub_menu() -> void:
 	_sub_options.clear()
-	var team := user_team
-	var club := _club(team)
+	var club := _club(user_team)
 	if club == null:
 		return
-	if state.fielding_team() == team:
-		var current := state.pitcher(team)
+	var pitching := state.fielding_team() == user_team
+	var current := state.pitcher(user_team) if pitching else state.current_batter()
+	_sub_options.append(current)
+	if pitching:
 		for id in club.bullpen:
-			if state.can_substitute(team, current, id):
-				var p := _player(id)
-				_sub_options.append({"label": "P  #%d %s  (%s)  vel %d  ctl %d" % [p.number, p.display_name, p.throws, p.velocity, p.control], "out": current, "in": id})
-		var tired := Ratings.fatigue(_player(current), state.pitches_thrown(current), tuning)
-		_hud.show_menu("PITCHING CHANGE — %s: %d pitches, %d%% tired" % [_name(current), state.pitches_thrown(current), roundi(tired * 100.0)], _sub_options.map(func(o: Dictionary) -> String: return o["label"]), 0)
+			if state.can_substitute(user_team, current, id):
+				_sub_options.append(id)
 	else:
-		var batter := state.current_batter()
 		for p in club.bench():
-			if state.can_substitute(team, batter, p.id):
-				_sub_options.append({"label": "PH  #%d %s  (%s)  con %d  pow %d  spd %d" % [p.number, p.display_name, p.bats, p.contact, p.power, p.speed], "out": batter, "in": p.id})
-		_hud.show_menu("PINCH HITTER for %s" % _name(batter), _sub_options.map(func(o: Dictionary) -> String: return o["label"]), 0)
-	if _sub_options.is_empty():
-		_hud.show_menu("", [], 0)
-		_hud.show_callout("NO SUBSTITUTES LEFT", "", 1.2)
-	_sub_selected = 0
+			if state.can_substitute(user_team, current, p.id):
+				_sub_options.append(p.id)
+	_hud.dugout.open(roster, state, tuning, user_team, _sub_options, _hud.gamepad)
 
 
 func _process_sub_menu() -> void:
-	var count := _sub_options.size()
-	if Input.is_action_just_pressed(&"aim_down"):
-		_sub_selected = (_sub_selected + 1) % count
-		_view.sfx.play(&"ui_tick")
-	if Input.is_action_just_pressed(&"aim_up"):
-		_sub_selected = (_sub_selected + count - 1) % count
-		_view.sfx.play(&"ui_tick")
-	var labels: Array = _sub_options.map(func(o: Dictionary) -> String: return o["label"])
-	_hud.update_menu(labels, _sub_selected)
+	if Input.is_action_just_pressed(&"switch_side"):
+		# Global input already reset the pitch for the other side.
+		_close_sub_menu()
+		return
 	if Input.is_action_just_pressed(&"open_subs"):
 		_close_sub_menu()
-	elif Input.is_action_just_pressed(&"pitch_primary") or Input.is_action_just_pressed(&"swing_contact"):
-		var pick := _sub_options[_sub_selected]
-		state.substitute(user_team, pick["out"], pick["in"])
-		_view.sfx.play(&"ui_confirm")
-		_close_sub_menu()
+		return
+	var dx := int(Input.is_action_just_pressed(&"aim_right")) - int(Input.is_action_just_pressed(&"aim_left"))
+	var dy := int(Input.is_action_just_pressed(&"aim_down")) - int(Input.is_action_just_pressed(&"aim_up"))
+	if dx != 0 or dy != 0:
+		_hud.dugout.navigate(dx, dy, _hud.gamepad)
+		_view.sfx.play(&"ui_tick")
+	if Input.is_action_just_pressed(&"pitch_primary") or Input.is_action_just_pressed(&"swing_contact"):
+		var pick := _hud.dugout.choice()
+		if pick != &"" and pick in _sub_options and state.substitute(user_team, _sub_options[0], pick):
+			_view.sfx.play(&"ui_confirm")
+			_close_sub_menu()
+			_drain_events()
+			_enter_pre_pitch()
 
 
 func _close_sub_menu() -> void:
 	_sub_options.clear()
-	_hud.show_menu("", [], 0)
-	_drain_events()
-	_enter_pre_pitch()
+	_hud.dugout.close()
 
 
 func _now_usec() -> int:
@@ -1400,6 +1496,7 @@ func add_pause(seconds: float) -> void:
 ## Leaves the match for the menu: nothing runs until the next start.
 func stop_match() -> void:
 	_end_field()
+	_before_drill = null
 	state = null
 	_hud.show_card([])
 	_hud.show_prompt("")

@@ -7,7 +7,9 @@ extends Node3D
 ## Gameplay decides where everyone is; this only picks a clip per pose,
 ## matches run cycles to speed and keeps the glove on the hand. Visual only.
 
-enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY, STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY }
+enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH,
+	SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY,
+	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN }
 
 const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
@@ -144,6 +146,7 @@ var _carried_bat: Node3D
 ## The pitcher winds up (bases empty) instead of pitching from the stretch.
 var full_windup := false
 var _pose := -1
+var _wall_pocket := Vector3.ZERO
 var _clip := &""
 ## A body worn over the skeleton instead of the person in the kit (the
 ## robot), and which one.
@@ -303,9 +306,9 @@ func grip_position() -> Vector3:
 func ball_position() -> Vector3:
 	var palm_side := signf(_skeleton.get_bone_rest(_skeleton.find_bone("thumb_01_" + _grip.bone_name.right(1))).origin.x)
 	var palm := Vector3(palm_side * BALL_IN_PALM.x, BALL_IN_PALM.y, BALL_IN_PALM.z)
-	if _pose == Pose.NO_LOOK_RELAY or _pose == Pose.FUMBLE_RELAY:
-		# Keep the ball in the dipping glove until the bare hand gets it.
-		var transfer := BaseballMoves.FUMBLE_TRANSFER if _pose == Pose.FUMBLE_RELAY else BaseballMoves.NO_LOOK_TRANSFER
+	if _pose in [Pose.NO_LOOK_RELAY, Pose.FUMBLE_RELAY, Pose.WALL_RETURN]:
+		# Keep the ball in the glove until the bare hand gets it.
+		var transfer := BaseballMoves.FUMBLE_TRANSFER if _pose == Pose.FUMBLE_RELAY else BaseballMoves.RELAY_TRANSFER
 		var hand := _skeleton.global_transform * _skeleton.get_bone_global_pose(_grip.bone_idx) * palm
 		return glove_position().lerp(hand, smoothstep(transfer - 0.05, transfer, _player.current_animation_position))
 	return _grip.global_transform * palm
@@ -506,6 +509,18 @@ func glove_position() -> Vector3:
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand.bone_idx) * _glove.position
 
 
+## Measure the gloved hand on this skeleton at full extension. Lift the
+## body, leaving the player's ground position and control ring on the turf.
+func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
+	if _clip != BaseballMoves.clip("WallJump", _lefty):
+		_scrub("WallJump", BaseballMoves.WALL_CATCH, 1.0)
+		_wall_pocket = to_local(glove_position()) - _model.position
+	animate(Pose.WALL_JUMP, delta, 0.0, false, progress)
+	var shift := global_basis.inverse() * reach - _wall_pocket
+	shift.y = maxf(shift.y, 0.0)
+	_model.position += shift * PlayAnimator.jump_lift(progress)
+
+
 ## A field replay needs only the actor's place, body offsets and current clip.
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
@@ -568,6 +583,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_scrub("FumbleRelay", progress, 1.0)
 		Pose.STRETCH:
 			_scrub("Stretch", progress, 1.0)
+		Pose.WALL_JUMP:
+			_scrub("WallJump", progress, 1.0)
+		Pose.WALL_RETURN:
+			_scrub("WallReturn", progress, 1.0)
 		Pose.TAG:
 			_scrub("Tag", progress, 1.0)
 		Pose.SLIDE:
@@ -640,9 +659,8 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_play(&"Dance", 1.0)
 	var target := sin(_clock * 9.0) * 0.22 if juke else 0.0
 	_sway = lerpf(_sway, target, 1.0 - exp(-delta * 14.0))
-	_model.position.x = _sway
 	# Feet on the field's surface: up on the mound, flat everywhere else.
-	_model.position.y = FieldLayout.ground_height(global_position)
+	_model.position = Vector3(_sway, FieldLayout.ground_height(global_position), 0.0)
 
 
 ## Moves the meshes of a base-character scene onto this skeleton (same

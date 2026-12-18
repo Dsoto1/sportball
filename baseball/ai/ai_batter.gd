@@ -6,7 +6,7 @@ extends RefCounted
 ## profile: the batting team's AI personality; batter: who is up. Either
 ## may be null (league-average defaults).
 static func decide(pitch: PitchResult, family: PitchFamilyDef, state: MatchState, tuning: BaseballTuning, rng: MatchRng,
-		profile: TeamDef = null, batter: PlayerDef = null) -> SwingIntent:
+		profile: TeamDef = null, batter: PlayerDef = null, roster: MatchRoster = null) -> SwingIntent:
 	var fooled := 1.0 + pitch.deception
 	if batter != null:
 		# Breaking balls run away from same-handed hitters; changeups and
@@ -21,6 +21,7 @@ static func decide(pitch: PitchResult, family: PitchFamilyDef, state: MatchState
 	var looks_strike := PitchResolver.in_zone(read, tuning)
 	var bunt := _bunt(state, tuning, rng, profile, batter, looks_strike)
 	if bunt != null:
+		_rate_swing(bunt, batter, pitch, state, tuning, roster)
 		return bunt
 	var chase := tuning.ai_swing_chase * eye * (profile.chase_scale if profile != null else 1.0)
 	var swing_chance := tuning.ai_swing_in_zone if looks_strike else chase
@@ -45,8 +46,15 @@ static func decide(pitch: PitchResult, family: PitchFamilyDef, state: MatchState
 	if state.runner_on(3) != &"" and state.outs < 2:
 		stick.y += 0.5
 	var swing := SwingIntent.swing(type, timing, stick)
-	Ratings.apply_batter(swing, batter, tuning)
+	_rate_swing(swing, batter, pitch, state, tuning, roster)
 	return swing
+
+
+static func _rate_swing(swing: SwingIntent, batter: PlayerDef, pitch: PitchResult, state: MatchState, tuning: BaseballTuning, roster: MatchRoster) -> void:
+	if roster != null:
+		roster.apply_batter(swing, batter, state, pitch, tuning)
+	else:
+		Ratings.apply_batter(swing, batter, tuning)
 
 
 ## Sacrifice with a runner on first or second and fewer than two outs (weak
@@ -71,5 +79,4 @@ static func _bunt(state: MatchState, tuning: BaseballTuning, rng: MatchRng, prof
 		return null
 	var timing := rng.randfn(0.0, tuning.ai_batter_timing_sigma * 0.6)
 	var swing := SwingIntent.swing(SwingIntent.Type.BUNT, timing, Vector2(aim + rng.randfn(0.0, 0.2), 0.0))
-	Ratings.apply_batter(swing, batter, tuning)
 	return swing

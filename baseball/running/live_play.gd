@@ -108,6 +108,7 @@ var _ground_targets := {}
 var _ground_forced := {}
 var _pending_throw := -1
 var _pending_no_look := ""
+var _pivot_artist := false
 var _last_human_input := -INF
 var _settled_since := INF
 var _done := false
@@ -301,8 +302,12 @@ func no_look_available() -> bool:
 	return false
 
 
+func no_look_window() -> float:
+	return tuning.no_look_window + (0.05 if _pivot_artist else 0.0)
+
+
 func no_look_ready() -> bool:
-	return no_look_available() and time >= maxf(flight["release"], flight["arrival"] - tuning.no_look_window)
+	return no_look_available() and time >= maxf(flight["release"], flight["arrival"] - no_look_window())
 
 
 func no_look_queued() -> bool:
@@ -360,7 +365,7 @@ func ball_eta(base: int) -> float:
 	match ball:
 		Ball.LOOSE:
 			var f := fielders[projection.fielder_index] if projection.fielder_index >= 0 and projection.fielder_index < fielders.size() else null
-			return maxf(ThrowModel.arrival_at_base(projection, base, tuning, f.arm if f != null else 1.0) - time, 0.0)
+			return maxf(ThrowModel.arrival_at_base(projection, base, tuning, f.arm_for_throw(projection.secure_point, covers[base]) if f != null else 1.0) - time, 0.0)
 		Ball.FLIGHT:
 			var to_base: int = flight["base"]
 			var land: float = flight["arrival"] - time
@@ -437,7 +442,7 @@ func step(dt: float, defense: Dictionary = {}, offense: Dictionary = {}) -> void
 	if ball == Ball.LOOSE:
 		if auto_secure and projection.has_fielder() and time >= projection.secure_time:
 			secure(projection)
-		elif not _went and (time >= trajectory.first_bounce_time or outs_before == MatchState.OUTS_PER_HALF - 1):
+		elif not _went and (time >= minf(trajectory.first_bounce_time, trajectory.fence_time) or outs_before == MatchState.OUTS_PER_HALF - 1):
 			_go_ground()  # with two outs everyone runs on contact
 	if inning_over():  # third-out catch, including one secured by LiveFielding
 		_done = true
@@ -593,11 +598,22 @@ func _ai_runner(r: Runner) -> void:
 		if slack_cur >= 0.0:
 			return
 		var alt := floori((r.s - 0.01) / BASE) if dir > 0.0 else ceili((r.s + 0.01) / BASE)
+		if dir > 0.0 and _went and not r.is_batter:
+			# A runner who waited on a high fly may have overestimated how
+			# far the carom will carry. Cut the trip short, but never turn
+			# back through a force or behind a trailing runner's target.
+			if forced_now(r, r.start_base + 1):
+				alt = maxi(alt, r.start_base + 1)
+			for trail in runners:
+				if trail.start_base < r.start_base and trail.state in [State.RUNNING, State.ON_BASE]:
+					alt = maxi(alt, mini(trail.target + 1, HOME_PLATE))
+			if alt >= cur:
+				return
 		if alt < 1 or alt > HOME_PLATE or alt == cur or _blocked(r, alt):
 			return
 		var slack_alt := ball_eta(alt) - runner_eta(r, alt) - _tag_margin()
 		if slack_alt > slack_cur + 0.05:
-			_set_target(r, alt, tuning.runner_reverse_time)
+			_set_target(r, alt, tuning.runner_reverse_time if signf(alt * BASE - r.s) != dir else 0.0)
 			if ball == Ball.HELD and holder_pos.distance_to(runner_position(r)) < tuning.rundown_chase_range:
 				events.append({"type": "rundown", "runner": r.id})
 
@@ -640,7 +656,7 @@ func _resolve_arrivals() -> void:
 			continue
 		# A runner can get all the way home under a high fly. No safe call
 		# or run until the ball drops; a catch sends them back instead.
-		if ball == Ball.LOOSE and time < trajectory.first_bounce_time and r.target > r.start_base:
+		if ball == Ball.LOOSE and time < minf(trajectory.first_bounce_time, trajectory.fence_time) and r.target > r.start_base:
 			continue
 		if r.target == r.start_base:
 			r.must_retouch = false
@@ -795,7 +811,11 @@ func _throw(base: int) -> void:
 	elif turn == "early":
 		transfer += tuning.no_look_penalty
 	var release := maxf(time, busy_until) + transfer
-	var arrival := release + ThrowModel.flight_time(holder_pos, to, tuning, _holder_arm())
+	var arrival := release + ThrowModel.flight_time(holder_pos, to, tuning, _holder_arm(to))
+	if human_defense and base == FieldLayout.SECOND and holder_cover == -1 and not route["cutoff"]:
+		var assignments := FieldLayout.cover_assignments(tuning, fielding.fielder_index)
+		var receiver: int = assignments.get(FieldLayout.SECOND, -1)
+		_pivot_artist = receiver >= 0 and receiver < fielders.size() and fielders[receiver].double_play_artist
 	var aim := CUTOFF if route["cutoff"] else base
 	if route["cutoff"]:
 		covers[CUTOFF] = to
@@ -885,16 +905,16 @@ func _throw_time(base: int) -> float:
 		return 0.0
 	var route := _route(base)
 	if not route["cutoff"]:
-		return windup + ThrowModel.flight_time(holder_pos, covers[base], tuning, _holder_arm())
+		return windup + ThrowModel.flight_time(holder_pos, covers[base], tuning, _holder_arm(covers[base]))
 	var cut: Vector3 = route["to"]
-	return windup + ThrowModel.flight_time(holder_pos, cut, tuning, _holder_arm()) + tuning.cutoff_release_time + ThrowModel.flight_time(cut, covers[base], tuning, _team_arm())
+	return windup + ThrowModel.flight_time(holder_pos, cut, tuning, _holder_arm(cut)) + tuning.cutoff_release_time + ThrowModel.flight_time(cut, covers[base], tuning, _team_arm())
 
 
 ## Arm of whoever holds the ball: the fielder who made the play, else a
 ## cover or the cutoff man (the defense's average arm).
-func _holder_arm() -> float:
+func _holder_arm(target: Vector3) -> float:
 	var f := _first_fielder()
-	return f.arm if holder_cover == -1 and f != null else _team_arm()
+	return f.arm_for_throw(holder_pos, target) if holder_cover == -1 and f != null else _team_arm()
 
 
 func _team_arm() -> float:

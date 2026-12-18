@@ -2864,3 +2864,53 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   batter's speed to 8.8 m/s. Of 17 speeds checked from 7.2 to 8.8 m/s,
   this was the one where a clean turn earned a second out that the
   regular relay missed. Recheck this boundary after balance changes.
+
+### Player traits, form and the dugout (2026-12-18)
+
+- Assign 20 traits from skills and positions, with signature combinations
+  for individual players. A nonempty `PlayerDef.traits` takes precedence.
+  Use the same descriptions in the dugout and the same modifiers for
+  interactive play, AI batting and automatic matches.
+- Seed each player's opening form independently of the gameplay RNG.
+  Cold, Off, Steady, Sharp and Hot have opening weights of 5, 20, 50, 20
+  and 5 percent. Fold the event log once. A hit lifts a batter. Strikeouts
+  lower the batter and lift the pitcher. Walks and runs lower the pitcher.
+  Each step up widens swing timing by 2.5% of the base window and reduces
+  pitch scatter by 4% and fielding and throw errors by 5% of base.
+- P / Y also works during a walk-up. Pause the pitch clock while the
+  dugout is open. Canceling a scouting visit preserves the pitch plan,
+  clock and random stream. Only the substitution tab can change the team.
+  See the [player cards](../README.md#player-traits-and-form).
+- Cannon Arm speeds up a fielder’s own throws over 27 m by 10%.
+  Bad Knees adds 0.2 s of dive recovery. Double Play Artist gives the
+  player covering second 50 ms more to make the no-look turn.
+- Test the clubs' contrasting styles across seeds 300–399. The original
+  20 games had just 11 homers, six by Rustwater. Across all 100, Neon
+  Heights led 75–41 in homers and Rustwater made fair contact in 78.7%
+  of plate appearances versus 67.8%. Check both outcomes.
+
+### Fence plays and practice (2026-12-18)
+
+- Test a drive against the selected park’s fence and the fielder’s
+  arrival at takeoff. The glove peaks at the crossing or first wall
+  contact. Read the tap 300 ms before that instant, with a 160 ms
+  window and a 4.6 m reach. Wall Climber raises these to 240 ms and
+  5.2 m. Rookie assist can run the route. The player times the jump.
+- Plant 1.65 m inside the fence to keep the fielder clear of the raised
+  lettering. Wait 350 ms after the catch to throw. Queue throws and
+  handle tag-ups through the existing live play. The replay preserves
+  the leap through a return throw and never changes the result.
+- On a miss, continue the original homer or chase the rebound. A ball
+  that has hit the wall stays live even while above the turf. Runners
+  break on wall contact and cannot retreat behind the batter.
+- The first 100 games from seed 1 had three wall catches, including one
+  robbed homer. Q / LB on the matchup card offers a repeatable shot.
+  Choose the exit speed from the real air and fence in the selected park.
+  Exercise all 324 pairings of starting center fielder and park. Restore
+  the original exhibition state after each attempt.
+- With `tools/wall_shots.gd` at 30, 60 and 120 fps, the catch kept a 3–2
+  lead and the early jump gave up a two-run homer. A slightly shorter
+  drive bounced for a double with a tag at third. See the
+  [controls and game captures](../README.md#wall-catches-and-home-run-robberies).
+  Reviewed at 1280 × 720 in Compatibility. The existing pair of texture
+  warnings remains on renderer shutdown.

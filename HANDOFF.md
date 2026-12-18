@@ -12,7 +12,7 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 277 headless tests.
+(`presentation/`, `ui/`, `app/`). 312 headless tests.
 
 ## Owner's standing rules (do not break these)
 
@@ -91,6 +91,7 @@ More tools added 2026-11-02..04:
 | `mocap_check.gd -- out.png <Mixamo clip> [frames] [from to] [yaw:<deg>] [hands]` | A Mixamo clip baked onto a player, raw (no bat or grip). |
 | `batter_closeup.gd ... swing <style> [chest\|rear\|pitcher] [hands] [bunt\|strike\|walkup\|umpire\|sideline [dugouts]]` | The batter's swing close-ups, plus bunt, called-strike step-out, walk-up, umpire and on-deck/dugout views. `GRIP_PROBE=1` prints grip offsets. |
 | `playtest_bot.gd -- <secs> [shot_dir] [home] [windup] [fx]` | Plays a match; `windup` shoots the user's first pitch, `fx` the meter press/flash and every call. `RELEASE_PROBE=1` logs ball-vs-hand at release. `contact` (with `home`) renders three met swings slowed from the pitcher's side (bat seen full length), through the follow-through, and logs each frame's bat angle (`CONTACT ... deg from level`); `broadcast` (with `home`) records three balls in play at game speed from the game's cameras, from the pitch to the end of the play (bc_<n>_<frame>.png, every 2nd frame: `ffmpeg -framerate 30 -i bc_1_%04d.png`; only the pitches are drawn, so a play takes ~10-25 min); `SYNC_PROBE=1` logs bat-vs-ball timing; `STEER_OFF=1` shows the unsteered capture. |
+| `wall_shots.gd -- <dir> [catch\|miss\|carom]` | Use `--fixed-fps 60`. Checks a two-run robbery, the same drive with an early jump and a live rebound. Omit the directory in headless mode. |
 | `fielding_shots.gd -- <dir> [double\|home\|clean\|early]` | Use `--fixed-fps 60`. Defaults to a 6-4-3 and a tag at home. Clean and early compare no-look relays. Headless checks the plays without images. |
 | `pose_strip.gd -- out.png <Move> t1,t2,... [front]` | One actor per time, a baked move frozen at each (time reads left to right). |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
@@ -118,6 +119,15 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **2026-12-18 · [Traits and form](README.md#player-traits-and-form) and
+  [wall catches](README.md#wall-catches-and-home-run-robberies)**.
+  Scout either roster with P / Y between pitches. `PlayerTraits` defines
+  20 abilities and flaws. `MatchRoster` tracks five levels of form from
+  the seed and match events. Practice with Q / LB on the matchup card.
+  On a deep drive, run to the chevrons, hold Q and tap Shift or L on
+  gold (LB + RT). The drill uses the visiting center fielder and the
+  selected park. A missed homer scores normally. Chase a live rebound.
 
 - **2026-12-18 · [No-look double play](README.md#no-look-double-play)**
   Hold Q and tap 1 (LB and B) on gold during a direct feed to second.
