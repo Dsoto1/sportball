@@ -36,7 +36,9 @@ def verify(root):
     for gear in ("catcher_mask", "chest_protector", "shin_guard", "catcher_mitt"):
         if f"web_generated/{gear}.res".encode() not in pack or f"{gear}.glb.import".encode() in pack:
             raise ValueError(f"Expected only reduced catcher equipment: {gear}")
-    for name in (b"web_generated/player_moves.res", b"web_generated/player_rig.scn"):
+    for name in (b"web_generated/player_moves.res", b"web_generated/player_rig.scn",
+                 b"web_generated/body_mesh.res", b"web_generated/shell_mesh.res",
+                 b"web_generated/body_far.res", b"web_generated/shell_far.res"):
         if name not in pack:
             raise ValueError(f"Missing player data: {name}")
     for name in (b"assets/third_party/mixamo/", b"assets/generated/meshy/stadium/",

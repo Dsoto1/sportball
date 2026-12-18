@@ -1,0 +1,92 @@
+{
+  "bytes": 49082310,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "scale": 1.0,
+  "phases_ms": [
+    [
+      "menu",
+      2520
+    ],
+    [
+      "pregame",
+      6908
+    ],
+    [
+      "ball_in_play",
+      19418
+    ],
+    [
+      "pregame",
+      40052
+    ],
+    [
+      "ball_in_play",
+      40729
+    ],
+    [
+      "pregame",
+      56857
+    ],
+    [
+      "pre_pitch",
+      57517
+    ],
+    [
+      "pitch_flight",
+      61231
+    ],
+    [
+      "call",
+      61883
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "chromium 158.0.8127.88",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "menu_frame_ms": 2728,
+  "menu": {
+    "intervals": 43,
+    "elapsed_ms": 3035,
+    "mean_fps": 14.2,
+    "median_ms": 63.1,
+    "p95_ms": 77.6,
+    "max_ms": 332.8
+  },
+  "drill": {
+    "intervals": 133,
+    "elapsed_ms": 16459,
+    "mean_fps": 8.1,
+    "median_ms": 118.9,
+    "p95_ms": 151.0,
+    "max_ms": 298.3,
+    "main_thread_mean_ms": 14.4,
+    "main_thread_p95_ms": 21,
+    "main_thread_max_ms": 76.8
+  },
+  "repeat_drill": {
+    "intervals": 135,
+    "elapsed_ms": 16019,
+    "mean_fps": 8.4,
+    "median_ms": 111.4,
+    "p95_ms": 150.9,
+    "max_ms": 160.3,
+    "main_thread_mean_ms": 12.5,
+    "main_thread_p95_ms": 15.9,
+    "main_thread_max_ms": 40.5
+  },
+  "first_pitch": {
+    "intervals": 34,
+    "elapsed_ms": 4228,
+    "mean_fps": 8.0,
+    "median_ms": 125.8,
+    "p95_ms": 137.9,
+    "max_ms": 153.3,
+    "main_thread_mean_ms": 15.0,
+    "main_thread_p95_ms": 23.6,
+    "main_thread_max_ms": 34.6
+  }
+}

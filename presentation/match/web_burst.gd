@@ -5,9 +5,14 @@ extends MeshInstance3D
 enum Kind { PITCH, CONTACT, SWEET, STRIKE, FIREWORK }
 
 var _surface := ImmediateMesh.new()
+## Each burst fades its own copy of the ink, but one copy stays alive for
+## the whole game. When the last material with these flags is freed the
+## engine frees its shader too, and the next burst (every pitch) would
+## compile and link it again: a 100-250 ms hitch in a browser.
+static var _keep := _ink()
 
 
-func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -> void:
+static func _ink() -> StandardMaterial3D:
 	var ink := StandardMaterial3D.new()
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ink.vertex_color_use_as_albedo = true
@@ -16,6 +21,11 @@ func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -
 	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ink.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	ink.billboard_keep_scale = true
+	return ink
+
+
+func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -> void:
+	var ink := _ink()
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, ink)
 	match kind:

@@ -21,6 +21,19 @@ const SKIN_TONES := [Color(0.86, 0.66, 0.52), Color(0.78, 0.56, 0.4), Color(0.66
 
 static var _mesh: ArrayMesh
 static var _shell: ArrayMesh
+## The browser build bakes both meshes, with levels of detail, ahead of
+## time (tools/bake_web_actors.gd): no per-vertex work on the first pitch,
+## and distant fielders draw a few hundred triangles instead of 16,000.
+const WEB_BODY_MESH := "res://web_generated/body_mesh.res"
+const WEB_SHELL_MESH := "res://web_generated/shell_mesh.res"
+## Compact copies for players far from the camera. Index LODs leave every
+## vertex in place, and the Compatibility renderer skins every vertex of
+## a visible mesh each frame; these carry only the vertices they draw.
+const WEB_BODY_FAR := "res://web_generated/body_far.res"
+const WEB_SHELL_FAR := "res://web_generated/shell_far.res"
+## Camera distance (m) where a player changes to the compact copies:
+## past the pitcher seen from behind the plate, about 70 px tall at 1080p.
+const FAR_FROM := 30.0
 
 
 ## The region-painted copy of the mannequin mesh (same skinning).
@@ -33,15 +46,18 @@ const FOOT_MID_Y := 0.055
 const FOOT_MID_Z := -0.01
 
 
-static func mesh_for(source: MeshInstance3D) -> ArrayMesh:
+static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled() or ResourceLoader.exists(ActorView.CLEAT)) -> ArrayMesh:
 	if _mesh != null:
+		return _mesh
+	if WebProfile.enabled() and ResourceLoader.exists(WEB_BODY_MESH):
+		_mesh = load(WEB_BODY_MESH) as ArrayMesh
 		return _mesh
 	var src := source.mesh
 	var names := PackedStringArray()
 	for b in source.skin.get_bind_count():
 		names.append(String(source.skin.get_bind_name(b)))
 	_mesh = ArrayMesh.new()
-	var wears_cleats := WebProfile.enabled() or ResourceLoader.exists(ActorView.CLEAT)
+	var wears_cleats := cleats
 	for s in src.get_surface_count():
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -77,6 +93,9 @@ static func mesh_for(source: MeshInstance3D) -> ArrayMesh:
 ## for the cloth shader's placket, stripes and folds.
 static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 	if _shell != null:
+		return _shell
+	if WebProfile.enabled() and ResourceLoader.exists(WEB_SHELL_MESH):
+		_shell = load(WEB_SHELL_MESH) as ArrayMesh
 		return _shell
 	var src := source.mesh
 	var names := PackedStringArray()
@@ -149,6 +168,65 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 			var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0
 			_shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shell, [], {}, flags)
 	return _shell
+
+
+## The same surfaces with automatic levels of detail (index lists only,
+## so skinning, regions and UVs are untouched). Build-time only: the
+## simplifier is part of the editor's import tools.
+static func with_lods(mesh: ArrayMesh) -> ArrayMesh:
+	var importer := ImporterMesh.new()
+	for s in mesh.get_surface_count():
+		var flags := mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		importer.add_surface(mesh.surface_get_primitive_type(s), mesh.surface_get_arrays(s), [], {}, mesh.surface_get_material(s), "", flags)
+	importer.generate_lods(25.0, 60.0, [])
+	return importer.get_mesh()
+
+
+## A copy holding only the vertices of the simplified level closest to
+## `triangles`, with every attribute (skin weights included) kept.
+static func compact_lod(mesh: ArrayMesh, triangles: int) -> ArrayMesh:
+	var importer := ImporterMesh.new()
+	var out := ArrayMesh.new()
+	for s in mesh.get_surface_count():
+		var flags := mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		importer.add_surface(mesh.surface_get_primitive_type(s), mesh.surface_get_arrays(s), [], {}, mesh.surface_get_material(s), "", flags)
+	importer.generate_lods(25.0, 60.0, [])
+	for s in importer.get_surface_count():
+		var arrays := importer.get_surface_arrays(s)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for level in importer.get_surface_lod_count(s):
+			var lod := importer.get_surface_lod_indices(s, level)
+			if lod.size() / 3 < triangles:
+				break
+			indices = lod
+		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var remap := PackedInt32Array()
+		remap.resize(count)
+		remap.fill(-1)
+		var order := PackedInt32Array()
+		var new_indices := PackedInt32Array()
+		for i in indices:
+			if remap[i] < 0:
+				remap[i] = order.size()
+				order.append(i)
+			new_indices.append(remap[i])
+		var compact := []
+		compact.resize(Mesh.ARRAY_MAX)
+		for a in Mesh.ARRAY_MAX:
+			var data = arrays[a]
+			if a == Mesh.ARRAY_INDEX or data == null or data.size() == 0:
+				continue
+			var stride: int = data.size() / count
+			var copy = data.duplicate()
+			copy.resize(order.size() * stride)
+			for n in order.size():
+				for k in stride:
+					copy[n * stride + k] = data[order[n] * stride + k]
+			compact[a] = copy
+		compact[Mesh.ARRAY_INDEX] = new_indices
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, compact, [], {}, importer.get_surface_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(s, importer.get_surface_material(s))
+	return out
 
 
 ## How far the cloth stands off the skin (m) at a rest-pose spot.

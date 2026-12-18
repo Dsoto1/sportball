@@ -110,6 +110,11 @@ var def: StadiumDef
 var tuning: BaseballTuning
 ## Seeded from the park, so a park looks the same every visit.
 var rng := RandomNumberGenerator.new()
+## Browser caches keyed by park id. The bowl and the seat layout depend on
+## the park alone (the seat draw uses the park's own seeded stream), so the
+## matchup card's rebuild on every change of club reuses them.
+static var _bowl_cache := {}
+static var _crowd_cache := {}
 var _crowd_mat: ShaderMaterial
 var _home: TeamDef
 var _away: TeamDef
@@ -348,6 +353,47 @@ func point(angle: float, radius: float, height: float) -> Vector3:
 
 
 func _build_bowl() -> void:
+	# The browser rebuilds the park on every change of club on the matchup
+	# card; the bowl's shape depends on the park alone, so build it once.
+	var meshes: Array = _bowl_cache.get(def.id, []) if web_halo else []
+	if meshes.is_empty():
+		meshes = _bowl_meshes()
+		if web_halo:
+			_bowl_cache[def.id] = meshes
+	var mi := MeshInstance3D.new()
+	mi.name = "SeatingBowl"
+	mi.mesh = meshes[0]
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	add_child(mi)
+	if StadiumSurfaces.KINDS.has(def.stand_surface):
+		# Its own copy, drawn from both sides: the bowl's faces wind either
+		# way round the circle, and a culled tread shows the grass under it.
+		var stand_mat: StandardMaterial3D = StadiumSurfaces.material(def.stand_surface, Color.WHITE, true).duplicate()
+		stand_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = stand_mat
+	var paving: StringName = &"stone" if def.structure_surface == &"stone" else &"concrete"
+	for part: Array in [[meshes[1], "Facade", def.facade_surface, def.facade_tint()], [meshes[2], "Plaza", paving, def.structure_color.lerp(Color(0.78, 0.76, 0.72), 0.6)]]:
+		var piece := MeshInstance3D.new()
+		piece.name = part[1]
+		piece.mesh = part[0]
+		var surface_mat := StadiumSurfaces.material(part[2], part[3])
+		surface_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		piece.material_override = surface_mat
+		add_child(piece)
+	var land := MeshInstance3D.new()
+	land.name = "Ground"
+	land.mesh = meshes[3]
+	land.material_override = ground_material()
+	add_child(land)
+
+
+## The seating bowl, its facade, the plaza and the land outside, as
+## [bowl, facade, plaza, ground] meshes.
+func _bowl_meshes() -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# The facade and the ground outside are their own meshes, each in its
@@ -476,39 +522,11 @@ func _build_bowl() -> void:
 		# Above the field's 320 m grass slab (top at -0.01), so the two never flicker.
 		_quad(ground, point(a, edge_a, 0.1), point(a, GROUND_RIM, 0.1), point(b, GROUND_RIM, 0.1), point(b, edge_b, 0.1), outside)
 		a = b
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.name = "SeatingBowl"
-	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.85
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	add_child(mi)
-	if StadiumSurfaces.KINDS.has(def.stand_surface):
-		# Its own copy, drawn from both sides: the bowl's faces wind either
-		# way round the circle, and a culled tread shows the grass under it.
-		var stand_mat: StandardMaterial3D = StadiumSurfaces.material(def.stand_surface, Color.WHITE, true).duplicate()
-		stand_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mi.material_override = stand_mat
-	var paving: StringName = &"stone" if def.structure_surface == &"stone" else &"concrete"
-	for part: Array in [[facade, "Facade", def.facade_surface, def.facade_tint()], [plaza, "Plaza", paving, def.structure_color.lerp(Color(0.78, 0.76, 0.72), 0.6)]]:
-		var tool: SurfaceTool = part[0]
+	var meshes := []
+	for tool: SurfaceTool in [st, facade, plaza, ground]:
 		tool.generate_normals()
-		var piece := MeshInstance3D.new()
-		piece.name = part[1]
-		piece.mesh = tool.commit()
-		var surface_mat := StadiumSurfaces.material(part[2], part[3])
-		surface_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		piece.material_override = surface_mat
-		add_child(piece)
-	ground.generate_normals()
-	var land := MeshInstance3D.new()
-	land.name = "Ground"
-	land.mesh = ground.commit()
-	land.material_override = ground_material()
-	add_child(land)
+		meshes.append(tool.commit())
+	return meshes
 
 
 ## The land round the park (or, with `water`, open water in it): its
@@ -579,6 +597,16 @@ func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, 
 func _build_crowd(home: TeamDef, away: TeamDef) -> void:
 	_home = home
 	_away = away
+	if web_halo and _crowd_cache.has(def.id):
+		# Replay each batch from the random state it started with, so the
+		# fans' shirts come out exactly as on the first build.
+		var cached: Dictionary = _crowd_cache[def.id]
+		for batch: Array in cached["batches"]:
+			rng.state = batch[2]
+			add_fans(batch[0], "Crowd", null, batch[1])
+		rng.state = cached["end"]
+		return
+	var batches := []
 	var seats: Array[Vector3] = []
 	var shades := PackedFloat32Array()
 	var a := -180.0
@@ -599,10 +627,14 @@ func _build_crowd(home: TeamDef, away: TeamDef) -> void:
 		# One batch per wedge lets the web renderer skip every spectator
 		# behind the camera. All batches share the same reaction shader.
 		if web_halo and int(a) % 45 == 0:
+			batches.append([seats.duplicate(), shades.duplicate(), rng.state])
 			add_fans(seats, "Crowd", null, shades)
 			seats.clear()
 			shades.clear()
+	batches.append([seats.duplicate(), shades.duplicate(), rng.state])
 	add_fans(seats, "Crowd", null, shades)
+	if web_halo:
+		_crowd_cache[def.id] = {"batches": batches, "end": rng.state}
 
 
 ## Fans standing at these spots (one billboard each), dressed in the home,

@@ -2933,3 +2933,27 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   shared software rendering. Hardware timing remains unverified.
   See [measurements and renders](web/README.md). The site still needs to
   register the channel and allow the new positional audio worklet.
+
+### Browser rendering performance (2026-12-18)
+
+- Profile before changing. On software GL, rasterization takes about 90%
+  of each browser frame. The main-thread engine callback takes 12–25 ms,
+  and that part is what decides 60 fps on a real GPU. Players were half
+  of the primitives behind the batter, and the HUD is about 195 canvas
+  draws.
+- Bake the painted body and uniform shell with levels of detail at build
+  time. Beyond 30 m, swap to compact skinned copies, because
+  Compatibility skins every vertex of a visible mesh. Fade out face and
+  hair detail by distance. Build catcher gear only for the catcher.
+  Desktop keeps the original path.
+- Compile shaders behind the matchup card. Draw every material once at
+  1 mm, then tour the play cameras in an off-screen viewport at the
+  scaled resolution. Keep the burst material alive so its shader is not
+  freed and relinked on every pitch.
+- Cache bowl meshes and crowd seats per park on the web, replaying the
+  random stream so the result is identical.
+- Scale the 3D view from 0.6 to 1.0 by median frame time. `?scale=`
+  fixes it. The HUD stays at full resolution.
+- See [the handoff](CLAUDE_HANDOFF.md) for measurements and what is
+  still open.
+
