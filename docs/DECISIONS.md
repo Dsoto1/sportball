@@ -2914,3 +2914,22 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   [controls and game captures](../README.md#wall-catches-and-home-run-robberies).
   Reviewed at 1280 × 720 in Compatibility. The existing pair of texture
   warnings remains on renderer shutdown.
+
+### Browser playtest and asset costs (2026-12-18)
+
+- Target Godot 4.7.2 single-threaded WebGL 2. Select the Halo Dome as the
+  first venue and keep the 18 clubs, match logic and wall drill intact.
+  Keep the desktop import settings, source assets and park choices.
+- Stage an allowlist before import. Build the rig, retargeted animation
+  library and reduced catcher meshes ahead of time. Use original geometry
+  for repeated gear and park details. Export engine, component and font
+  notices alongside the game. Use a non-preserved WebGL drawing buffer
+  to avoid a framebuffer self-blit in Linux WebKit.
+- The full asset export measured 1.73 GB. The playtest measures 48.51 MB
+  including an 8.55 MB pack. The park behind the batter fell from 383 to
+  76 draw calls in isolated native GL Compatibility captures.
+- Chromium and WebKit completed two drills and a pitch with no logged
+  errors at 960 × 540. Their repeat drills averaged 8.3 and 9.7 fps on
+  shared software rendering. Hardware timing remains unverified.
+  See [measurements and renders](web/README.md). The site still needs to
+  register the channel and allow the new positional audio worklet.

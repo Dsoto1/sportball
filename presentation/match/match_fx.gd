@@ -1,14 +1,15 @@
 class_name MatchFx
 extends Node3D
-## The match's particle effects, from the owner's licensed Binbun3D VFX
-## packs (assets/BinbunVFX_Vol2: Stylized Hit FX, Explosion FX;
-## dust is drawn here). Each call spawns one effect, plays it once
+## Desktop effects use the owner's licensed Binbun3D VFX packs.
+## Web uses procedural streaks and rings. Both draw dust in code.
+## Each call spawns one effect, plays it once
 ## and frees it when it is done. Presentation only.
 ##   contact():  the bat meeting the ball, bigger and hotter the better the
 ##               contact;
 ##   fireworks(): a home run: bursts over the outfield stands;
 ##   dust():     a puff of infield dirt (a slide, a ball landing on dirt).
 
+const WebBurst := preload("res://presentation/match/web_burst.gd")
 const HIT := "res://assets/BinbunVFX_Vol2/StylizedHitFX/effects/"
 const BOOM := "res://assets/BinbunVFX_Vol2/ExplosionFX/effects/"
 ## Contact by tier (ContactFeedback.Tier WEAK, OK, SOLID, SWEET): scene, scale.
@@ -34,6 +35,12 @@ static var _scenes := {}
 var _rng := RandomNumberGenerator.new()
 
 
+func _burst(at: Vector3, kind: WebBurst.Kind, color: Color, radius: float, seconds: float) -> void:
+	var fx := WebBurst.new()
+	add_child(fx)
+	fx.play(at, kind, color, radius, seconds)
+
+
 func _scene(path: String) -> PackedScene:
 	if not _scenes.has(path):
 		_scenes[path] = load(path) if ResourceLoader.exists(path) else null
@@ -47,12 +54,17 @@ func _scene(path: String) -> PackedScene:
 func warm_up(camera: Camera3D) -> void:
 	if camera == null or not camera.is_inside_tree():
 		return
+	var spot := camera.global_transform * Vector3(0, 0, -1.5)
+	if WebProfile.enabled():
+		if not reduce_flashes:
+			_burst(spot, WebBurst.Kind.PITCH, GOLD, 0.0002, 0.1)
+		dust(spot, 0.002)
+		return
 	var paths: Array = []
 	for spec: Array in CONTACT:
 		paths.append(spec[0])
 	paths.append_array(FIREWORKS)
 	paths.append_array(STRIKEOUT)
-	var spot := camera.global_transform * Vector3(0, 0, -1.5)
 	for path: String in paths:
 		var fx := _spawn(path, spot, 0.002)
 		if fx != null:
@@ -68,6 +80,10 @@ func contact(at: Vector3, tier: int, color: Color) -> void:
 	if tier <= ContactFeedback.Tier.MISS:
 		return
 	var spec: Array = CONTACT[clampi(tier - 1, 0, CONTACT.size() - 1)]
+	if WebProfile.enabled():
+		var sweet := tier >= ContactFeedback.Tier.SWEET
+		_burst(at, WebBurst.Kind.SWEET if sweet else WebBurst.Kind.CONTACT, GOLD.lerp(color, 0.4), spec[1], 0.16 + 0.025 * tier)
+		return
 	var fx := _spawn(spec[0], at, spec[1])
 	if fx != null and tier >= ContactFeedback.Tier.SWEET:
 		_tint(fx, Color(1, 1, 1), GOLD.lerp(color, 0.35))
@@ -77,6 +93,9 @@ func contact(at: Vector3, tier: int, color: Color) -> void:
 ## and brighter the cleaner the release (`strength` 0..1).
 func release(at: Vector3, color: Color, strength: float) -> void:
 	if reduce_flashes or strength < 0.2:
+		return
+	if WebProfile.enabled():
+		_burst(at, WebBurst.Kind.PITCH, color, lerpf(0.04, 0.09, strength), 0.15)
 		return
 	var spec: Array = CONTACT[0]
 	# Small: from the broadcast camera the hand is right in line with the
@@ -90,6 +109,9 @@ func release(at: Vector3, color: Color, strength: float) -> void:
 ## pitching club's) over white.
 func strikeout(at: Vector3, color: Color) -> void:
 	if reduce_flashes:
+		return
+	if WebProfile.enabled():
+		_burst(at, WebBurst.Kind.STRIKE, color, 0.48, 0.29)
 		return
 	var fx := _spawn(STRIKEOUT[0], at, 0.45)
 	if fx != null:
@@ -111,6 +133,10 @@ func fireworks(center: Vector3, radius: float, height: float, colors: Array[Colo
 		var at := center + Vector3(sin(a) * radius, height + _rng.randf_range(-6.0, 10.0), -cos(a) * radius)
 		var color: Color = colors[i % colors.size()] if not colors.is_empty() else GOLD
 		get_tree().create_timer(delay, false).timeout.connect(func() -> void:
+			if WebProfile.enabled():
+				if not reduce_flashes:
+					_burst(at, WebBurst.Kind.FIREWORK, color, _rng.randf_range(8.0, 15.0), 0.93)
+				return
 			var pick := _rng.randi_range(0, FIREWORKS.size() - 1)
 			var big := 14.0 if pick < FIREWORKS.size() - 1 else 6.0
 			var fx := _spawn(FIREWORKS[pick], at, _rng.randf_range(0.8, 1.2) * big)

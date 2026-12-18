@@ -13,6 +13,15 @@ exhibition between any two of 18 clubs, each at home in its own park
 first, plus 16 more), under arcade rules. See [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md)
 and the earlier [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md).
 
+## Browser playtest
+
+[Run the browser build workflow](https://github.com/Dsoto1/sportball/actions/workflows/web.yml)
+or run `bash tools/build_web.sh` on Linux x86-64. Serve the extracted files
+or `build/web/` over HTTP. Choose any of the 18 clubs for an exhibition
+at the Halo Dome, or start the wall catch drill directly from the menu.
+
+[Setup, controls, screenshots and performance results](docs/web/README.md)
+
 ## Run
 
 Open the folder in Godot 4.7.2 and press Play, or:

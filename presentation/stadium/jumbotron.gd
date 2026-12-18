@@ -30,10 +30,15 @@ var _batting := 0
 var _key := ""
 
 
-func setup(home: TeamDef, away: TeamDef) -> void:
+func setup(home: TeamDef, away: TeamDef, web: bool = WebProfile.enabled()) -> void:
 	_home = home
 	_away = away
 	size = Vector2i(W, H)
+	if web:
+		# Keep the same layout in a quarter of the backing pixels.
+		size_2d_override = size
+		size_2d_override_stretch = true
+		size = Vector2i(W / 2, H / 2)
 	# Drawn only when something on it changes (a new count, batter, score)
 	# and every frame while a moment animates: redrawing a 1280x720 board
 	# (and its screen's mipmaps) every frame stalled the game at contact.

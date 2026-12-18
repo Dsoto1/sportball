@@ -12,7 +12,16 @@ newest at the bottom: read its last few sections before touching a system.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 312 headless tests.
+(`presentation/`, `ui/`, `app/`). 318 headless tests.
+
+### Browser playtest
+
+See [the browser guide](docs/web/README.md) for captures, commands and results.
+`bash tools/build_web.sh` performs a clean single-threaded export outside
+the editor project. Browser presentation lives behind `WebProfile` and
+uses the Halo Dome with all 18 clubs. Keep the original desktop assets.
+Check the browser export with `tools/web/benchmark.py` as well as the
+native tests. GPU playtesting and ToshiroPlay integration remain open.
 
 ## Owner's standing rules (do not break these)
 

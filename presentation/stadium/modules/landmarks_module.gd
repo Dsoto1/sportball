@@ -379,8 +379,8 @@ func _material(tex: Texture2D) -> ShaderMaterial:
 	m.set_shader_parameter("window_glow", 1.4 if _stadium.def.night else 0.0)
 	m.set_shader_parameter("blue_is_window", _style == &"town")
 	# Surface detail fades out with the haze: crisp up front, soft far back.
-	var wall: Array = StadiumSurfaces.KINDS[_wall_surface]
-	var steel: Array = StadiumSurfaces.KINDS[&"steel"]
+	var wall: Array = StadiumSurfaces.spec(_wall_surface)
+	var steel: Array = StadiumSurfaces.spec(&"steel")
 	m.set_shader_parameter("wall_detail", wall[0])
 	m.set_shader_parameter("wall_normal", wall[1])
 	m.set_shader_parameter("wall_tile", float(wall[2]))

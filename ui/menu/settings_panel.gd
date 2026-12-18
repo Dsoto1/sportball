@@ -8,7 +8,7 @@ extends Control
 
 signal closed
 
-const TABS := ["DISPLAY", "AUDIO", "GAMEPLAY", "CONTROLS"]
+var _sections := ["AUDIO", "GAMEPLAY", "CONTROLS"] if OS.has_feature("web") else ["DISPLAY", "AUDIO", "GAMEPLAY", "CONTROLS"]
 ## [label, settings key, kind (toggle / slider)] per tab.
 const ROWS := {
 	"DISPLAY": [["Full screen  (F11 / Alt+Enter)", "fullscreen", "toggle"], ["Vertical sync", "vsync", "toggle"]],
@@ -26,7 +26,8 @@ const CONTROLS := [
 	["Dive / slide step", "Shift", "RT"],
 	["Pickoff / switch fielder", "F", "LT"],
 	["Runners advance / retreat", "E / Q", "RB / LB"],
-	["Substitutions", "P", "Y"],
+	["Substitutions / rosters", "P", "Y"],
+	["Jump at wall", "Q + Shift", "LB + RT"],
 	["Switch sides", "Tab", "View"],
 	["Pause", "Esc", "Start"],
 	["Full screen", "F11 or Alt+Enter", "-"],
@@ -55,8 +56,8 @@ func _ready() -> void:
 	tabs.position = Vector2(260, 210)
 	tabs.add_theme_constant_override("separation", 6)
 	add_child(tabs)
-	for i in TABS.size():
-		var t := MenuTab.new(TABS[i])
+	for i in _sections.size():
+		var t := MenuTab.new(_sections[i])
 		t.pressed.connect(_show_tab.bind(i))
 		t.focus_entered.connect(_show_tab.bind(i))
 		tabs.add_child(t)
@@ -77,6 +78,11 @@ func _ready() -> void:
 func open() -> void:
 	visible = true
 	_show_tab(_tab)
+	_tabs[_tab].grab_focus()
+
+
+func open_controls() -> void:
+	_show_tab(_sections.find("CONTROLS"))
 	_tabs[_tab].grab_focus()
 
 
@@ -109,7 +115,7 @@ func _show_tab(i: int) -> void:
 		return
 	for c in _body.get_children():
 		c.queue_free()
-	var name: String = TABS[i]
+	var name: String = _sections[i]
 	if name == "CONTROLS":
 		_body.add_child(_controls_table())
 		return
@@ -129,6 +135,8 @@ func _controls_table() -> Control:
 	for header: String in ["ACTION", "KEYBOARD / MOUSE", "GAMEPAD"]:
 		grid.add_child(_cell(header, MenuStyle.HEAD_FONT, 28, MenuStyle.GOLD))
 	for row: Array in CONTROLS:
+		if row[0] == "Full screen" and OS.has_feature("web"):
+			continue
 		grid.add_child(_cell(row[0], MenuStyle.body(600), 19, MenuStyle.NEUTRAL))
 		grid.add_child(_cell(row[1], MenuStyle.body(500), 19, MenuStyle.HIGHLIGHT.lightened(0.3)))
 		grid.add_child(_cell(row[2], MenuStyle.body(500), 19, MenuStyle.HIGHLIGHT.lightened(0.3)))

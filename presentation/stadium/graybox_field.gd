@@ -39,10 +39,11 @@ const BOX_LENGTH := 1.8288
 const PLATE_POINT := 0.2159
 
 const SURFACE := preload("res://presentation/stadium/field_surface.gdshader")
+const WEB_SURFACE := preload("res://presentation/stadium/web_field.gdshader")
 const GRASS_TEX := preload("res://assets/third_party/ambientcg/Grass004/Grass004_512_Color.jpg")
-const GRASS_NORMAL := preload("res://assets/third_party/ambientcg/Grass004/Grass004_512_NormalGL.jpg")
+const GRASS_NORMAL := "res://assets/third_party/ambientcg/Grass004/Grass004_512_NormalGL.jpg"
 const DIRT_TEX := preload("res://assets/third_party/ambientcg/Ground037/Ground037_512_Color.jpg")
-const DIRT_NORMAL := preload("res://assets/third_party/ambientcg/Ground037/Ground037_512_NormalGL.jpg")
+const DIRT_NORMAL := "res://assets/third_party/ambientcg/Ground037/Ground037_512_NormalGL.jpg"
 
 var _tuning: BaseballTuning
 var _grass_mat: ShaderMaterial
@@ -50,10 +51,13 @@ var _infield_grass_mat: ShaderMaterial
 var _dirt_mat: ShaderMaterial
 var _clay_mat: ShaderMaterial
 var _park: StadiumDef
+var _web_halo := false
 
 
 ## park (optional) dresses the outfield wall: color and style.
-func build(tuning: BaseballTuning, park: StadiumDef = null) -> void:
+func build(tuning: BaseballTuning, park: StadiumDef = null, web: bool = WebProfile.enabled()) -> void:
+	# MatchView builds once without a venue while loading the pairing.
+	_web_halo = web and (park == null or park.id == &"halo_dome")
 	_tuning = tuning
 	_park = park
 	for child in get_children():
@@ -65,20 +69,20 @@ func build(tuning: BaseballTuning, park: StadiumDef = null) -> void:
 		grass = park.grass_color
 	var dirt := park.dirt_color if park != null and park.dirt_color.a > 0.0 else DIRT
 	var pattern := MOWING.find(park.mowing if park != null else "checker") + 1
-	_grass_mat = _surface(grass, GRASS_TEX, GRASS_NORMAL, 0.385, 2.5, 0.05 if turf else 0.07)
+	_grass_mat = _surface(grass, GRASS_TEX, GRASS_NORMAL, 0.385, 2.5, 0.05 if turf else 0.07, _web_halo)
 	_grass_mat.set_shader_parameter("stripe_width", 4.57 if turf else (park.mowing_width if park != null else 9.0))
 	_grass_mat.set_shader_parameter("pattern", 3 if turf else pattern)
-	_infield_grass_mat = _surface(grass.lightened(0.04), GRASS_TEX, GRASS_NORMAL, 0.385, 2.5, 0.05 if turf else 0.06)
+	_infield_grass_mat = _surface(grass.lightened(0.04), GRASS_TEX, GRASS_NORMAL, 0.385, 2.5, 0.05 if turf else 0.06, _web_halo)
 	# The infield: its own finer cut (a checker on most, the turf's seams on turf).
 	_infield_grass_mat.set_shader_parameter("stripe_width", 4.57 if turf else 3.0)
 	_infield_grass_mat.set_shader_parameter("pattern", 3 if turf else (0 if pattern == 7 else 1))
 	if turf:
 		for m in [_grass_mat, _infield_grass_mat]:
 			m.set_shader_parameter("detail_strength", 0.25)
-	_dirt_mat = _surface(dirt, DIRT_TEX, DIRT_NORMAL, 0.556, 3.0, 0.0)
+	_dirt_mat = _surface(dirt, DIRT_TEX, DIRT_NORMAL, 0.556, 3.0, 0.0, _web_halo)
 	# Packing clay: the darker, redder, firmer clay of the mound and the
 	# plate area (batter's boxes, catcher), as on every real field.
-	_clay_mat = _surface(dirt.darkened(0.18).lerp(Color(0.62, 0.26, 0.14), 0.25), DIRT_TEX, DIRT_NORMAL, 0.556, 3.0, 0.0)
+	_clay_mat = _surface(dirt.darkened(0.18).lerp(Color(0.62, 0.26, 0.14), 0.25), DIRT_TEX, DIRT_NORMAL, 0.556, 3.0, 0.0, _web_halo)
 	_clay_mat.set_shader_parameter("pattern", 0)
 	_clay_mat.set_shader_parameter("detail_strength", 0.3)
 	_dirt_mat.set_shader_parameter("pattern", 0)
@@ -88,7 +92,7 @@ func build(tuning: BaseballTuning, park: StadiumDef = null) -> void:
 	_build_foul_lines()
 	_layer_surfaces()
 	_build_fence()
-	_build_lighting()
+	_build_lighting(web)
 
 
 func _build_infield() -> void:
@@ -331,7 +335,7 @@ func _build_fence() -> void:
 	var wall_mat: Material = _mat(wall_color)
 	match style:
 		&"ivy":
-			wall_mat = _surface(wall_color, GRASS_TEX, GRASS_NORMAL, 0.385, 1.2, 0.0)
+			wall_mat = _surface(wall_color, GRASS_TEX, GRASS_NORMAL, 0.385, 1.2, 0.0, _web_halo)
 			wall_mat.set_shader_parameter("detail_strength", 1.3)
 			wall_mat.set_shader_parameter("vertical_uv", true)
 		&"brick", &"stone", &"wood", &"rock", &"marble":
@@ -356,6 +360,12 @@ func _build_fence() -> void:
 	var stripe_mat: Material = null
 	if stripe.a > 0.0:
 		stripe_mat = Stadium.glow(stripe, _park.wall_stripe_glow) if _park.wall_stripe_glow > 0.0 else _mat(stripe)
+	# Group the 72 padded panels, caps, seams and sections of warning track
+	# into four draws. Use the same per-segment fence coordinates as desktop.
+	var walls: Array[Transform3D] = []
+	var caps: Array[Transform3D] = []
+	var seams: Array[Transform3D] = []
+	var tracks: Array[Transform3D] = []
 	for i in segments:
 		var a0 := lerpf(-angle, angle, float(i) / segments)
 		var a1 := lerpf(-angle, angle, float(i + 1) / segments)
@@ -364,6 +374,15 @@ func _build_fence() -> void:
 		var mid := (p0 + p1) * 0.5
 		var length := p0.distance_to(p1) + 0.2
 		var h := FieldLayout.fence_height((a0 + a1) * 0.5, _tuning)
+		var inward := -mid.normalized() * 2.2
+		if _web_halo:
+			var face := Basis.looking_at((p1 - p0).cross(Vector3.UP), Vector3.UP)
+			walls.append(Transform3D(face * Basis.from_scale(Vector3(length, h, 0.5)), mid + Vector3.UP * h * 0.5))
+			caps.append(Transform3D(face * Basis.from_scale(Vector3(length, 0.25, 0.6)), mid + Vector3.UP * h))
+			if i % 2 == 0:
+				seams.append(Transform3D(face * Basis.from_scale(Vector3(0.08, h * 0.96, 0.54)), p0 + Vector3.UP * h * 0.5))
+			tracks.append(Transform3D(face * Basis.from_scale(Vector3(length, 0.02, 4.4)), mid + inward + Vector3.UP * (TRACK_TOP - 0.01)))
+			continue
 		var wall := _add_box("Wall", Vector3(length, h, 0.5), mid + Vector3(0, h * 0.5, 0), WALL)
 		wall.look_at_from_position(wall.position, wall.position + (p1 - p0).cross(Vector3.UP), Vector3.UP)
 		wall.material_override = wall_mat
@@ -397,10 +416,14 @@ func _build_fence() -> void:
 		if style == &"rusted":
 			_rust(i, p0, p1, h, wall.rotation, wall_color)
 		# Warning track: a band of dirt in front of the wall.
-		var inward := -(mid.normalized()) * 2.2
 		var track := _add_box("WarningTrack", Vector3(length, 0.02, 4.4), mid + inward + Vector3(0, TRACK_TOP - 0.01, 0), DIRT)
 		track.rotation = wall.rotation
 		track.material_override = _dirt_mat
+	if _web_halo:
+		Stadium.WebHalo.boxes(self, "Wall", walls, wall_mat)
+		Stadium.WebHalo.boxes(self, "WallCap", caps, cap_mat)
+		Stadium.WebHalo.boxes(self, "PadSeam", seams, _mat(wall_color.darkened(0.35)))
+		Stadium.WebHalo.boxes(self, "WarningTrack", tracks, _dirt_mat)
 
 
 ## A rusted iron plate (the foundry's wall): plate seams across and up,
@@ -465,8 +488,8 @@ const SKY_DIR := "res://assets/BinbunSky/src/material/"
 ## The park's painted sky (its sky_preset from the owner's Binbun Skies
 ## pack) at its time of day, or null for the plain gradient (no preset,
 ## a roof, the underwater dome). Its own copy: the blend is per park.
-static func sky_material(park: StadiumDef) -> ShaderMaterial:
-	if park == null or park.sky_preset == "" or park.is_roofed() or not SKY_BLEND.has(park.sky_kind()):
+static func sky_material(park: StadiumDef, web: bool = WebProfile.enabled()) -> ShaderMaterial:
+	if web or park == null or park.sky_preset == "" or park.is_roofed() or not SKY_BLEND.has(park.sky_kind()):
 		return null
 	var path := SKY_DIR + park.sky_preset + ".tres"
 	if not ResourceLoader.exists(path):
@@ -482,9 +505,9 @@ static func sky_material(park: StadiumDef) -> ShaderMaterial:
 ## The sky's color at the horizon, for the haze the land fades into and
 ## the ambient light: the painted sky's own (as its shader mixes it at
 ## eye level), else the SKIES table's.
-static func horizon_for(park: StadiumDef) -> Color:
+static func horizon_for(park: StadiumDef, web: bool = WebProfile.enabled()) -> Color:
 	var kind: StringName = park.sky_kind() if park != null else &"day"
-	var m := sky_material(park)
+	var m := sky_material(park, web)
 	if m == null:
 		return SKIES.get(kind, SKIES[&"day"])[1]
 	var blend: float = SKY_BLEND[kind]
@@ -498,7 +521,7 @@ static func horizon_for(park: StadiumDef) -> Color:
 ## The park's sky (see SKIES) and its light: the sun low and warm at golden
 ## hour and sunset; floodlights (and a softer fill) whenever the lights are
 ## on, at dusk and night, with glow so lamps bloom. Dome: floods, no sky.
-func _build_lighting() -> void:
+func _build_lighting(web: bool) -> void:
 	var lights_on := _park != null and _park.night
 	var roof := _park != null and _park.is_roofed()
 	var kind: StringName = _park.sky_kind() if _park != null else &"day"
@@ -509,7 +532,7 @@ func _build_lighting() -> void:
 		sun.rotation_degrees = Vector3(look[3], look[4], 0)
 		sun.light_energy = look[5]
 		sun.light_color = look[2]
-		sun.shadow_enabled = not lights_on
+		sun.shadow_enabled = not lights_on and not web
 		add_child(sun)
 	if lights_on or roof:
 		var flood := DirectionalLight3D.new()
@@ -517,7 +540,7 @@ func _build_lighting() -> void:
 		flood.rotation_degrees = Vector3(-72, 15, 0)
 		flood.light_energy = 1.0 if kind == &"night" or roof else 0.75
 		flood.light_color = Color(1.0, 0.96, 0.88)
-		flood.shadow_enabled = true
+		flood.shadow_enabled = not web
 		flood.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		add_child(flood)
 		var fill := DirectionalLight3D.new()
@@ -530,7 +553,9 @@ func _build_lighting() -> void:
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
 	var sky := Sky.new()
-	var painted := sky_material(_park)
+	if web:
+		sky.radiance_size = Sky.RADIANCE_SIZE_32
+	var painted := sky_material(_park, web)
 	if painted != null:
 		sky.sky_material = painted
 	else:
@@ -547,10 +572,10 @@ func _build_lighting() -> void:
 	# Ambient from a soft neutral of the horizon, not the blue sky dome, so
 	# the grass stays green rather than mint.
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = horizon_for(_park).lerp(Color(0.85, 0.85, 0.8), 0.6)
+	environment.ambient_light_color = horizon_for(_park, web).lerp(Color(0.85, 0.85, 0.8), 0.6)
 	environment.ambient_light_energy = look[6]
 	if lights_on or roof:
-		environment.glow_enabled = true
+		environment.glow_enabled = not web
 		environment.glow_intensity = 0.6
 		environment.glow_hdr_threshold = 1.2
 	if kind == &"night" or roof:
@@ -564,14 +589,14 @@ func _build_lighting() -> void:
 	# saturated club colors stop clipping, ambient occlusion where the
 	# stands' rows, chairs and decks meet (Forward+ only), and a touch of
 	# contrast rather than extra saturation.
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 0.92
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if web else Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.0 if web else 0.92
 	environment.tonemap_white = 6.0
-	environment.ssao_enabled = true
+	environment.ssao_enabled = not web
 	environment.ssao_radius = 1.4
 	environment.ssao_intensity = 1.6
 	environment.ssao_light_affect = 0.15
-	environment.adjustment_enabled = true
+	environment.adjustment_enabled = not web
 	environment.adjustment_saturation = 0.96
 	environment.adjustment_contrast = 1.1
 	env.environment = environment
@@ -592,7 +617,7 @@ func _layer_surfaces() -> void:
 		if pull < 0.0:
 			continue
 		var m := mi.material_override
-		if m is ShaderMaterial and (m as ShaderMaterial).shader == SURFACE:
+		if m is ShaderMaterial and (m as ShaderMaterial).shader in [SURFACE, WEB_SURFACE]:
 			var copy: ShaderMaterial = m.duplicate()
 			copy.set_shader_parameter("pull", pull)
 			mi.material_override = copy
@@ -621,12 +646,16 @@ func _add_disc(node_name: String, radius: float, pos: Vector3, material: Materia
 	return mi
 
 
-static func _surface(color: Color, tex: Texture2D, normal: Texture2D, mid: float, tile: float, stripes: float) -> ShaderMaterial:
+static func _surface(color: Color, tex: Texture2D, normal_path: String, mid: float, tile: float, stripes: float, web: bool = WebProfile.enabled()) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SURFACE
+	if web:
+		m.shader = WEB_SURFACE
+		color *= Color(1, 0.96, 0.65) if stripes > 0.0 else Color(1, 0.89, 0.7)
+	else:
+		m.shader = SURFACE
+		m.set_shader_parameter("detail_normal", load(normal_path))
 	m.set_shader_parameter("base_color", color)
 	m.set_shader_parameter("detail", tex)
-	m.set_shader_parameter("detail_normal", normal)
 	m.set_shader_parameter("detail_mid", mid)
 	m.set_shader_parameter("tile", tile)
 	m.set_shader_parameter("stripe_strength", stripes)
@@ -637,7 +666,7 @@ static func _surface(color: Color, tex: Texture2D, normal: Texture2D, mid: float
 ## stretched to the box's size and sitting where it sat. `flat`: the model
 ## stands upright (its face along Z) and is laid down onto it.
 func _wear_model(mi: MeshInstance3D, path: String, size: Vector3, flat: bool = false) -> void:
-	if not ResourceLoader.exists(path):
+	if _web_halo or not ResourceLoader.exists(path):
 		return
 	var scene: Node = (load(path) as PackedScene).instantiate()
 	var src: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]

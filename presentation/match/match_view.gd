@@ -709,7 +709,8 @@ func _place_sideline(state: MatchState, batting_color: Color, batting_trim: Colo
 
 
 func _place_dugouts(state: MatchState) -> void:
-	if _stadium == null:
+	# Keep the on-deck batter, skip animating two benches of distant extras.
+	if _stadium == null or WebProfile.enabled():
 		return
 	var k := 0
 	for t: int in [MatchState.AWAY, MatchState.HOME]:
@@ -2185,7 +2186,7 @@ func _ring(color: Color) -> MeshInstance3D:
 ## shader-stitched sphere, sized to BALL_RADIUS; the sphere node stays (its
 ## scale still grows the ball with distance).
 func _wear_ball_model() -> void:
-	if not ResourceLoader.exists(BALL_MODEL):
+	if WebProfile.enabled() or not ResourceLoader.exists(BALL_MODEL):
 		return
 	var scene: Node = (load(BALL_MODEL) as PackedScene).instantiate()
 	var src: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]

@@ -13,6 +13,9 @@ const SIDES := ["l", "r"]
 const TOLERANCE := 0.004
 ## Each foot's height over the surface under it after planting (tools read it).
 var last_gap := {}
+## Only the browser profile supplies a shadow. Use the final ankle
+## positions so the oval follows walk-ups, strides and planted feet.
+var shadow: MeshInstance3D
 ## Pin feet near the ground down onto it (the pitcher: his stride foot stays
 ## planted from landing through the follow-through, his back toe drags on
 ## the dirt). Off for everyone else, whose strides lift feet on purpose.
@@ -61,14 +64,33 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var p := sk.get_bone_pose_position(pelvis)
 		var parent := sk.get_bone_global_pose(sk.get_bone_parent(pelvis)).basis
 		sk.set_bone_pose_position(pelvis, p + parent.inverse() * (inv * Vector3(0.0, -shortfall * 1.05, 0.0)))
+	var left := Vector3.ZERO
 	for side: String in targets:
 		var foot := sk.find_bone("foot_" + side)
 		var now := sk.get_bone_global_pose(foot).origin
 		if now.distance_to(targets[side]) > TOLERANCE:
 			_reach(sk, side, targets[side])
 		var placed := xf * sk.get_bone_global_pose(foot).origin
+		if shadow != null:
+			if side == "l":
+				left = placed
+			elif targets.has("l"):
+				shadow.global_transform = shadow_transform(left, placed)
+			continue
 		var ball := xf * sk.get_bone_global_pose(sk.find_bone("ball_" + side)).origin
 		last_gap[side] = [snappedf(placed.y - FieldLayout.ground_height(placed), 0.001), snappedf(ball.y - FieldLayout.ground_height(ball), 0.001)]
+
+
+static func shadow_transform(left: Vector3, right: Vector3) -> Transform3D:
+	var middle := (left + right) * 0.5
+	var height := FieldLayout.ground_height(middle)
+	var up := FieldLayout.ground_normal(middle) if height > 0.0 else Vector3.UP
+	middle.y = height + 0.034  # clear the warning track
+	var across := (left - right).slide(up)
+	var spread := across.length()
+	across = across / spread if spread > 0.01 else Vector3.RIGHT
+	var depth := across.cross(up).normalized()
+	return Transform3D(Basis(across * (spread + 0.86), up, depth * 0.8), middle)
 
 
 func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:

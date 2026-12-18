@@ -1,0 +1,82 @@
+{
+  "bytes": 48508490,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "phases_ms": [
+    [
+      "menu",
+      5652
+    ],
+    [
+      "pregame",
+      10349
+    ],
+    [
+      "ball_in_play",
+      14065
+    ],
+    [
+      "pregame",
+      34896
+    ],
+    [
+      "ball_in_play",
+      35124
+    ],
+    [
+      "pregame",
+      52616
+    ],
+    [
+      "pre_pitch",
+      52831
+    ],
+    [
+      "pitch_flight",
+      57132
+    ],
+    [
+      "call",
+      57906
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "webkit 26.5",
+  "renderer": "Apple GPU",
+  "menu_frame_ms": 6023,
+  "menu": {
+    "intervals": 66,
+    "elapsed_ms": 3051,
+    "mean_fps": 21.6,
+    "median_ms": 43.0,
+    "p95_ms": 69,
+    "max_ms": 176
+  },
+  "drill": {
+    "intervals": 183,
+    "elapsed_ms": 19766,
+    "mean_fps": 9.3,
+    "median_ms": 71,
+    "p95_ms": 235,
+    "max_ms": 732
+  },
+  "repeat_drill": {
+    "intervals": 169,
+    "elapsed_ms": 17384,
+    "mean_fps": 9.7,
+    "median_ms": 86,
+    "p95_ms": 197,
+    "max_ms": 446
+  },
+  "first_pitch": {
+    "intervals": 45,
+    "elapsed_ms": 4950,
+    "mean_fps": 9.1,
+    "median_ms": 100,
+    "p95_ms": 181,
+    "max_ms": 291
+  }
+}

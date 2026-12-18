@@ -41,6 +41,7 @@ static func mesh_for(source: MeshInstance3D) -> ArrayMesh:
 	for b in source.skin.get_bind_count():
 		names.append(String(source.skin.get_bind_name(b)))
 	_mesh = ArrayMesh.new()
+	var wears_cleats := WebProfile.enabled() or ResourceLoader.exists(ActorView.CLEAT)
 	for s in src.get_surface_count():
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -57,7 +58,7 @@ static func mesh_for(source: MeshInstance3D) -> ArrayMesh:
 			var bone_name := names[bones[i * per + best]]
 			var region := region_for(bone_name, verts[i])
 			regions[i] = Vector2(float(region), 0.0)
-			if ResourceLoader.exists(ActorView.CLEAT) and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
+			if wears_cleats and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
 				# Tucked inside the cleat that covers it (toes included).
 				var v := verts[i]
 				var centre := Vector3(signf(v.x) * FOOT_X, FOOT_MID_Y, FOOT_MID_Z)

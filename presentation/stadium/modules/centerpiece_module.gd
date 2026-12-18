@@ -48,7 +48,7 @@ func build(stadium: Stadium, piece: StadiumPiece, home: TeamDef, _away: TeamDef)
 		&"model":
 			# The park's architecture-set gatehouse framing the board.
 			var role := StringName(piece.param("frame_model"))
-			if ModelKit.has(role):
+			if not stadium.web_halo and ModelKit.has(role):
 				var gate := ModelKit.spawn(role, 1.0, RandomNumberGenerator.new())
 				var box := ModelKit._aabb(gate)
 				var w := float(piece.param("frame_width"))
@@ -84,7 +84,7 @@ func build(stadium: Stadium, piece: StadiumPiece, home: TeamDef, _away: TeamDef)
 	var jumbo := Jumbotron.new()
 	jumbo.name = "Jumbotron"
 	board.add_child(jumbo)
-	jumbo.setup(home, _away_for(stadium, home))
+	jumbo.setup(home, _away_for(stadium, home), stadium.web_halo)
 	var screen := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(34.0, 20.0)

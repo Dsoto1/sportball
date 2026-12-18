@@ -218,17 +218,18 @@ func _show_pregame_card() -> void:
 		"rules": "%d innings  ·  %s rules" % [content.rules.innings, content.rules.display_name],
 		"fine_print": "Mercy rule at %d runs after %d  ·  runner on second in extras  ·  %ds pitch clock" % [content.rules.mercy_runs, content.rules.mercy_after_inning, roundi(content.rules.pitch_clock)],
 	})
-	_hud.show_prompt("{swing_contact} %s bat first      {swing_power} %s field first      {move} Teams & venue      {show_play} Wall catch drill · %s" % [
-		away.team_name, home.team_name, away.abbreviation])
+	var selection := "Teams & venue" if content.parks.size() > 1 else "Choose teams"
+	_hud.show_prompt("{swing_contact} %s bat first      {swing_power} %s field first      {move} %s      {show_play} Wall catch drill · %s" % [
+		away.team_name, home.team_name, selection, away.abbreviation])
 
 
 func _process_pregame() -> void:
 	if Input.is_action_just_pressed(&"show_play"):
-		_start_wall_drill()
+		start_wall_drill()
 		return
 	var row := int(Input.is_action_just_pressed(&"aim_down")) - int(Input.is_action_just_pressed(&"aim_up"))
 	if row != 0:
-		_card_row = posmod(_card_row + row, 3)
+		_card_row = posmod(_card_row + row, 3 if content.parks.size() > 1 else 2)
 		_view.sfx.play(&"ui_tick")
 		_show_pregame_card()
 	var turn := int(Input.is_action_just_pressed(&"aim_right")) - int(Input.is_action_just_pressed(&"aim_left"))
@@ -254,7 +255,7 @@ func _process_pregame() -> void:
 
 ## One attempt with the visiting center fielder, the current park and
 ## the player's usual assist setting. Jump timing and scoring are live.
-func _start_wall_drill() -> void:
+func start_wall_drill() -> void:
 	_before_drill = state
 	state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
 	state.is_top = false
@@ -1529,6 +1530,8 @@ func _set_phase(phase: Phase) -> void:
 	if _phase == Phase.BALL_IN_PLAY:
 		_end_field()
 	_phase = phase
+	if OS.has_feature("web"):
+		print("[sportball] ", Phase.keys()[phase].to_lower())
 	_phase_time = 0.0
 	# The batting panels (the hitter's card, the pitcher's scouting list, the
 	# swing controls) stay up from the pitch's set-up until the ball is hit.

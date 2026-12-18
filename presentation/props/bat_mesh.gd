@@ -19,7 +19,7 @@ static var _model: Mesh
 
 
 static func has_model() -> bool:
-	return ResourceLoader.exists(MODEL)
+	return not WebProfile.enabled() and ResourceLoader.exists(MODEL)
 
 
 static func build() -> Mesh:

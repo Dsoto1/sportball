@@ -11,7 +11,9 @@ enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, 
 	SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY,
 	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN }
 
-const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
+const SOURCE_BODY := "res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb"
+const WEB_BODY := "res://web_generated/player_rig.scn"
+static var BODY := load(WEB_BODY if WebProfile.enabled() and ResourceLoader.exists(WEB_BODY) else SOURCE_BODY) as PackedScene
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
 ## same skeleton as the animation library, with a buzz cut and, for some, a
 ## beard.
@@ -25,9 +27,12 @@ const SKIN_NORMAL := preload(BASE_DIR + "T_Superhero_Male_Normal.png")
 const BEARD_SHARE := 0.35
 ## Fielder's glove (Artlist AI, see the asset manifest): fingers along +Y,
 ## wrist at y = -0.95, about 1.9 units tall.
-const GLOVE := preload("res://assets/generated/artlist/glove/glove.glb")
+const GLOVE := "res://assets/generated/artlist/glove/glove.glb"
+const WebKit := preload("res://presentation/match/web_kit.gd")
+const WebGlove := preload("res://presentation/match/web_glove.gd")
 const GLOVE_SCALE := 0.15
 const GEAR_DIR := "res://assets/generated/meshy/gear/"
+const WEB_GEAR := "res://web_generated/%s.res"
 const BACK_FONT := preload("res://assets/third_party/fonts/bungee/Bungee-Regular.ttf")
 ## Rest-pose (skeleton space, m) spots: the number between the shoulder
 ## blades, the crown of the head. +X is the body's left, +Z its front.
@@ -151,6 +156,7 @@ var _clip := &""
 ## A body worn over the skeleton instead of the person in the kit (the
 ## robot), and which one.
 var _double: BodyDouble
+var _faceplate: MeshInstance3D
 var _body := &""
 
 
@@ -168,9 +174,14 @@ func setup(color: Color, tag: String) -> void:
 	_plant = FootPlant.new()
 	_plant.name = "FootPlant"
 	skeleton.add_child(_plant)
+	if WebProfile.enabled():
+		_plant.shadow = WebKit.shadow()
+		add_child(_plant.shadow)
 	# The library's mannequin only lends its skeleton and clips; the base
 	# character's body (same bones) is worn on it.
-	(_model.find_child("Mannequin") as MeshInstance3D).visible = false
+	var mannequin := _model.find_child("Mannequin") as MeshInstance3D
+	if mannequin != null:
+		mannequin.visible = false
 	_mesh = _wear(skeleton, BASE_BODY, "SuperHero_Male")
 	_mesh.mesh = UniformLook.mesh_for(_mesh)
 	_kit = UniformLook.material()
@@ -193,7 +204,7 @@ func setup(color: Color, tag: String) -> void:
 	var attach := BoneAttachment3D.new()
 	attach.bone_name = "hand_l"
 	skeleton.add_child(attach)
-	_glove = GLOVE.instantiate()
+	_glove = WebGlove.make() if WebProfile.enabled() else (load(GLOVE) as PackedScene).instantiate()
 	# Bone space: +Y runs from the wrist toward the fingers.
 	_glove.scale = Vector3.ONE * GLOVE_SCALE
 	_glove.position = Vector3(0.0, 0.95 * GLOVE_SCALE * 0.75, 0.0)
@@ -352,7 +363,9 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 ## on his back.
 func set_player(id: String, number: int, body: StringName = &"") -> void:
 	set_body(body)
-	_kit.set_shader_parameter("skin", UniformLook.skin_for(id))
+	var machine := _faceplate != null and _faceplate.visible
+	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
+	_kit.set_shader_parameter("textured_skin", not machine)
 	var hair_mat := StandardMaterial3D.new()
 	hair_mat.albedo_color = UniformLook.hair_for(id)
 	hair_mat.roughness = 0.8
@@ -360,7 +373,7 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 		if mi != null:
 			mi.material_override = hair_mat
 	if _beard != null:
-		_beard.visible = _body == &"" and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
+		_beard.visible = _body == &"" and not machine and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
 	_back.text = str(number) if number >= 0 else ""
 
 
@@ -369,6 +382,19 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 ## animation and IK. The robot brings its own cap and plating: the kit,
 ## hair and headwear step aside; the glove, bat and number stay.
 func set_body(kind: StringName) -> void:
+	# The browser's robot wears the same kit and follows the same rig.
+	if WebProfile.enabled():
+		if kind == &"robot":
+			if _faceplate == null:
+				_faceplate = WebKit.piece("face")
+				_attach(_skeleton, "Head", _faceplate, Transform3D(Basis.IDENTITY, CROWN))
+			kind = &""
+			_faceplate.visible = true
+			_hair.visible = false
+			_beard.visible = false
+		elif _faceplate != null:
+			_faceplate.visible = false
+			_hair.visible = true
 	if kind == _body:
 		return
 	if kind != &"" and _double == null:
@@ -713,7 +739,7 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 	for side: float in [1.0, -1.0]:
 		var bone := "calf_l" if side > 0.0 else "calf_r"
 		_shins.append(_gear(skeleton, "shin_guard", bone, 0.19, Vector3(0.1 * side, 0.58, 0.02), &"top", "main"))
-	_mitt = (load(GEAR_DIR + "catcher_mitt.glb") as PackedScene).instantiate()
+	_mitt = _equipment("catcher_mitt")
 	_mitt.scale = Vector3.ONE * GLOVE_SCALE
 	_mitt.position = Vector3(0.0, 0.95 * GLOVE_SCALE * 0.75, 0.0)
 	_hand.add_child(_mitt)
@@ -723,17 +749,20 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 ## Cleats (the owner's Meshy model) over each foot: CLEAT_LENGTH long, its
 ## sole on the ground, its toe toward the foot's ball (+Z at rest).
 func _build_cleats(skeleton: Skeleton3D) -> void:
-	if not ResourceLoader.exists(CLEAT):
+	if not WebProfile.enabled() and not ResourceLoader.exists(CLEAT):
 		return
 	for side: String in ["l", "r"]:
-		var node: Node3D = (load(CLEAT) as PackedScene).instantiate()
-		var box := ModelKit._aabb(node)
-		var k := CLEAT_LENGTH / maxf(box.size.x, 0.001)
 		var holder := Node3D.new()
 		holder.name = "Cleat_" + side
-		holder.add_child(node)
-		# The model's toe runs along -X: turned to +Z.
-		node.transform = Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)
+		if WebProfile.enabled():
+			holder.add_child(WebKit.piece("cleat"))
+		else:
+			var node: Node3D = (load(CLEAT) as PackedScene).instantiate()
+			var box := ModelKit._aabb(node)
+			var k := CLEAT_LENGTH / maxf(box.size.x, 0.001)
+			holder.add_child(node)
+			# The model's toe runs along -X: turned to +Z.
+			node.transform = Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)
 		var foot := skeleton.get_bone_global_rest(skeleton.find_bone("foot_" + side)).origin
 		_attach(skeleton, "foot_" + side, holder, Transform3D(Basis.IDENTITY, Vector3(foot.x, CLEAT_SOLE, CLEAT_Z)))
 		_cleats.append(holder)
@@ -751,11 +780,29 @@ func set_catcher(value: bool) -> void:
 		_helmet.visible = false
 
 
+## The web build keeps one level of detail with the same fit and UVs.
+static func _equipment(model: String) -> Node3D:
+	if WebProfile.enabled() and ResourceLoader.exists(WEB_GEAR % model):
+		var holder := Node3D.new()
+		var part := MeshInstance3D.new()
+		part.mesh = load(WEB_GEAR % model)
+		holder.add_child(part)
+		return holder
+	return (load(GEAR_DIR + model + ".glb") as PackedScene).instantiate()
+
+
 ## A gear model on a bone: `width` m across, its `anchor` (its top) at a
 ## rest-pose spot (skeleton space). `back` shifts it forward by that share
 ## of its depth (a brim reaches out in front of the crown it sits on).
 func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: Vector3, anchor: StringName, part: String, back: float = 0.0, squash: float = 1.0, tilt: float = 0.0) -> Node3D:
-	var node: Node3D = (load(GEAR_DIR + model + ".glb") as PackedScene).instantiate()
+	if WebProfile.enabled() and model in ["cap", "batting_helmet"]:
+		var hat := Node3D.new()
+		var shell := WebKit.piece(model)
+		shell.set_meta("gear_part", part)
+		hat.add_child(shell)
+		_attach(skeleton, bone, hat, Transform3D(Basis.IDENTITY, at))
+		return hat
+	var node := _equipment(model)
 	var box := ModelKit._aabb(node)
 	var k := width / maxf(box.size.x, 0.001)
 	var center := box.get_center()

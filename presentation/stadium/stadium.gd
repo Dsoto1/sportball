@@ -9,6 +9,7 @@ extends Node3D
 ## the kit below (box, label, glow, point, profile). Presentation only: the
 ## field's rules live in BaseballTuning.
 
+const WebHalo := preload("res://presentation/stadium/web_halo.gd")
 const CROWD_SHADER := preload("res://presentation/stadium/crowd.gdshader")
 ## Fans baked from the player mannequin (tools/bake_crowd.gd).
 const CROWD_ATLAS := preload("res://assets/generated/crowd/crowd_atlas.png")
@@ -102,6 +103,8 @@ const GROUND_SHADER := preload("res://presentation/stadium/ground.gdshader")
 const CITY_BLOCK := 72.0
 const CITY_STREET := 12.0
 
+## The preview only ships the Halo Dome. Keep desktop parks on their full art path.
+var web_halo := false
 ## The park being built and its rules (for wall distances and heights).
 var def: StadiumDef
 var tuning: BaseballTuning
@@ -120,10 +123,11 @@ var _boards: Array[Dictionary] = []
 var _board_key := ""
 
 
-func build(p_tuning: BaseballTuning, p_def: StadiumDef, home: TeamDef, away: TeamDef) -> void:
+func build(p_tuning: BaseballTuning, p_def: StadiumDef, home: TeamDef, away: TeamDef, web: bool = WebProfile.enabled()) -> void:
 	away_team = away
 	tuning = p_tuning
 	def = p_def
+	web_halo = web and def.id == &"halo_dome"
 	rng.seed = hash(def.id)
 	_boards.clear()
 	_names.clear()
@@ -143,20 +147,28 @@ func build(p_tuning: BaseballTuning, p_def: StadiumDef, home: TeamDef, away: Tea
 		_build_hanging_banners(home)
 	_build_grandstand()
 	_build_home_stand()
-	_build_back_facade()
+	if not web_halo:
+		_build_back_facade()
 	_build_markers(home)
-	_build_fascia(home)
+	if web_halo:
+		WebHalo.new().build(self, home, away)
+	else:
+		_build_fascia(home)
+		_build_pieces(home, away)
+	# The park casts no shadows on the field: the sheets' fields are evenly
+	# lit, and low suns would rake the stands' shadows across the infield.
+	# Players keep theirs.
+	for gi: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_pieces(home: TeamDef, away: TeamDef) -> void:
 	# The city goes up last, on the lots the park's own pieces left free.
 	for piece in def.pieces:
 		if piece != null and piece.kind != &"skyline":
 			StadiumModules.build(self, piece, home, away)
 	for piece in def.pieces_of(&"skyline"):
 		StadiumModules.build(self, piece, home, away)
-	# The park casts no shadows on the field: the sheets' fields are evenly
-	# lit, and low suns would rake the stands' shadows across the infield.
-	# Players keep theirs.
-	for gi: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
-		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The crowd reacts (0..1); it settles back over a couple of seconds.
@@ -356,7 +368,7 @@ func _build_bowl() -> void:
 	var prev_top := 0.0
 	var a := -180.0
 	while a < 180.0:
-		var b := a + ANGLE_STEP
+		var b := a + (2.0 if web_halo else ANGLE_STEP)
 		var pa := profile(a)
 		var pb := profile(b)
 		var mid := (a + b) * 0.5
@@ -402,8 +414,13 @@ func _build_bowl() -> void:
 			# pan and a back), one per step of the sweep, a shade apart so
 			# they read as single seats. Fans sit just in front of them.
 			var seated := not _is_aisle(mid) and absf(mid) >= BATTERS_EYE and not _is_walkway(a, k)
-			_quad(st, point(a, ra, ha), point(b, rb, hb), point(b, rb + ROW_DEPTH, hb), point(a, ra + ROW_DEPTH, ha), (tread if seated or absf(mid) >= BATTERS_EYE else seat) * lit)
-			if seated:
+			var surface := tread if seated or absf(mid) >= BATTERS_EYE else seat
+			# On the web carry the seat palette on the treads, leaving
+			# the thousands of individual chair backs out of the mesh.
+			if web_halo and seated:
+				surface = seat.srgb_to_linear()
+			_quad(st, point(a, ra, ha), point(b, rb, hb), point(b, rb + ROW_DEPTH, hb), point(a, ra + ROW_DEPTH, ha), surface * lit)
+			if seated and not web_halo:
 				# Vertex colors are used as they are (linear): convert, so the
 				# chairs keep the park's own (dark) seat colors and never read
 				# as grass from above.
@@ -499,14 +516,14 @@ func _build_bowl() -> void:
 func ground_material(water: bool = false, water_color: Color = WATER, glow: float = 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GROUND_SHADER
-	if StadiumSurfaces.KINDS.has(def.ground_surface):
-		var spec: Array = StadiumSurfaces.KINDS[def.ground_surface]
+	if not web_halo and StadiumSurfaces.KINDS.has(def.ground_surface):
+		var spec: Array = StadiumSurfaces.spec(def.ground_surface)
 		m.set_shader_parameter("detail", spec[0])
 		m.set_shader_parameter("detail_normal", spec[1])
 		m.set_shader_parameter("tile", float(spec[2]) * 1.5)
 		m.set_shader_parameter("has_detail", 1.0)
-	elif is_city():
-		var concrete: Array = StadiumSurfaces.KINDS[&"concrete"]
+	elif not web_halo and is_city():
+		var concrete: Array = StadiumSurfaces.spec(&"concrete")
 		m.set_shader_parameter("detail", concrete[0])
 		m.set_shader_parameter("detail_normal", concrete[1])
 		m.set_shader_parameter("tile", 6.0)
@@ -544,7 +561,7 @@ func city_from() -> float:
 func horizon_color() -> Color:
 	if def.is_roofed():
 		return Color(0.05, 0.05, 0.07)
-	return GrayboxField.horizon_for(def)
+	return GrayboxField.horizon_for(def, web_halo)
 
 
 func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, color: Color) -> void:
@@ -560,6 +577,8 @@ func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, 
 # --- Crowd --------------------------------------------------------------
 
 func _build_crowd(home: TeamDef, away: TeamDef) -> void:
+	_home = home
+	_away = away
 	var seats: Array[Vector3] = []
 	var shades := PackedFloat32Array()
 	var a := -180.0
@@ -568,7 +587,8 @@ func _build_crowd(home: TeamDef, away: TeamDef) -> void:
 		for k in int(p.z):
 			# On the chair's pan (the shader steps standing fans forward).
 			var radius := p.x + k * ROW_DEPTH + (SEAT_FRONT + SEAT_BACK) * 0.5
-			var step_deg := rad_to_deg(SEAT_SPACING / radius)
+			var spacing := SEAT_SPACING * (1.35 if web_halo and radius > 50.0 else 1.0)
+			var step_deg := rad_to_deg(spacing / radius)
 			var s := a
 			while s < a + ANGLE_STEP:
 				if not _is_aisle(s) and absf(s) >= BATTERS_EYE + 1.0 and not _is_walkway(a, k) and not _behind_home_piece(s, k) and rng.randf() < def.attendance:
@@ -576,8 +596,12 @@ func _build_crowd(home: TeamDef, away: TeamDef) -> void:
 					shades.append(row_light(a, k))
 				s += step_deg
 		a += ANGLE_STEP
-	_home = home
-	_away = away
+		# One batch per wedge lets the web renderer skip every spectator
+		# behind the camera. All batches share the same reaction shader.
+		if web_halo and int(a) % 45 == 0:
+			add_fans(seats, "Crowd", null, shades)
+			seats.clear()
+			shades.clear()
 	add_fans(seats, "Crowd", null, shades)
 
 
@@ -720,7 +744,7 @@ func _build_back_facade() -> void:
 ## and how far it reaches either side of 180 (deg), or [] for none.
 func home_piece() -> Array:
 	var set_name := StringName(def.grandstand.get("set", &""))
-	if def.decks < 2 or not HOME_PIECE.has(set_name):
+	if web_halo or def.decks < 2 or not HOME_PIECE.has(set_name):
 		return []
 	var role := StringName("set_%s_%s" % [set_name, HOME_PIECE[set_name][0]])
 	if not ModelKit.has(role):
@@ -1033,7 +1057,7 @@ func _roof_bay(kind: StringName, roof: SurfaceTool, frame: SurfaceTool, sa: floa
 ## ends, on the back of the stands, a little taller than its roof.
 func _grandstand_towers(set_name: StringName) -> void:
 	var role := StringName("set_%s_tower" % set_name)
-	if set_name == &"" or not ModelKit.has(role):
+	if web_halo or set_name == &"" or not ModelKit.has(role):
 		return
 	for side: float in [-1.0, 1.0]:
 		var angle := (GRAND_FROM + 6.0) * side
@@ -1187,7 +1211,7 @@ func _build_dugouts(home: TeamDef, away: TeamDef) -> void:
 		# Against the back wall: the helmet cubbies and the bat rack either
 		# side of the emblem, the drinks cooler down at one end.
 		for prop: Array in [[&"helmet_cubbies", -w * 0.3, 2.3, 3.1, 0.0], [&"bat_rack", w * 0.3, 1.5, 3.36, 0.5], [&"water_cooler", w * 0.5 - 1.3, 0.75, 2.3, 0.0]]:
-			if not ModelKit.has(prop[0]):
+			if web_halo or not ModelKit.has(prop[0]):
 				continue
 			var item := ModelKit.spawn(prop[0], prop[2], RandomNumberGenerator.new())
 			var box := ModelKit._aabb(item)
@@ -1274,7 +1298,7 @@ func _build_backstop() -> void:
 	var dirt := MeshInstance3D.new()
 	dirt.name = "FoulTrack"
 	dirt.mesh = track.commit()
-	var dirt_mat := GrayboxField._surface(GrayboxField.DIRT, GrayboxField.DIRT_TEX, GrayboxField.DIRT_NORMAL, 0.556, 3.0, 0.0)
+	var dirt_mat := GrayboxField._surface(GrayboxField.DIRT, GrayboxField.DIRT_TEX, GrayboxField.DIRT_NORMAL, 0.556, 3.0, 0.0, web_halo)
 	dirt_mat.set_shader_parameter("detail_strength", 0.45)
 	dirt.material_override = dirt_mat
 	add_child(dirt)

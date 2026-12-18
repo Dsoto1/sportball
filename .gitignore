@@ -10,3 +10,6 @@ export_credentials.cfg
 # Project Control Center: per-session summary (sent by the session hook, never committed)
 .control-center/session-summary.json
 __pycache__/
+
+# Compiled player rig and animation cache for web exports
+/web_generated/

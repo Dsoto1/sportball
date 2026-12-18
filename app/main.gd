@@ -22,6 +22,8 @@ func _ready() -> void:
 	GameSettings.load_saved()
 	GameSettings.ensure_buses()
 	_content = ContentLibrary.load_default()
+	if WebProfile.enabled():
+		WebProfile.select_venue(_content)
 	for problem in _content.validate():
 		push_error("Content: %s" % problem)
 	_view = MatchView.new()
@@ -64,6 +66,7 @@ func _build_menus(ui: CanvasLayer) -> void:
 	_menu.name = "MainMenu"
 	_menu.sfx = _view.sfx
 	_menu.play_pressed.connect(_play)
+	_menu.drill_pressed.connect(_play.bind(true))
 	_menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	ui.add_child(_menu)
 	_menu._settings.on_change = _apply_gameplay_settings
@@ -87,15 +90,27 @@ func _build_menus(ui: CanvasLayer) -> void:
 
 func _open_menu() -> void:
 	_hud.visible = false
-	_backdrop.start(_view, _content)
+	if WebProfile.enabled():
+		get_viewport().disable_3d = true
+		_view.visible = false
+	else:
+		_backdrop.start(_view, _content)
 	_menu.open()
+	if OS.has_feature("web"):
+		print("[sportball] menu")
 
 
-func _play() -> void:
+func _play(drill: bool = false) -> void:
 	_menu.visible = false
-	_backdrop.stop()
+	if WebProfile.enabled():
+		get_viewport().disable_3d = false
+		_view.visible = true
+	else:
+		_backdrop.stop()
 	_hud.visible = true
 	_director.start_match(_seed_from_args())
+	if drill:
+		_director.start_wall_drill()
 
 
 func _pause_game() -> void:
@@ -121,7 +136,7 @@ func _apply_gameplay_settings() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var alt_enter: bool = event is InputEventKey and event.pressed and not event.echo and event.alt_pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER]
-	if event.is_action_pressed(&"toggle_fullscreen") or alt_enter:
+	if not OS.has_feature("web") and (event.is_action_pressed(&"toggle_fullscreen") or alt_enter):
 		get_viewport().set_input_as_handled()
 		if Engine.is_embedded_in_editor():
 			_notice(EMBEDDED_NOTICE, 12.0)

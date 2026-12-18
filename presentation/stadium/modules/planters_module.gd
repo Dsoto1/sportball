@@ -9,7 +9,7 @@ func build(stadium: Stadium, piece: StadiumPiece, _home: TeamDef, _away: TeamDef
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("planters" + str(piece.angle) + stadium.def.id)
 	var span := float(piece.param("span"))
-	var density := float(piece.param("density"))
+	var density := float(piece.param("density")) * (0.5 if stadium.web_halo else 1.0)
 	var flower: Color = piece.param("flower")
 	var green: Color = piece.param("green")
 	var shrubs: Array[Transform3D] = []
@@ -30,21 +30,21 @@ func build(stadium: Stadium, piece: StadiumPiece, _home: TeamDef, _away: TeamDef
 	var root := Node3D.new()
 	root.name = stadium.unique_name("Planters")
 	stadium.add_child(root)
-	_batch(root, shrubs, shrub_colors, 1.0, 8, Color.WHITE, false)
+	_batch(root, shrubs, shrub_colors, 1.0, 5 if stadium.web_halo else 8, 2 if stadium.web_halo else 4, false)
 	var bloom_colors: Array[Color] = []
 	for b in blooms.size():
 		bloom_colors.append(flower.lightened(rng.randf_range(-0.1, 0.2)))
-	_batch(root, blooms, bloom_colors, 1.0, 6, Color.WHITE, true)
+	_batch(root, blooms, bloom_colors, 1.0, 4 if stadium.web_halo else 6, 1 if stadium.web_halo else 3, true)
 
 
-static func _batch(root: Node3D, xfs: Array[Transform3D], colors: Array[Color], radius: float, segments: int, _c: Color, glow: bool) -> void:
+static func _batch(root: Node3D, xfs: Array[Transform3D], colors: Array[Color], radius: float, segments: int, rings: int, glow: bool) -> void:
 	if xfs.is_empty():
 		return
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2.0
 	sphere.radial_segments = segments
-	sphere.rings = segments / 2
+	sphere.rings = rings
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true

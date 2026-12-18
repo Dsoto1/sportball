@@ -9,6 +9,7 @@ extends Control
 ## Gamepad, keyboard and mouse all work (focus navigation).
 
 signal play_pressed
+signal drill_pressed
 signal quit_pressed
 
 enum Screen { HOME, CAREER, CREATOR, SETTINGS }
@@ -34,6 +35,10 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if WebProfile.enabled():
+		var cover := preload("res://ui/menu/web_cover.gd").new()
+		cover.show_behind_parent = true
+		add_child(cover)
 	_home = _screen_root()
 	_crest = MenuCrest.new()
 	_crest.position = Vector2(900, 150)
@@ -45,6 +50,10 @@ func _ready() -> void:
 		["CREATOR STUDIO", &"tools", "", false, _show.bind(Screen.CREATOR)],
 		["SETTINGS", &"gear", "", false, _show.bind(Screen.SETTINGS)],
 	]
+	if WebProfile.enabled():
+		column[0][2] = "18 clubs  /  Halo Dome"
+		column[1] = ["WALL CATCH DRILL", &"cap", "Time a jump at the fence", false, func() -> void: drill_pressed.emit()]
+		column[2] = ["CONTROLS", &"diamond", "", false, _open_controls]
 	for i in column.size():
 		var b := MenuTile.new(MenuTile.Kind.WIDE, column[i][0], column[i][1], column[i][2])
 		b.custom_minimum_size = Vector2(500 - i * 14, 104 if i == 0 else 92)
@@ -69,6 +78,10 @@ func _ready() -> void:
 	for b in [profile, _sound, power]:
 		b.focus_entered.connect(_tick)
 		bar.add_child(b)
+	if WebProfile.enabled():
+		power.hide()
+		profile.hide()
+		bar.position.x = 1460
 	_career = _tiles_screen("CAREER", &"cap", [["MY PLAYER", &"batter"], ["MY\nFRANCHISE", &"trophy"]])
 	_creator = _tiles_screen("CREATOR STUDIO", &"tools", [["BALLPARK\nCREATOR", &"diamond"], ["TEAM\nCREATOR", &"jersey"], ["LEAGUE\nCREATOR", &"bats"]])
 	_settings = SettingsPanel.new()
@@ -148,6 +161,11 @@ func _show(screen: Screen) -> void:
 	queue_redraw()
 
 
+func _open_controls() -> void:
+	_show(Screen.SETTINGS)
+	_settings.open_controls()
+
+
 func _play() -> void:
 	if sfx != null:
 		sfx.play(&"ui_confirm")
@@ -206,6 +224,10 @@ func _draw() -> void:
 		MenuStyle.draw_stripe(self, Vector2(66, 176), 300, 5, MenuStyle.GOLD)
 	# Prompt line, bottom left.
 	var hint := "ENTER / A  select      ESC / B  back      F11  full screen" if _screen != Screen.HOME else "ENTER / A  select      F11  full screen"
+	if WebProfile.enabled():
+		hint = "ENTER / A   Select        ESC / B   Back" if _screen != Screen.HOME else "ENTER / A   Select         ↑ ↓   Navigate"
+		if _screen == Screen.HOME:
+			MenuStyle.draw_text(self, Vector2(418, 145), "WEB PLAYTEST", MenuStyle.body(700), 18, MenuStyle.GOLD)
 	MenuStyle.draw_text(self, Vector2(64, s.y - 52), hint, MenuStyle.body(600), 17, Color(MenuStyle.NEUTRAL, 0.75))
 	if _toast != "":
 		var a := clampf((_toast_until - _clock) / 0.3, 0.0, 1.0)

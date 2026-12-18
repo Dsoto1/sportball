@@ -27,12 +27,17 @@ const WALL_PUSH := 0.08
 const WALL_CATCH := 0.46
 const WALL_TOUCHDOWN := 0.88
 
+const WEB_MOVES := "res://web_generated/player_moves.res"
+
 static var _library: AnimationLibrary
 
 
 ## The baked library (built once, from the given rig).
 static func library(skeleton: Skeleton3D, player: AnimationPlayer) -> AnimationLibrary:
 	if _library != null:
+		return _library
+	if WebProfile.enabled() and ResourceLoader.exists(WEB_MOVES):
+		_library = load(WEB_MOVES) as AnimationLibrary
 		return _library
 	var fist := player.get_animation(&"Punch_Jab") if player.has_animation(&"Punch_Jab") else null
 	var baker := PoseBaker.new(skeleton, fist)
@@ -203,8 +208,12 @@ static func swing_for(style: StringName) -> Array:
 	return [key, s[1], s[2], s[3]]
 
 
-## Whether the captured batting clips are in (the Mixamo files exist).
+## The browser ships a baked library instead of the original captures.
 static func has_mocap() -> bool:
+	if _library != null:
+		return _library.has_animation(&"Bat_Stance")
+	if WebProfile.enabled() and ResourceLoader.exists(WEB_MOVES):
+		return true
 	return ResourceLoader.exists(MixamoRetarget.DIR + "Baseball_Hit.fbx")
 
 

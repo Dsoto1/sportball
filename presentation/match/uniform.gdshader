@@ -46,5 +46,12 @@ void fragment() {
 		// Full anatomy on bare skin; cloth only keeps a hint of it.
 		NORMAL_MAP = texture(skin_normal, UV).rgb;
 		NORMAL_MAP_DEPTH = bare ? 1.0 : 0.25;
+	} else {
+		// The browser robot has a steel finish instead of a skin map.
+		NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+		if (bare) {
+			METALLIC = 0.42;
+			ROUGHNESS = 0.32;
+		}
 	}
 }

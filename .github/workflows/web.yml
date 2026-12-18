@@ -1,0 +1,27 @@
+name: Browser playtest
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify the browser export
+        run: bash tools/build_web.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: sportball-web-${{ github.sha }}
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 14

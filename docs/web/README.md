@@ -1,0 +1,98 @@
+# Sportball in the browser
+
+The first browser build includes six-inning exhibitions with any two of the 18 clubs and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection and original models.
+
+![The browser menu at dusk](menu.jpg)
+
+## Play locally
+
+Build from source below, or use **Run workflow** on the [Browser playtest page](https://github.com/Dsoto1/sportball/actions/workflows/web.yml) and unzip the resulting artifact. Manual runs attach a download visible to signed-in readers of the public repository for 14 days. Pushes to main only build and verify. In the directory containing `index.html`, run
+
+```sh
+python3 -m http.server 8090 --bind 127.0.0.1
+```
+
+Open [localhost:8090](http://localhost:8090/) in a desktop browser with hardware acceleration and WebGL 2 enabled. Opening the HTML directly from disk prevents the engine from loading its files.
+
+- **Play Now** opens the matchup. Move up or down to pick a side and left or right to change that club. Press **J** to bat first or **K** to pitch first. Open the roster with **P**.
+- **Wall Catch Drill** sends a drive to center. Run toward the arrows, hold **Q** and tap **Shift** when the marker reaches gold. Press **Q** on the matchup to try again. The drill leaves the exhibition score untouched.
+- [**Controls**](controls.jpg) lists the keyboard and gamepad bindings. During the game, the backtick key toggles the debug display with frame rate and frame time.
+
+![Club selection in the Halo Dome](matchup.jpg)
+![Center field during the wall drill](wall.jpg)
+![Batting view](batting.jpg)
+
+## Build from source
+
+On Linux x86-64 with Bash, Python 3, curl, unzip and sha512sum, run from the repository root
+
+```sh
+bash tools/build_web.sh
+python3 -m http.server 8090 --bind 127.0.0.1 --directory build/web
+```
+
+The script downloads and verifies Godot 4.7.2 stable and its templates. Allow space for the 1.2 GB template archive. For repeat builds, set `GODOT` to a local 4.7.2 stable executable with its matching Web templates installed.
+
+The export uses GL Compatibility, a single thread and WebGL 2. Staging happens in a temporary directory. Desktop imports, project settings and source models stay untouched. The script bakes the rig, both batting hands and reduced catcher equipment before export, generates `licenses.txt`, checks the pack for excluded assets and verifies the ten files in `build/web/`. A pre-created WebGL context avoids WebKit errors when the final frame is copied into a preserved canvas.
+
+To inspect the presentation in a native checkout after import, run `godot --headless --path . -s res://tools/bake_web_actors.gd`, then `godot --path . --rendering-method gl_compatibility -- --web-playtest`. The cache in `web_generated/` is ignored. The browser build always creates its own fresh cache.
+
+## Browser benchmark
+
+Install Playwright in a Python 3.10+ environment. Use the same browser version, viewport and renderer when comparing revisions.
+
+```sh
+python3 -m pip install "playwright>=1.59"
+python3 -m playwright install chromium webkit
+python3 tools/web/benchmark.py build/web --width 960
+python3 tools/web/benchmark.py build/web --webkit --width 960
+```
+
+On Linux without a GPU, pass `--mesa` to Chromium to select Mesa software EGL. To record screenshots add `--shots build/captures`. That adds an unmeasured third drill and skips the pitch timing sample. Use `--verbose` for the console and `--timeout 300` on slower machines.
+
+The harness serves files over loopback, starts a fresh browser profile, presses real keys and waits for game phase changes. It exits nonzero on engine, JavaScript or HTTP errors, a crash or a timeout. It measures browser animation frame intervals. The first menu frame is the first callback after the game reports its menu. The drill spans the ball entering play through the return to the matchup. The pitch spans setup through the umpire's call.
+
+### Measurements on 2026-12-18
+
+A single run per browser on a shared Linux host with four CPU cores available and no GPU, 960 × 540, unthrottled loopback, no screenshots. Other tests shared the CPU. Both browsers returned from two wall drills and reached the first pitch call without logged errors or warnings. WebKit's renderer string is masked on this host. These numbers describe software rendering only.
+
+| Browser | First menu frame | Menu fps | Drill fps | Repeat fps | Repeat p95 frame interval | First pitch fps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Chromium 156, Mesa llvmpipe](chromium.json) | 5.44 s | 21.6 | 7.1 | 8.3 | 215 ms | 7.7 |
+| [Playwright WebKit 26.5, Linux](webkit.json) | 6.02 s | 21.6 | 9.3 | 9.7 | 197 ms | 9.1 |
+
+The stutters are long enough to miss a jump or swing. Chromium's longest first-drill interval was 3.62 s. Before expanding the playtest, repeat the drill on a hardware-accelerated laptop at 1280 × 720, record the GPU and frame times, and check input timing during the first swing and wall jump. Test mobile and physical controllers separately.
+
+### What changed in the export
+
+The baseline is a single-threaded 4.7.2 export at `5e2be47` with the complete game asset tree and no documentation, tests or tools. Sizes count bytes on disk before HTTP compression.
+
+| File set | Full game assets | Browser playtest | Reduction |
+| --- | ---: | ---: | ---: |
+| Game pack | 1,687,843,716 | 8,549,896 | 99.5% |
+| Engine WebAssembly | 39,514,754 | 39,514,754 | 0% |
+| Entire export | 1,727,693,086 | 48,508,490 | 97.2% |
+
+Compressing each output file separately with gzip level 6 yielded 18,199,546 bytes in total. Actual transfer depends on server settings. The engine now accounts for most of the export.
+
+- The park uses instanced walls, stands, skyline, lights and palms. The live scoreboard runs at 640 × 360. The reactive crowd is batched by section so spectators outside the camera view can be skipped.
+- The player rig and retargeted animations are baked once at build time. Code builds the glove, cap, helmet, cleats, robot faceplate, contact shadows and hit effects. The four catcher accessories use reduced meshes with their original color maps.
+- The web menu draws a skyline in 2D with the 3D view disabled. During play, the on-deck batter remains visible and the benches skip animated extras.
+
+The following measurements isolate the field and stadium in native GL Compatibility at 1280 × 720 with the same cameras, without players or HUD. The two columns for each build count draw calls and rendered primitives.
+
+| Camera | Original draws | Original primitives | Web draws | Web primitives |
+| --- | ---: | ---: | ---: | ---: |
+| Pitcher | 131 | 245,436 | 56 | 71,362 |
+| Behind batter | 383 | 1,705,227 | 76 | 69,768 |
+| Overhead | 657 | 2,447,449 | 113 | 82,696 |
+| Center field | 298 | 1,407,834 | 50 | 49,868 |
+| Left field | 426 | 1,313,925 | 46 | 53,412 |
+
+The same view behind the batter shows the desktop park above and the browser park below.
+
+![Two versions of the Halo Dome from behind the batter](park-comparison.jpg)
+
+## ToshiroPlay integration
+
+The site needs a reviewed Sportball commit registered for the baseball channel. Build that commit with `bash tools/build_web.sh` and serve the contents of `build/web/` together over HTTPS, with `application/wasm` for WebAssembly. Include **both** `index.audio.worklet.js` and `index.audio.position.worklet.js` in the site's file allowlist. Check audio after the first click, canvas focus, and any cached file sizes on the actual route. The build workflow does not deploy the game.

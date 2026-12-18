@@ -179,6 +179,22 @@ Discovery order, rationale and reuse-versus-custom rules live in `14_ASSET_SOURC
 | 3 | Sketchfab | genuine gaps only | explicit downloadable commercial rights and provenance; no franchise rips or fan recreations |
 | — | Godot official demos/assets | reference/example content | verify exact redistribution/license |
 
+## Browser playtest assets
+
+The team authored the browser skyline, Halo Dome scenery, caps, helmets,
+cleats, glove, robot faceplate, shadows and hit effects in GDScript and
+shaders. See `ui/menu/web_cover.gd`, `presentation/stadium/web_*` and
+`presentation/match/web_*`. The ball and bat use the game's procedural
+models. These pieces require no new third-party downloads or attributions.
+
+The export bakes the Quaternius rig, retargeted Mixamo motions and four
+simplified Meshy catcher accessories for in-game use. It retains the
+umpire, two ambientCG color maps, crowd art, Kenney prompts and sounds,
+and three fonts. The export omits the capture sources, stadium imports,
+Artlist glove, original robot mesh and imported effects. Keep the generated
+`licenses.txt` with the playable files. The existing license terms and
+release check below still apply to every retained asset.
+
 ## Required Evidence
 
 For every approved asset be able to answer: source, creator, license at download, attribution, redistribution rights, where used, and modifications.
