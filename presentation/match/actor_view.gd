@@ -111,11 +111,15 @@ var _mask: Node3D
 var _chest: Node3D
 var _shins: Array[Node3D] = []
 var _mitt: Node3D
+## The team color the gear was last tinted with (alpha 0 before set_look).
+var _kit_color := Color(0, 0, 0, 0)
 var _catcher := false
 ## The match's effects (dust when he slides or dives), if any.
 var fx: MatchFx
 var _glove_on := true
 var _cloth: MeshInstance3D
+## The browser's compact body and kit for distant players (see _limit_detail).
+var _far: Array[MeshInstance3D] = []
 var _cloth_mat: ShaderMaterial
 var _grip_ik: BatGrip
 ## How this batter stands and swings (BattingStyles).
@@ -224,7 +228,37 @@ func setup(color: Color, tag: String) -> void:
 	_tag.no_depth_test = true
 	add_child(_tag)
 	set_look(color, tag)
+	if WebProfile.enabled():
+		_limit_detail(skeleton)
 	_play(&"Idle", 1.0)
+
+
+## Browser detail ranges (m from the camera): the eyes and brows go first,
+## then the cropped hair, number and cleats, each once it is a pixel or
+## two on a 1080p screen. The body and kit keep their outline.
+const DETAIL_RANGES := {"Eyes": 24.0, "Eyebrows": 24.0, "Hair_Buzzed": 45.0, "Hair_Beard": 45.0, "cleat": 45.0}
+
+
+func _limit_detail(skeleton: Skeleton3D) -> void:
+	for node in skeleton.find_children("*", "GeometryInstance3D", true, false):
+		if DETAIL_RANGES.has(String(node.name)):
+			(node as GeometryInstance3D).visibility_range_end = DETAIL_RANGES[String(node.name)]
+	# Past FAR_FROM the body and kit change to their compact copies, which
+	# share the skin, the skeleton and this player's own materials.
+	if not ResourceLoader.exists(UniformLook.WEB_BODY_FAR):
+		return
+	for pair: Array in [[_mesh, UniformLook.WEB_BODY_FAR], [_cloth, UniformLook.WEB_SHELL_FAR]]:
+		var near: MeshInstance3D = pair[0]
+		var far := MeshInstance3D.new()
+		far.name = near.name + "Far"
+		far.mesh = load(pair[1]) as ArrayMesh
+		far.skin = near.skin
+		far.material_override = near.material_override
+		skeleton.add_child(far)
+		far.skeleton = NodePath("..")
+		near.visibility_range_end = UniformLook.FAR_FROM
+		far.visibility_range_begin = UniformLook.FAR_FROM
+		_far.append(far)
 
 
 func set_tag_visible(value: bool) -> void:
@@ -235,7 +269,8 @@ func set_tag_visible(value: bool) -> void:
 func set_headwear(helmet: bool) -> void:
 	set_glove_visible(not helmet)
 	_glove.visible = false
-	_mitt.visible = false
+	if _mitt != null:
+		_mitt.visible = false
 
 
 ## Fielders wear a glove and a cap; batters and runners wear batting
@@ -243,7 +278,8 @@ func set_headwear(helmet: bool) -> void:
 func set_glove_visible(value: bool) -> void:
 	_glove_on = value
 	_glove.visible = value and not _catcher
-	_mitt.visible = value and _catcher
+	if _mitt != null:
+		_mitt.visible = value and _catcher
 	_cap.visible = value and not _catcher and _body == &""
 	_helmet.visible = not value and not _catcher and _body == &""
 	_kit.set_shader_parameter("gloved", not value)
@@ -334,23 +370,30 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 	_kit.set_shader_parameter("pants", Color(0.94, 0.93, 0.89) if home else Color(0.66, 0.67, 0.7))
 	for key in ["jersey", "trim", "pants"]:
 		_cloth_mat.set_shader_parameter(key, _kit.get_shader_parameter(key))
+	_kit_color = color
+	_tint_gear(color)
+	_tag.text = tag
+
+
+## The model's own (white) texture tinted to the team: its shading,
+## seams and stitching stay; the mask's cage stays dark.
+func _tint_gear(color: Color) -> void:
 	for gear: Node3D in [_helmet, _cap, _mask, _chest] + _shins:
+		if gear == null:
+			continue
 		for part: MeshInstance3D in gear.find_children("*", "MeshInstance3D", true, false):
 			if not part.has_meta("gear_part"):
 				continue
 			if part.material_override is ShaderMaterial and gear in [_helmet, _cap]:
 				var shell := part.material_override as ShaderMaterial
 				shell.set_shader_parameter("team", color)
-				shell.set_shader_parameter("trim", second)
+				shell.set_shader_parameter("trim", _kit.get_shader_parameter("trim"))
 				continue
-			# The model's own (white) texture tinted to the team: its
-			# shading, seams and stitching stay; the mask's cage stays dark.
 			var source := part.mesh.surface_get_material(0) as StandardMaterial3D
 			var tinted: StandardMaterial3D = source.duplicate() if source != null else StandardMaterial3D.new()
 			tinted.albedo_color = color.lightened(0.08) if gear in [_helmet, _cap, _mask] else color.lerp(Color(0.2, 0.2, 0.22), 0.35)
 			tinted.roughness = 0.3 if gear == _helmet else 0.8
 			part.material_override = tinted
-	_tag.text = tag
 
 
 ## Who wears the kit: skin tone, hair color and beard from his id, number
@@ -403,7 +446,7 @@ func set_body(kind: StringName) -> void:
 	if _double != null:
 		_double.body.visible = robot
 		_double.active = robot
-	for mi in [_mesh, _cloth, _hair]:
+	for mi in [_mesh, _cloth, _hair] + _far:
 		if mi != null:
 			mi.visible = not robot
 	for c: Node3D in _cleats:
@@ -734,6 +777,15 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 	_cap = _gear(skeleton, "cap", "Head", CAP_WIDTH, Vector3(0, CAP_TOP, 0.0), &"top", "main", CAP_FORWARD, CAP_SQUASH)
 	_cap.name = "Cap"
 	_cap.visible = false
+	# The browser dresses only the catcher: every other fielder would carry
+	# four hidden pieces that still follow his bones each frame.
+	if not WebProfile.enabled():
+		_build_catcher_gear()
+	set_catcher(false)
+
+
+func _build_catcher_gear() -> void:
+	var skeleton := _skeleton
 	_mask = _gear(skeleton, "catcher_mask", "Head", 0.25, Vector3(0, 1.87, 0.0), &"top", "main", 0.22)
 	_chest = _gear(skeleton, "chest_protector", "spine_03", 0.52, Vector3(0, 1.52, 0.02), &"top", "main")
 	for side: float in [1.0, -1.0]:
@@ -743,7 +795,8 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 	_mitt.scale = Vector3.ONE * GLOVE_SCALE
 	_mitt.position = Vector3(0.0, 0.95 * GLOVE_SCALE * 0.75, 0.0)
 	_hand.add_child(_mitt)
-	set_catcher(false)
+	if _kit_color.a > 0.0:
+		_tint_gear(_kit_color)
 
 
 ## Cleats (the owner's Meshy model) over each foot: CLEAT_LENGTH long, its
@@ -771,10 +824,13 @@ func _build_cleats(skeleton: Skeleton3D) -> void:
 ## Catchers wear the mask, chest protector, shin guards and mitt.
 func set_catcher(value: bool) -> void:
 	_catcher = value
-	for gear: Node3D in [_mask, _chest, _mitt] + _shins:
-		gear.visible = value
+	if value and _mask == null:
+		_build_catcher_gear()
+	if _mask != null:
+		for gear: Node3D in [_mask, _chest, _mitt] + _shins:
+			gear.visible = value
+		_mitt.visible = _glove_on and value
 	_glove.visible = _glove_on and not value
-	_mitt.visible = _glove_on and value
 	if value or _body != &"":
 		_cap.visible = false
 		_helmet.visible = false

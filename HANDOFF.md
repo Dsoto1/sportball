@@ -129,6 +129,12 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **2026-12-18 · [Browser performance](docs/CLAUDE_HANDOFF.md)**. Players
+  carry levels of detail and compact far copies on the web, shaders
+  compile behind the matchup card, park rebuilds reuse cached crowd and
+  bowl meshes, and the 3D resolution adapts. On SwiftShader the first
+  drill's longest frame fell from 1.49 s to 0.30 s. Profile with
+  `tools/web/profile_frames.gd`.
 - **2026-12-18 · [Traits and form](README.md#player-traits-and-form) and
   [wall catches](README.md#wall-catches-and-home-run-robberies)**.
   Scout either roster with P / Y between pitches. `PlayerTraits` defines

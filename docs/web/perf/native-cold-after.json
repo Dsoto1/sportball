@@ -1,0 +1,177 @@
+{
+  "first_frames_ms": [
+    [
+      "",
+      943.0
+    ],
+    [
+      "",
+      22108.3
+    ],
+    [
+      "",
+      8014.6
+    ],
+    [
+      "",
+      139.6
+    ],
+    [
+      "",
+      117.1
+    ],
+    [
+      "drill",
+      310.4
+    ]
+  ],
+  "hide": [],
+  "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "resolution": "(1600.0, 900.0)",
+  "segments": {
+    "batting": {
+      "canvas_draws": {
+        "max": 210.0,
+        "mean": 196.12,
+        "p95": 209.0
+      },
+      "draw_calls": {
+        "max": 385.0,
+        "mean": 365.79,
+        "p95": 384.0
+      },
+      "frames": 262,
+      "interval_ms": {
+        "max": 90.23,
+        "mean": 53.61,
+        "p95": 59.55
+      },
+      "objects": {
+        "max": 3684.0,
+        "mean": 3477.79,
+        "p95": 3582.0
+      },
+      "primitives": {
+        "max": 135997.0,
+        "mean": 124748.38,
+        "p95": 134427.0
+      },
+      "process_ms": {
+        "max": 90.04,
+        "mean": 63.59,
+        "p95": 90.04
+      },
+      "render_cpu_ms": {
+        "max": 78.86,
+        "mean": 42.96,
+        "p95": 47.77
+      },
+      "render_gpu_ms": {
+        "max": 80.18,
+        "mean": 43.77,
+        "p95": 48.56
+      },
+      "shadow_draws": {
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0
+      }
+    },
+    "drill": {
+      "canvas_draws": {
+        "max": 143.0,
+        "mean": 109.66,
+        "p95": 143.0
+      },
+      "draw_calls": {
+        "max": 372.0,
+        "mean": 206.8,
+        "p95": 305.0
+      },
+      "frames": 197,
+      "interval_ms": {
+        "max": 310.4,
+        "mean": 46.78,
+        "p95": 68.62
+      },
+      "objects": {
+        "max": 3265.0,
+        "mean": 3116.23,
+        "p95": 3260.0
+      },
+      "primitives": {
+        "max": 159447.0,
+        "mean": 79176.23,
+        "p95": 145323.0
+      },
+      "process_ms": {
+        "max": 310.17,
+        "mean": 77.41,
+        "p95": 310.17
+      },
+      "render_cpu_ms": {
+        "max": 280.48,
+        "mean": 34.54,
+        "p95": 48.23
+      },
+      "render_gpu_ms": {
+        "max": 297.5,
+        "mean": 36.84,
+        "p95": 53.27
+      },
+      "shadow_draws": {
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0
+      }
+    },
+    "repeat_drill": {
+      "canvas_draws": {
+        "max": 143.0,
+        "mean": 108.19,
+        "p95": 143.0
+      },
+      "draw_calls": {
+        "max": 346.0,
+        "mean": 220.81,
+        "p95": 308.0
+      },
+      "frames": 212,
+      "interval_ms": {
+        "max": 86.96,
+        "mean": 42.52,
+        "p95": 64.48
+      },
+      "objects": {
+        "max": 3427.0,
+        "mean": 3215.19,
+        "p95": 3415.0
+      },
+      "primitives": {
+        "max": 152767.0,
+        "mean": 79372.36,
+        "p95": 145323.0
+      },
+      "process_ms": {
+        "max": 86.72,
+        "mean": 52.94,
+        "p95": 86.72
+      },
+      "render_cpu_ms": {
+        "max": 66.33,
+        "mean": 32.87,
+        "p95": 56.66
+      },
+      "render_gpu_ms": {
+        "max": 61.33,
+        "mean": 31.07,
+        "p95": 53.38
+      },
+      "shadow_draws": {
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0
+      }
+    }
+  }
+}

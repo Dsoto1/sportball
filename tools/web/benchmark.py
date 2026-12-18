@@ -47,6 +47,17 @@ def serve(directory):
             thread.join()
 
 
+def busy_time(busy, start, end):
+    samples = sorted(d for t, d in busy if start <= t <= end)
+    if not samples:
+        return {}
+    return {
+        "main_thread_mean_ms": round(sum(samples) / len(samples), 1),
+        "main_thread_p95_ms": round(samples[math.ceil(0.95 * len(samples)) - 1], 1),
+        "main_thread_max_ms": round(samples[-1], 1),
+    }
+
+
 def intervals(ticks, start, end):
     samples = [t for t in ticks if start <= t <= end]
     if len(samples) < 2:
@@ -63,7 +74,7 @@ def intervals(ticks, start, end):
     }
 
 
-async def play(page, url, shots, report, verbose):
+async def play(page, url, shots, report, verbose, scale=0.0):
     # Playwright timestamps console messages at the source. Python receipt times
     # would include the delay of a busy main thread or screenshot capture.
     phases = asyncio.Queue()
@@ -112,13 +123,28 @@ async def play(page, url, shots, report, verbose):
     page.on("pageerror", lambda exc: error(str(exc)))
     page.on("crash", lambda _: phases.put_nowait(("crash", 0)))
     page.on("response", lambda r: error(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
+    # Also time each other animation frame callback: the engine's main loop
+    # runs in one. Its duration is main-thread work (game scripts, animation
+    # and WebGL command submission) that a faster GPU would not remove.
     await page.add_init_script("""
         window.ticks = [];
-        requestAnimationFrame(function tick() {
+        window.busy = [];
+        const raf = window.requestAnimationFrame.bind(window);
+        raf(function tick() {
             window.ticks.push(performance.now());
-            requestAnimationFrame(tick);
+            raf(tick);
+        });
+        window.requestAnimationFrame = cb => raf(t => {
+            const start = performance.now();
+            try {
+                cb(t);
+            } finally {
+                window.busy.push([start, performance.now() - start]);
+            }
         });
     """)
+    if scale:
+        url += f"?scale={scale}"
     await page.goto(url, wait_until="commit")
     origin = await page.evaluate("performance.timeOrigin")
     menu = await phase("menu")
@@ -149,6 +175,7 @@ async def play(page, url, shots, report, verbose):
         end = await phase("pregame")
         await page.keyboard.up("ArrowUp")
         report[sample] = intervals(await page.evaluate("window.ticks"), start, end)
+        report[sample].update(busy_time(await page.evaluate("window.busy"), start, end))
 
     # Keep expensive screenshots out of the measured run.
     if shots:
@@ -166,6 +193,7 @@ async def play(page, url, shots, report, verbose):
     end = await phase("call")
     if not shots:
         report["first_pitch"] = intervals(await page.evaluate("window.ticks"), start, end)
+        report["first_pitch"].update(busy_time(await page.evaluate("window.busy"), start, end))
     report.pop("waiting_for")
 
 
@@ -188,7 +216,7 @@ async def run(args, url, report):
             report["browser"] = f"{browser.browser_type.name} {browser.version}"
             page = await browser.new_page(viewport=report["viewport"])
             page.set_default_timeout(args.timeout * 1000)
-            await play(page, url, args.shots, report, args.verbose)
+            await play(page, url, args.shots, report, args.verbose, args.scale)
         finally:
             await browser.close()
 
@@ -205,6 +233,10 @@ def main():
     parser.add_argument("--shots", type=Path, help="Optional screenshot directory")
     parser.add_argument("--timeout", type=int, default=180, help="Overall timeout in seconds")
     parser.add_argument("--width", type=int, default=1280, help="16:9 viewport width in pixels")
+    parser.add_argument(
+        "--scale", type=float, default=1.0,
+        help="Fixed 3D render scale (0.6-1.0) passed as ?scale=. Pass 0 to let the game adapt it",
+    )
     args = parser.parse_args()
     if args.webkit and args.chromium:
         parser.error("Choose either WebKit or Chromium flags")
@@ -215,6 +247,7 @@ def main():
     report = {
         "bytes": sum(p.stat().st_size for p in args.directory.iterdir() if p.is_file()),
         "viewport": {"width": args.width, "height": round(args.width * 9 / 16)},
+        "scale": args.scale or "adaptive",
         "phases_ms": [],
         "errors": [],
         "warnings": [],

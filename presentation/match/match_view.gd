@@ -95,6 +95,9 @@ const WALL_REACH := 0.50
 const WALL_MEET_TIME := 0.20
 var _wall_shot := false
 var _wall_camera := Transform3D.IDENTITY
+const WebPrewarm := preload("res://presentation/match/web_prewarm.gd")
+## The park whose materials the browser has compiled (see _web_prewarm).
+var _prewarmed_park := &""
 ## Fielders reach full speed over their first step (s); base covers and the
 ## cutoff man hurry a little past a normal run.
 const FIRST_STEP := 0.35
@@ -278,6 +281,10 @@ func setup(p_tuning: BaseballTuning) -> void:
 	fx = MatchFx.new()
 	fx.name = "MatchFx"
 	add_child(fx)
+	if WebProfile.enabled():
+		var quality := WebQuality.new()
+		quality.name = "WebQuality"
+		add_child(quality)
 	_camera = Camera3D.new()
 	_camera.fov = 55.0
 	# Never this close to anything; the depth buffer keeps the layered
@@ -2036,6 +2043,19 @@ func set_park(p_tuning: BaseballTuning, park: StadiumDef) -> void:
 		_stadium.name = "Stadium"
 		add_child(_stadium)
 		_stadium.build(tuning, park, _roster.teams[MatchState.HOME], _roster.teams[MatchState.AWAY])
+	if WebProfile.enabled() and park != null and _prewarmed_park != park.id:
+		_prewarmed_park = park.id
+		_web_prewarm.call_deferred()
+
+
+## Browser only: compile every material behind the matchup card (see
+## web_prewarm.gd), including effects that only appear once they play.
+func _web_prewarm() -> void:
+	if _camera == null or not _camera.is_inside_tree():
+		return
+	_build_flight_fx()
+	var extra: Array[Material] = [MatchFx.WebBurst._keep, BatMesh.material()]
+	WebPrewarm.start(self, _camera, extra)
 
 
 ## The crowd reacts to a moment (0..1): the roar and the fans jumping.
@@ -2215,6 +2235,10 @@ func _sphere(radius: float, color: Color, shaded: bool) -> MeshInstance3D:
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
 	sphere.height = radius * 2.0
+	if WebProfile.enabled():
+		# A ball a few pixels across: 24 x 12 reads as round, not 64 x 32.
+		sphere.radial_segments = 24
+		sphere.rings = 12
 	mi.mesh = sphere
 	mi.material_override = GrayboxField._mat(color) if shaded else _unshaded(color)
 	add_child(mi)

@@ -15,6 +15,7 @@ func _initialize() -> void:
 	var body := ActorView.BODY.instantiate()
 	var ok := _bake(body)
 	body.free()
+	ok = ok and _bake_uniform()
 	for gear: String in ["catcher_mask", "chest_protector", "shin_guard", "catcher_mitt"]:
 		ok = ok and _bake_gear(gear)
 	if ok:
@@ -55,6 +56,28 @@ func _bake(body: Node) -> bool:
 			push_error("Unexpected dependency in %s: %s" % [path, ResourceLoader.get_dependencies(path)])
 			return false
 		print("[web actors] %s: %d bytes" % [path, FileAccess.get_size(path)])
+	return true
+
+
+## The painted body and the cloth shell, as the browser wears them (feet
+## tucked into cleats), with levels of detail for the distant fielders.
+func _bake_uniform() -> bool:
+	var source := ActorView.BASE_BODY.instantiate()
+	var body := source.find_child("SuperHero_Male", true, false) as MeshInstance3D
+	var painted := UniformLook.mesh_for(body, true)
+	var shell := UniformLook.shell_for(body)
+	var meshes := [
+		[UniformLook.with_lods(painted), UniformLook.WEB_BODY_MESH],
+		[UniformLook.with_lods(shell), UniformLook.WEB_SHELL_MESH],
+		[UniformLook.with_lods(UniformLook.compact_lod(painted, 1800)), UniformLook.WEB_BODY_FAR],
+		[UniformLook.with_lods(UniformLook.compact_lod(shell, 600)), UniformLook.WEB_SHELL_FAR],
+	]
+	source.free()
+	for item: Array in meshes:
+		var mesh: ArrayMesh = item[0]
+		if ResourceSaver.save(mesh, item[1], ResourceSaver.FLAG_COMPRESS) != OK:
+			return false
+		print("[web actors] %s: %d triangles, %d vertices, %d bytes" % [item[1], mesh.surface_get_array_index_len(0) / 3, mesh.surface_get_array_len(0), FileAccess.get_size(item[1])])
 	return true
 
 

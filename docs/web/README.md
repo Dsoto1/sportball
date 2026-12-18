@@ -63,6 +63,23 @@ A single run per browser on a shared Linux host with four CPU cores available an
 
 The stutters are long enough to miss a jump or swing. Chromium's longest first-drill interval was 3.62 s. Before expanding the playtest, repeat the drill on a hardware-accelerated laptop at 1280 × 720, record the GPU and frame times, and check input timing during the first swing and wall jump. Test mobile and physical controllers separately.
 
+### Rendering performance pass
+
+The [performance handoff](../CLAUDE_HANDOFF.md) lists each change, the reproduction commands and the remaining bottlenecks. The benchmark now also reports main-thread time per frame (`main_thread_*_ms`), the time spent inside the engine's animation frame callback. Pass `--scale 0.8` to fix the 3D resolution, or `--scale 0` to let the game adapt it. Native attribution uses `tools/web/profile_frames.gd`.
+
+Back-to-back runs, Chromium 158 with SwiftShader, 960 × 540, 3D scale fixed at 1.0, fresh profiles. Raw data: [before](perf/chromium-swiftshader-before.json) and [after](perf/chromium-swiftshader-after.json).
+
+| Sample | Before | After |
+| --- | ---: | ---: |
+| First drill fps / longest frame | 6.3 / 1,488 ms | 8.1 / 298 ms |
+| Repeat drill fps / main thread per frame | 6.9 / 14.4 ms | 8.4 / 12.5 ms |
+| First pitch fps / p95 frame | 6.3 / 225 ms | 8.0 / 138 ms |
+| Matchup card to ball in play | 8.7 s | 12.5 s |
+
+The card now takes longer because shaders are compiled there instead of during the first drill. Before is the top half of each comparison image, after is the bottom.
+
+![Batting view before and after](perf/compare-batting.jpg)
+
 ### What changed in the export
 
 The baseline is a single-threaded 4.7.2 export at `5e2be47` with the complete game asset tree and no documentation, tests or tools. Sizes count bytes on disk before HTTP compression.
