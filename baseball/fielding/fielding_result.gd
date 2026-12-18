@@ -13,6 +13,9 @@ var secure_point: Vector3 = Vector3.ZERO
 var catch_height: float = 0.0
 var caught_in_air: bool = false
 var is_dive: bool = false
+## A player intercepted the ball with the dive's timed, aimed glove.
+## The AI projection has no such input and uses the usual drop chance.
+var manual_dive: bool = false
 ## Debug: each fielder's earliest feasible time {id, time, point}.
 var candidates: Array[Dictionary] = []
 

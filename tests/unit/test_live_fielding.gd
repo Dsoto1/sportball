@@ -90,10 +90,64 @@ func test_dive_extends_reach_and_miss_costs_time() -> void:
 	var early := LiveFielding.new(traj, s["fielders"], s["projection"], tuning(), cf)
 	early.step(tuning().sim_step, Vector2.ZERO, true)
 	check(not early.is_secured(), "early dive misses")
+	# The fielder lunges before going down, then stays there to recover.
+	while early.time < tuning().dive_lunge_time + 2.0 * tuning().sim_step:
+		early.step(tuning().sim_step)
 	check_eq(early.dives_missed, 1, "miss recorded")
 	var p := early.positions[cf]
 	early.step(tuning().sim_step, Vector2(1.0, 0.0))
 	check_eq(early.positions[cf], p, "cannot move while down")
+	early.switch_to_nearest()
+	var teammate := early.controlled
+	var before := early.positions[teammate]
+	early.step(tuning().sim_step, Vector2.RIGHT)
+	check(early.positions[teammate].x > before.x, "switching does not transfer the recovery")
+	check_eq(early.positions[cf], p, "diver stays down after switching")
+
+
+## A liner crosses the pitcher's left at about 0.1 s. Isolate the intercept
+## by moving him up the line. At push-off the ball is well out of reach.
+func _dive_at_liner(direction: Vector2, ahead: float, lateral: float, assist: bool = false) -> LiveFielding:
+	var s := _setup(38.0, 3.0, 0.0)
+	var i := _index(&"p")
+	var live := LiveFielding.new(s["traj"], s["fielders"], s["projection"], tuning(), i)
+	live.positions[i] = Vector3(lateral, 0.0, -ahead)
+	live.assist = assist
+	live.step(tuning().sim_step, direction, true)
+	check(not live.is_secured(), "no early catch before the liner reaches the glove")
+	while not live.is_secured() and live.time < tuning().dive_lunge_time + 2.0 * tuning().sim_step:
+		live.step(tuning().sim_step, -direction)  # no steering once committed
+	return live
+
+
+func test_dive_intercepts_incoming_liner_only_with_good_timing_and_direction() -> void:
+	var good := _dive_at_liner(Vector2.LEFT, 4.0, 1.5)
+	check(good.is_secured() and good.result.manual_dive and good.result.caught_in_air, "aimed into the path")
+	var wrong := _dive_at_liner(Vector2.RIGHT, 4.0, 1.5)
+	check(not wrong.is_secured() and wrong.dives_missed == 1, "diving away misses even at the same distance")
+	var early := _dive_at_liner(Vector2.LEFT, 8.0, 1.5)
+	check(not early.is_secured() and early.dives_missed == 1, "no lingering glove after full extension")
+
+
+func test_assist_adds_reach_to_dives() -> void:
+	var beyond := tuning().dive_reach + tuning().catch_reach + tuning().assist_reach_bonus * 0.5
+	check(not _dive_at_liner(Vector2.LEFT, 4.0, beyond).is_secured(), "outside the ordinary glove")
+	check(_dive_at_liner(Vector2.LEFT, 4.0, beyond, true).is_secured(), "Rookie glove reaches farther")
+
+
+func test_clean_manual_dive_avoids_ai_drop_roll() -> void:
+	var live := _dive_at_liner(Vector2.LEFT, 4.0, 1.5)
+	check(live.is_secured(), "gloved")
+	if not live.is_secured():
+		return
+	var t := tuning().duplicate() as BaseballTuning
+	t.dive_drop_chance = 1.0
+	var play := LivePlay.new([&"", &"", &""], &"bat", 0, 3.0, live.trajectory, live.projection, t, false)
+	play.rng = MatchRng.new(123)
+	play.secure(live.result)
+	check(play.fielding.caught_in_air and play.errors.is_empty(), "the timed dive sticks even with a forced AI drop")
+	check_eq(play.outs.size(), 1, "catch counts")
+	check_near(play.busy_until, live.time + t.dive_recovery, 0.001, "still recovers before throwing")
 
 
 func test_switch_picks_nearest_other_fielder() -> void:
@@ -132,6 +186,29 @@ func test_rookie_assist_runs_to_the_ball_with_no_input() -> void:
 		helped.step(tuning().sim_step)
 	check(not plain.result.caught_in_air, "standing still drops it")
 	check(helped.result.caught_in_air, "assist auto-routes to the catch")
+
+
+func test_rookie_holds_shortstop_on_grounder_past_mound() -> void:
+	# Vandermeer off Hollerith (seed 25). This used to switch to the
+	# pitcher, switch back, and leave a routine grounder for the CF.
+	var away := content().team(&"gearheads")
+	var home := content().team(&"glitterati")
+	var t := content().tuning_for(home.stadium_def)
+	var state := MatchState.from_teams(away, home, content().rules)
+	state.is_top = false
+	state.bases[0] = &"nhg_who"
+	state.lineup_index[MatchState.HOME] = 3
+	var contact := ContactResult.new()
+	contact.exit_velocity = 42.357809
+	contact.launch_angle = -4.388516
+	contact.spray_angle = -8.233
+	var bip := BallInPlay.create(contact, state, t, MatchRoster.new(away, home))
+	var live := LiveFielding.new(bip.trajectory, bip.fielders, bip.fielding, t, bip.fielding.fielder_index)
+	live.assist = true
+	while not live.is_secured() and live.time < bip.fielding.secure_time + 0.1:
+		live.step(t.sim_step)
+	check_eq(live.auto_switches, 0, "shortstop keeps control as the grounder crosses the mound")
+	check(live.is_secured() and live.result.fielder_id == &"ss", "neutral stick fields it at the projected intercept")
 
 
 func test_stick_input_overrides_the_assist() -> void:

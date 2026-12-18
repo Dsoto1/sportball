@@ -46,6 +46,8 @@ class Runner:
 	var lock_until := 0.0
 	var forced := false
 	var must_retouch := false
+	## Manual advance waiting for a legal tag-up on the original bag.
+	var tag_queued := false
 	## Set once a human has given this runner an order; the AI leaves it alone.
 	var human := false
 	var out_time := INF
@@ -272,6 +274,20 @@ func inning_over() -> bool:
 	return outs_before + outs.size() >= MatchState.OUTS_PER_HALF
 
 
+## The next human throw, including a relay still on its way to the cutoff.
+## -1 means none, 0 is the automatic choice, and 1..4 are explicit bases.
+func queued_throw_base() -> int:
+	if _done or not human_defense:
+		return -1
+	if ball == Ball.FLIGHT and flight["base"] == CUTOFF and _pending_throw <= AUTO_THROW:
+		return relay_target
+	return _pending_throw
+
+
+func is_bobbling() -> bool:
+	return time < _loose_until
+
+
 func runner(id: StringName) -> Runner:
 	for r in runners:
 		if r.id == id:
@@ -294,7 +310,7 @@ func ball_position() -> Vector3:
 				return holder_pos + Vector3.UP * 1.3
 			var u := clampf((time - flight["release"]) / maxf(flight["arrival"] - flight["release"], 0.01), 0.0, 1.0)
 			return ThrowModel.position_at(flight["from"], flight["to"], u, tuning)
-	if time < _loose_until:
+	if is_bobbling():
 		# A misplayed ball skipping away before the fielder picks it up.
 		var u := clampf((time - _loose_start) / maxf(_loose_until - _loose_start, 0.01), 0.0, 1.0)
 		return _loose_from.lerp(holder_pos, u) + Vector3.UP * 0.12
@@ -354,7 +370,7 @@ func secure(f: FieldingResult) -> void:
 	holder_cover = -1
 	busy_until = f.ready_time
 	windup = tuning.throw_release_time
-	if f.caught_in_air and f.is_dive and _roll(tuning.dive_drop_chance):
+	if f.caught_in_air and f.is_dive and not f.manual_dive and _roll(tuning.dive_drop_chance):
 		# The dive gets a glove on it but the ball squirts past.
 		fielding = _copy(f)
 		fielding.caught_in_air = false
@@ -372,12 +388,12 @@ func secure(f: FieldingResult) -> void:
 				continue
 			# Every runner has to get back to the bag before tagging up.
 			r.forced = false
-			var was_going := r.state == State.RUNNING and r.target > r.start_base
-			r.must_retouch = r.s > r.start_base * BASE + 0.01
+			var was_going := r.state == State.RUNNING and r.target > r.start_base and r.target * BASE >= r.s
+			r.must_retouch = r.s > r.start_base * BASE
+			r.tag_queued = r.human and was_going and not inning_over()
 			r.target = r.start_base
 			r.state = State.RUNNING if r.must_retouch else State.ON_BASE
 			r.go_time = maxf(r.go_time, time + (tuning.runner_reverse_time if was_going else 0.0))
-			r.human = false
 	elif not _went:
 		_go_ground()
 
@@ -393,10 +409,17 @@ func step(dt: float, defense: Dictionary = {}, offense: Dictionary = {}) -> void
 			secure(projection)
 		elif not _went and (time >= trajectory.first_bounce_time or outs_before == MatchState.OUTS_PER_HALF - 1):
 			_go_ground()  # with two outs everyone runs on contact
+	if inning_over():  # third-out catch, including one secured by LiveFielding
+		_done = true
+		return
 	_apply_offense(offense)
 	if ball != Ball.LOOSE:
 		for r in runners:
-			_ai_runner(r)
+			# Leave the runner safe on the bag for the whole retouch step.
+			if r.tag_queued and r.state == State.ON_BASE:
+				_order_advance(r)
+			else:
+				_ai_runner(r)
 	_apply_defense(dt, defense)
 	if ball == Ball.FLIGHT and time >= flight["arrival"]:
 		_catch_throw()
@@ -476,6 +499,17 @@ func runner_for_base(base: int) -> Runner:
 
 
 func _order_advance(r: Runner) -> void:
+	r.human = true
+	if r.must_retouch:
+		r.tag_queued = true
+		return
+	if r.tag_queued:
+		# On an advance-all, a faster runner may tag up before the lead
+		# runner. Keep the order until that runner has had a turn to go.
+		var ahead := runner_for_base(r.start_base + 1)
+		if ahead != null and ahead.tag_queued:
+			return
+		r.tag_queued = false
 	var next := r.target + 1
 	if r.state == State.WAITING:
 		next = r.start_base + 1
@@ -484,12 +518,12 @@ func _order_advance(r: Runner) -> void:
 	next = mini(next, HOME_PLATE)
 	if next != r.target and not _blocked(r, next):
 		_set_target(r, next, 0.0)
-	r.human = true
 
 
 func _order_retreat(r: Runner) -> void:
 	r.human = true  # on a bag this means "stay"
-	if r.state != State.RUNNING or forced_now(r, r.target):
+	r.tag_queued = false
+	if r.must_retouch or r.state != State.RUNNING or forced_now(r, r.target):
 		return
 	var back := floori((r.s - 0.01) / BASE)
 	if back >= 1 and back != r.target and not _blocked(r, back):
@@ -568,14 +602,18 @@ func _move_runners(dt: float) -> void:
 		if r.state != State.RUNNING or time < r.go_time:
 			continue
 		r.s = move_toward(r.s, r.target * BASE, r.speed * dt)
-		if r.must_retouch and r.s <= r.start_base * BASE + 0.01:
-			r.must_retouch = false
 
 
 func _resolve_arrivals() -> void:
 	for r in runners:
 		if r.state != State.RUNNING or absf(r.s - r.target * BASE) > 0.001:
 			continue
+		# A runner can get all the way home under a high fly. No safe call
+		# or run until the ball drops; a catch sends them back instead.
+		if ball == Ball.LOOSE and time < trajectory.first_bounce_time and r.target > r.start_base:
+			continue
+		if r.target == r.start_base:
+			r.must_retouch = false
 		r.reached = maxi(r.reached, r.target)
 		events.append({"type": "safe", "runner": r.id, "base": r.target})
 		if r.target == HOME_PLATE:
@@ -911,6 +949,7 @@ func _resolve_outs() -> void:
 
 func _record_out(r: Runner, base: int, kind: StringName) -> void:
 	r.state = State.OUT
+	r.tag_queued = false
 	r.out_time = time
 	outs.append({"runner_id": r.id, "base": base, "kind": kind, "time": time})
 	events.append({"type": "out", "runner": r.id, "base": base, "kind": kind})
@@ -918,6 +957,8 @@ func _record_out(r: Runner, base: int, kind: StringName) -> void:
 
 func _check_done() -> void:
 	if inning_over():
+		for r in runners:
+			r.tag_queued = false
 		_done = true
 		return
 	if ball == Ball.LOOSE:

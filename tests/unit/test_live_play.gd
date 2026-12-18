@@ -81,6 +81,7 @@ func test_runner_doubled_off_after_catch() -> void:
 	_step_until(play, 0.02, {"advance": true})
 	var outcome := _run(play)
 	check_eq(outcome.kind, PlayOutcome.KIND_DOUBLE_PLAY, "caught, runner doubled off")
+	check(not play.runner(&"r1").tag_queued, "no advance after being doubled off")
 	if outcome.outs.size() > 1:
 		check_eq(outcome.outs[1]["kind"], PlayOutcome.OUT_DOUBLED_OFF)
 
@@ -172,6 +173,70 @@ func _deep_fly_play(bases: Array[StringName]) -> LivePlay:
 	return play
 
 
+func test_advance_during_return_tags_before_scoring() -> void:
+	var play := _deep_fly_play(_bases(&"", &"", &"r3"))
+	var r := play.runner(&"r3")
+	var dt := tuning().sim_play_step
+	play.step(dt, {}, {"advance": true, "base": 3})
+	check(r.must_retouch and r.tag_queued, "advance queued while returning")
+	check_eq(r.target, 3, "still heading back to third")
+	while r.must_retouch and play.time < 5.0:
+		play.step(dt)
+	check_eq(r.state, LivePlay.State.ON_BASE, "safe on third before taking off")
+	check_near(r.s, 3 * LivePlay.BASE, 0.001, "touched the bag")
+	play.step(dt)
+	check(not r.tag_queued and r.target == 4, "one press sends him home after the tag")
+	check_eq(_run(play).runs, [&"r3"], "legal sacrifice fly counts once")
+
+
+func test_retreat_cancels_the_queued_tag() -> void:
+	var play := _deep_fly_play(_bases(&"", &"", &"r3"))
+	play.step(tuning().sim_play_step, {}, {"advance": true})
+	play.step(tuning().sim_play_step, {}, {"retreat": true})
+	var r := play.runner(&"r3")
+	check(r.must_retouch and not r.tag_queued, "cancel keeps the mandatory return")
+	check_eq(_run(play).final_bases[2], &"r3", "stays on third despite a deep catch")
+
+
+func test_faster_trailing_runner_waits_for_the_lead_tag() -> void:
+	var play := _deep_fly_play(_bases(&"", &"r2", &"r3"))
+	var trail := play.runner(&"r2")
+	trail.speed = 10.0
+	_step_until(play, 4.45, {"advance": true})
+	check(trail.tag_queued and trail.state == LivePlay.State.ON_BASE, "third is still occupied")
+	_step_until(play, 4.6)
+	check_eq(play.runner(&"r3").target, 4, "lead runner leaves third first")
+	check_eq(trail.target, 3, "trailing runner follows on the same order")
+
+
+func test_breaking_early_cannot_score_or_claim_a_base_under_a_fly() -> void:
+	var play := _play(_bases(&"r1", &"", &"r3"), 0, _fielded(Vector3(0, 0, -75), 4.0, true), [36.0, 65.0, 0.0])
+	_step_until(play, 3.5, {"advance": true})
+	check_near(play.runner(&"r3").s, 4 * LivePlay.BASE, 0.001, "already at home")
+	check(not _has_event(play, "run") and not _has_event(play, "safe"), "ball still in the air")
+	_step_until(play, 4.1)
+	for id in [&"r1", &"r3"]:
+		var r := play.runner(id)
+		check(r.must_retouch and r.tag_queued, "early break must come back before advancing")
+		check_eq(r.target, r.start_base, "return to original bag")
+	check(not _has_event(play, "run"), "no run on the catch")
+
+
+func test_early_break_counts_once_the_fly_drops() -> void:
+	var play := _play(_bases(&"", &"", &"r3"), 0, _fielded(Vector3(0, 0, -75), 7.0), [36.0, 65.0, 0.0])
+	_step_until(play, 3.5, {"advance": true, "base": 3})
+	check(not _has_event(play, "run"), "still waiting for the fly to drop")
+	check_eq(_run(play).runs, [&"r3"], "no retouch on an uncaught ball")
+
+
+func test_third_out_catch_ends_the_play_without_a_tag_up() -> void:
+	var play := _play(_bases(&"", &"", &"r3"), 2, _fielded(Vector3(0, 0, -75), 4.0, true), [36.0, 65.0, 0.0])
+	_step_until(play, 3.5, {"advance": true, "base": 3})
+	var outcome := _run(play)
+	check(outcome.runs.is_empty() and not _has_event(play, "run"), "no premature score")
+	check(not play.runner(&"r3").tag_queued, "third out ends the order")
+
+
 func test_long_throw_home_goes_through_cutoff() -> void:
 	var play := _deep_fly_play(_bases(&"", &"", &"r3"))
 	play.step(tuning().sim_play_step, {"throw": 4})
@@ -187,8 +252,11 @@ func test_long_throw_home_goes_through_cutoff() -> void:
 func test_human_can_redirect_the_cutoff() -> void:
 	var play := _deep_fly_play(_bases(&"r1", &"", &"r3"))
 	play.step(tuning().sim_play_step, {"throw": 4})
+	check_eq(play.queued_throw_base(), 4, "relay destination while the ball is in flight")
 	play.step(tuning().sim_play_step, {"throw": 2})  # cut it: go to second instead
+	check_eq(play.queued_throw_base(), 2, "new order takes priority over the relay")
 	_run(play)
+	check_eq(play.queued_throw_base(), -1, "no queued throw after the play")
 	check_eq(play.legs[0]["base"], LivePlay.CUTOFF, "to the cutoff")
 	check_eq(play.legs[1]["base"], 2, "redirected to second")
 
@@ -301,9 +369,11 @@ func test_failed_dive_turns_catch_into_hit() -> void:
 func test_misplayed_ball_rolls_to_fielder() -> void:
 	var play := _error_play(_bases(), _fielded(Vector3(-9, 0, -34), 1.0), {"bobble_chance": 1.0})
 	_step_until(play, 1.1)
+	check(play.is_bobbling(), "still retrieving the loose ball")
 	var early := play.ball_position()
 	check(early.y < 0.5, "ball on the ground while it gets away")
 	_step_until(play, 2.0)
+	check(not play.is_bobbling(), "bobble resolved")
 	check(play.ball_position().y > 1.0, "back in the glove after the bobble")
 
 
@@ -342,3 +412,15 @@ func test_best_play_throw_goes_to_first() -> void:
 func test_throw_pressed_before_the_catch_is_kept() -> void:
 	var play := _human_throw(_fielded(Vector3(-9, 0, -34), 1.0), 3, 0.5)
 	check(not play.legs.is_empty() and play.legs[0]["base"] == 3, "buffered throw to third")
+
+
+func test_queued_throw_distinguishes_auto_from_no_throw() -> void:
+	var play := _play(_bases(), 0, _fielded(Vector3(-9, 0, -34), 1.0))
+	play.human_defense = true
+	check_eq(play.queued_throw_base(), -1, "no throw yet")
+	play.step(tuning().sim_play_step, {"throw": ThrowAim.AUTO})
+	check_eq(play.queued_throw_base(), 0, "automatic choice pending")
+	play.step(tuning().sim_play_step, {"throw": 1})
+	check_eq(play.queued_throw_base(), 1, "explicit base replaces auto")
+	_step_until(play, 1.1)
+	check_eq(play.queued_throw_base(), -1, "direct throw consumed its order")

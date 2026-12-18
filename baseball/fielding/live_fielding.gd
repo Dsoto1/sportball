@@ -3,8 +3,8 @@ extends RefCounted
 ## Steps every fielder through a ball in play, one fixed step at a time.
 ## One fielder may be steered by a movement intent (human); the rest run
 ## AI routes. Everyone uses the same rules: move at fielder speed, glove
-## the ball when it is within reach and low enough. A dive extends reach
-## for one attempt; a missed dive leaves the fielder on the ground.
+## the ball when it is within reach and low enough. A dive commits the
+## fielder to a short lunge; a miss leaves that fielder on the ground.
 ## While a fielder is human-controlled, AI teammates only back up: they
 ## cannot catch the ball on the fly, so the player's route decides it.
 ## Deterministic for a given sequence of step() calls.
@@ -17,8 +17,15 @@ var controlled: int = -1
 var time: float = 0.0
 var positions: PackedVector3Array = PackedVector3Array()
 var result: FieldingResult = null
-## Controlled fielder cannot move or catch until this time (missed dive).
-var down_until: float = -1.0
+## Track recovery on the actual diver, even if the player switches away.
+class Dive:
+	var origin: Vector3
+	var direction: Vector3
+	var started: float
+	var missed := false
+
+
+var _dives: Array[Dive] = []
 var dives_missed: int = 0
 ## Rookie assist for the human fielder: a little quicker, a little more
 ## reach, and with the stick at rest he runs to the ball on his own.
@@ -50,6 +57,7 @@ func _init(p_trajectory: BallTrajectory, p_fielders: Array[FielderState], p_proj
 	projection = p_projection
 	tuning = p_tuning
 	controlled = p_controlled
+	_dives.resize(fielders.size())
 	for i in fielders.size():
 		positions.append(fielders[i].start)
 		var candidate: Dictionary = projection.candidates[i] if i < projection.candidates.size() else {}
@@ -95,28 +103,25 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 			_target_times[near] = 0.0
 	for i in fielders.size():
 		var f := fielders[i]
-		if i == controlled:
-			if time < down_until:
-				continue
-			if dive:
-				_dive(i, ball, airborne, move)
-				if result != null:
-					return
-				continue
-			var speed := f.speed * (tuning.assist_fielder_speed_scale if assist else 1.0)
-			if assist and move.length() < 0.2:
-				# Auto-route: the landing spot for a fly, just ahead of a grounder.
-				var goal := trajectory.landing_point if airborne else trajectory.position_at(time + 0.6)
-				positions[i] = positions[i].move_toward(Vector3(goal.x, 0.0, goal.z), speed * dt)
-				continue
+		if i == controlled and dive and not is_diving(i):
+			_begin_dive(i, ball, move)
+		if is_diving(i):
+			_step_dive(i, ball, airborne)
+			if result != null:
+				return
+			continue
+		var human := i == controlled
+		var speed := f.speed * (tuning.assist_fielder_speed_scale if human and assist else 1.0)
+		if human and not (assist and move.length() < 0.2):
 			var dir := Vector3(move.x, 0.0, -move.y)
 			if dir.length() > 1.0:
 				dir = dir.normalized()
 			positions[i] += dir * speed * dt
-		elif time > f.reaction and chasers.has(i):
-			# Run the projected route; once that moment has passed, chase the ball.
+		elif human or (time > f.reaction and chasers.has(i)):
+			# Rookie with the stick released follows the same intercept as a
+			# teammate. Once that moment has passed, chase the loose ball.
 			var goal := _targets[i] if time < _target_times[i] else Vector3(ball.x, 0.0, ball.z)
-			positions[i] = positions[i].move_toward(goal, f.speed * dt)
+			positions[i] = positions[i].move_toward(goal, speed * dt)
 		elif time > f.reaction:
 			# Not his ball: a few ready steps toward the play, then hold.
 			var ready := f.start.move_toward(Vector3(ball.x, 0.0, ball.z), READY_STEPS)
@@ -128,7 +133,7 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false) -> void:
 	var best := -1
 	var best_gap := INF
 	for i in fielders.size():
-		if i == controlled and time < down_until:
+		if is_diving(i):
 			continue
 		if airborne and controlled >= 0 and i != controlled:
 			continue
@@ -149,19 +154,24 @@ func switch_to_nearest() -> void:
 	var best := -1
 	var best_gap := INF
 	for i in fielders.size():
-		if i == controlled:
+		if i == controlled or is_diving(i):
 			continue
 		var gap := _gap(positions[i], ball)
 		if gap < best_gap:
 			best = i
 			best_gap = gap
-	controlled = best
+	if best >= 0:
+		controlled = best
 
 
 ## A ball on the ground that has got past the human's fielder hands control
 ## to a teammate who is much closer to it (a grounder through the infield).
 func _auto_switch(ball: Vector3) -> void:
-	if controlled < 0 or time < down_until:
+	if controlled < 0 or is_diving(controlled):
+		return
+	# A grounder crosses the catcher and pitcher on the way to the
+	# infielder. Give the projected fielder his chance before switching.
+	if controlled == projection.fielder_index and time < _first_time:
 		return
 	var mine := _gap(positions[controlled], ball)
 	if mine < tuning.auto_switch_min_gap:
@@ -170,7 +180,7 @@ func _auto_switch(ball: Vector3) -> void:
 	var best_gap := mine * tuning.auto_switch_ratio
 	for i in fielders.size():
 		var gap := _gap(positions[i], ball)
-		if i != controlled and gap < best_gap:
+		if i != controlled and not is_diving(i) and gap < best_gap:
 			best = i
 			best_gap = gap
 	if best != controlled:
@@ -178,18 +188,42 @@ func _auto_switch(ball: Vector3) -> void:
 		auto_switches += 1
 
 
-func _dive(i: int, ball: Vector3, airborne: bool, move: Vector2) -> void:
-	var f := fielders[i]
-	if _gap(positions[i], ball) <= f.reach + f.dive_reach and ball.y <= tuning.catch_max_height:
-		_secure(i, ball, airborne, true)
-		return
-	# Missed: lunge toward the stick (or the ball) and lie there.
+## Includes recovery. The view uses this to show an actual dive, including a miss.
+func is_diving(i: int) -> bool:
+	return i >= 0 and i < _dives.size() and _dives[i] != null and time < _dives[i].started + tuning.dive_recovery
+
+
+func _begin_dive(i: int, ball: Vector3, move: Vector2) -> void:
+	var d := Dive.new()
+	d.origin = positions[i]
+	d.started = time
 	var dir := Vector3(move.x, 0.0, -move.y)
 	if dir.length() < 0.2:
-		dir = Vector3(ball.x - positions[i].x, 0.0, ball.z - positions[i].z)
-	positions[i] += dir.normalized() * f.dive_reach if dir.length() > 0.0 else Vector3.ZERO
-	down_until = time + tuning.dive_recovery
-	dives_missed += 1
+		dir = Vector3(ball.x, 0.0, ball.z) - d.origin
+	d.direction = dir.normalized()
+	_dives[i] = d
+
+
+## The glove can reach forward along the chosen line, never behind the
+## diver. Recheck the incoming ball every sim tick until full extension.
+func _step_dive(i: int, ball: Vector3, airborne: bool) -> void:
+	var d := _dives[i]
+	if d.missed:
+		return
+	var f := fielders[i]
+	var u := clampf((time - d.started) / maxf(tuning.dive_lunge_time, tuning.sim_step), 0.0, 1.0)
+	var travel := f.dive_reach * u
+	positions[i] = d.origin + d.direction * travel
+	var offset := Vector3(ball.x, 0.0, ball.z) - d.origin
+	var along := offset.dot(d.direction)
+	var glove := d.direction * clampf(along, travel, f.dive_reach)
+	var reach := f.reach + (tuning.assist_reach_bonus if assist else 0.0)
+	if along >= 0.0 and offset.distance_to(glove) <= reach and ball.y <= tuning.catch_max_height:
+		_secure(i, ball, airborne, true)
+		result.manual_dive = true
+	elif u >= 1.0:
+		d.missed = true
+		dives_missed += 1
 
 
 func _secure(i: int, ball: Vector3, airborne: bool, dive: bool) -> void:

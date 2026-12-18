@@ -156,6 +156,8 @@ extends Resource
 @export var catch_reach: float = 0.75
 ## Extra horizontal reach available by diving.
 @export var dive_reach: float = 1.4
+## How long a manual dive can intercept the ball, from push-off to full stretch.
+@export var dive_lunge_time: float = 0.12
 @export var dive_recovery: float = 0.7
 @export var catch_max_height: float = 2.6
 ## Control passes to a teammate on a ball on the ground once the human's
@@ -186,7 +188,7 @@ extends Resource
 ## A bobbled ball ends up this far along its path; the fielder loses this long.
 @export var bobble_roll: float = 1.8
 @export var bobble_time: float = 0.75
-## Chance a dive that reaches the ball fails to hold it (the ball gets past).
+## AI dive drop chance. A manual dive must time and aim the glove instead.
 @export var dive_drop_chance: float = 0.3
 @export var dive_miss_roll: float = 7.0
 @export var dive_miss_delay: float = 1.3
