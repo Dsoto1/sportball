@@ -19,6 +19,7 @@ extends SceneTree
 const FRAME := 1.0 / 60.0
 
 var _director: MatchDirector
+var _closing := false
 var _rng := RandomNumberGenerator.new()
 var _pressed: Array[StringName] = []
 var _sim_seconds := 120.0
@@ -72,6 +73,11 @@ func _initialize() -> void:
 
 
 func _process(delta: float) -> bool:
+	if _closing:
+		# Like the scripted fielding checks, give the mixer a cycle to
+		# release any clips still playing when the time limit expired.
+		OS.delay_msec(60)
+		return true
 	if _director == null:
 		_director = root.get_node_or_null("Main/MatchDirector")
 		if _director != null:
@@ -95,7 +101,8 @@ func _process(delta: float) -> bool:
 	if _director.state.game_over or _elapsed >= _sim_seconds:
 		print("[bot] stopped after %.1fs sim, plays=%d, score=%s, inning=%d, game_over=%s" % [
 			_elapsed, _plays, _director.state.score, _director.state.inning, _director.state.game_over])
-		return true
+		root.get_node("Main").queue_free()
+		_closing = true
 	return false
 
 
