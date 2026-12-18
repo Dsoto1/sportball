@@ -103,6 +103,7 @@ var _live: LiveFielding
 ## frame can have no simulation step. Keep each order, including its aim
 ## or runner selection, until LivePlay consumes it on a fixed step.
 var _throw_requested := -1
+var _no_look_requested := false
 var _runner_requests: Array[Dictionary] = []
 var _dive_requested := false
 var _dive_direction := Vector2.ZERO
@@ -801,7 +802,9 @@ func _process_ball_in_play() -> void:
 	elif since >= REPLAY_LEAD_IN and _play != null and _view.begin_close_replay():
 		_replay_start = t
 		var label := _view.replay_label()
-		if _outcome.kind in [PlayOutcome.KIND_DOUBLE_PLAY, PlayOutcome.KIND_TRIPLE_PLAY]:
+		if _no_look_double_play():
+			label = "NO-LOOK DOUBLE PLAY  ·  " + label
+		elif _outcome.kind in [PlayOutcome.KIND_DOUBLE_PLAY, PlayOutcome.KIND_TRIPLE_PLAY]:
 			label = String(_outcome.kind).replace("_", " ").to_upper() + "  ·  " + label
 		_hud.show_field_replay(label)
 		_hud.show_prompt(_hud_prompt_suffix())
@@ -821,6 +824,7 @@ func _commit_play() -> void:
 
 func _clear_play_input() -> void:
 	_throw_requested = -1
+	_no_look_requested = false
 	_runner_requests.clear()
 	_dive_requested = false
 
@@ -829,8 +833,11 @@ func _clear_play_input() -> void:
 ## the human's intents to whichever side they control.
 func _step_play(t: float) -> void:
 	var move := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
+	var offer := _play.no_look_available()
 	_sample_play_input(move)
 	_advance_play(t, move)
+	if offer != _play.no_look_available():
+		_hud.show_prompt(_hud_prompt_suffix())
 
 
 func _sample_play_input(move: Vector2) -> void:
@@ -841,12 +848,16 @@ func _sample_play_input(move: Vector2) -> void:
 		if advance or retreat:
 			_runner_requests.append({"advance": advance, "retreat": retreat, "base": _held_base()})
 	else:
+		var target := -1
 		for base in [1, 2, 3, 4]:
 			if Input.is_action_just_pressed(StringName("throw_base_%d" % base)):
-				_throw_requested = base
+				target = base
 		# Or point at the base and press throw (centered = best play).
 		if Input.is_action_just_pressed(&"throw_ball"):
-			_throw_requested = ThrowAim.base_for(move)
+			target = ThrowAim.base_for(move)
+		if target >= 0:
+			_throw_requested = target
+			_no_look_requested = target == FieldLayout.FIRST and Input.is_action_pressed(&"show_play")
 		if _live != null and not _live.is_secured():
 			if Input.is_action_just_pressed(&"switch_fielder"):
 				_live.switch_to_nearest()
@@ -861,6 +872,7 @@ func _advance_play(t: float, move: Vector2) -> void:
 		defense["move"] = move if _live == null or _live.is_secured() else Vector2.ZERO
 		if _throw_requested >= 0:
 			defense["throw"] = _throw_requested
+			defense["no_look"] = _no_look_requested
 	var dt := tuning.sim_step
 	while _play.time + dt <= t and not _play.is_done():
 		if _live != null and not _live.is_secured():
@@ -874,6 +886,8 @@ func _advance_play(t: float, move: Vector2) -> void:
 		var offense: Dictionary = _runner_requests.pop_front() if not _runner_requests.is_empty() else {}
 		_play.step(dt, defense, offense)
 		_throw_requested = -1
+		_no_look_requested = false
+		defense.erase("no_look")
 		defense.erase("throw")  # one-shot inputs apply to one step only
 	_drain_play_events()
 	if _play.is_done():
@@ -908,6 +922,12 @@ func _drain_play_events() -> void:
 				var text: Array = labels.get(e["kind"], ["ERROR", ""])
 				_hud.show_callout(text[0], text[1], 1.2)
 				_log({"error": e["kind"], "base": e["base"], "time": snappedf(_play.time, 0.01)})
+			"no_look":
+				if e["timing"] == "clean":
+					_hud.show_callout("NO-LOOK!", "Force out at second", 1.1)
+				else:
+					_hud.show_callout("TOO EARLY", "Out at second · Slow transfer", 1.1)
+				_log({"no_look": e["timing"], "time": snappedf(_play.time, 0.01)})
 			"throw":
 				_log({"throw": e["base"], "time": snappedf(_play.time, 0.01)})
 			"catch":
@@ -947,6 +967,13 @@ func _field_focus(t: float) -> Vector3:
 	return focus
 
 
+## A timed pivot alone earns no extra cheer. Finish the force at first.
+func _no_look_double_play() -> bool:
+	return _outcome.kind == PlayOutcome.KIND_DOUBLE_PLAY and _outcome.throws.size() == 2 \
+		and _outcome.throws[1].get("no_look", "") == "clean" and not _outcome.throws[1].get("wild", false) \
+		and _outcome.outs[1]["kind"] == PlayOutcome.OUT_FORCE and _outcome.outs[1]["base"] == FieldLayout.FIRST
+
+
 func _finish_play(outcome: PlayOutcome) -> void:
 	_outcome = outcome
 	_log({"outcome": _outcome.kind, "throws": _outcome.throws.map(func(leg: Dictionary) -> int: return leg["base"]), "runs": _outcome.runs.size(), "outs": _outcome.outs.size()})
@@ -968,6 +995,9 @@ func _finish_play(outcome: PlayOutcome) -> void:
 			names.append(_name(_bip.bases_before[base - 1]))
 		text = "CAUGHT STEALING" if not _outcome.outs.is_empty() else "STOLEN BASE!"
 		detail = ", ".join(names)
+	elif _no_look_double_play():
+		text = "NO-LOOK DOUBLE PLAY!"
+		_view.cheer(0.9)
 	elif _outcome.kind == PlayOutcome.KIND_DOUBLE_PLAY or _outcome.kind == PlayOutcome.KIND_TRIPLE_PLAY:
 		text += "!"
 	elif _play != null and _play.fielding != null and _play.fielding.is_dive and _play.fielding.caught_in_air:
@@ -1096,6 +1126,8 @@ func _hud_prompt_suffix() -> String:
 				return "{skip} Skip replay" if _replay_start >= 0.0 else "{skip} Skip"
 			if user_is_batting():
 				return "{runner_advance} Advance    {runner_retreat} Retreat    Hold a base to select"
+			if _play != null and _play.no_look_available():
+				return "{throw_base_1} Relay to first    Hold {show_play} + tap {throw_base_1} on gold for a no-look"
 			if _live == null or _live.is_secured():
 				return "{move} Aim    {throw_ball} Throw (center for best play)    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
 			return "{move} Move    {dive} Dive    {switch_fielder} Switch    {throw_ball} Throw    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"

@@ -107,6 +107,36 @@ func test_cutoff_man_pivots_and_throws_in_one_motion() -> void:
 	check_near(PlayAnimator.relay_progress(0.0, 0.3), BaseballMoves.RELAY_RELEASE, 0.001, "out of the hand on the release")
 
 
+func test_double_play_shows_the_requested_pivot_on_its_release_clock() -> void:
+	var poses := {"": ActorView.Pose.RELAY, "early": ActorView.Pose.FUMBLE_RELAY, "clean": ActorView.Pose.NO_LOOK_RELAY}
+	for timing: String in poses:
+		var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
+		var fielded := _fielded(Vector3(-16, 0, -28), 0.8)
+		var play := LivePlay.new([&"r1", &"", &""], &"bat", 0, -6.0, traj, fielded, tuning(), true)
+		play.human_defense = true
+		var anim := PlayAnimator.new()
+		var dt := tuning().sim_play_step
+		play.step(dt, {"throw": 2})
+		while not play.is_done() and (play.ball != LivePlay.Ball.FLIGHT or play.time < play.flight["release"]):
+			play.step(dt)
+			anim.update(play)
+		check_eq(anim.thrower_pose, ActorView.Pose.THROW, "plain feed to second")
+		while timing == "clean" and play.no_look_available() and not play.no_look_ready():
+			play.step(dt)
+			anim.update(play)
+		play.step(dt, {"throw": 1, "no_look": timing != ""})
+		anim.update(play)
+		while not play.is_done() and play.legs.size() < 2:
+			play.step(dt)
+			anim.update(play)
+		check_eq(anim.thrower_cover, 2, "the cover at second makes the turn")
+		check_eq(anim.thrower_pose, poses[timing], "pivot for '%s'" % timing)
+		check(anim.thrower_progress < BaseballMoves.RELAY_RELEASE, "transfer before release")
+		play.step(play.flight["release"] - play.time)
+		anim.update(play)
+		check_near(anim.thrower_progress, BaseballMoves.RELAY_RELEASE, 0.001, "release matches the throw")
+
+
 func test_runner_slides_into_a_close_play() -> void:
 	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
 	var bases: Array[StringName] = [&"r1", &"", &""]

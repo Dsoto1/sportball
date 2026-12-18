@@ -60,3 +60,35 @@ func test_throw_home_frames_the_plate_instead_of_the_middle_infield() -> void:
 	var focus := director._field_focus(play.time)
 	check(Vector2(focus.x, focus.z).length() < 2.0, "camera on home as the tag comes down")
 	director.free()
+
+
+func test_show_turn_replay_cuts_from_second_to_first_and_resets() -> void:
+	var camera := Camera3D.new()
+	var play := _play()
+	var replay := Replay.new()
+	play.runner(&"bat").s = LivePlay.BASE - 0.5
+	for i in 26:
+		play.time = i * 0.1
+		if i == 4:
+			play.flight = {"release": play.time + 0.35}
+			play.events.append({"type": "no_look", "timing": "clean"})
+		if i == 18:
+			play.events.append({"type": "out", "kind": PlayOutcome.OUT_FORCE, "base": 1, "runner": &"bat"})
+		replay.record(play.time, play, Vector3(i, 0, 0), false)
+	check(replay.begin(camera), "replay available after a close no-look turn")
+	var pivot := replay.sample(0.6)
+	check(camera.position.distance_to(FieldLayout.base_position(2)) < 7.0, "turn at second")
+	var finish := replay.sample(Replay.TURN_SECONDS + 0.5)
+	check(camera.position.distance_to(FieldLayout.base_position(1)) < 9.0, "force at first")
+	check(finish["t"] > pivot["t"], "cut goes forward in play time")
+	check(replay.sample(2.0).is_empty(), "both shots under two seconds")
+	replay.clear()
+	check(not replay.begin(camera), "no residual camera cut")
+	play.events.clear()
+	for i in 25:
+		if i == 18:
+			play.events.append({"type": "out", "kind": PlayOutcome.OUT_FORCE, "base": 1, "runner": &"bat"})
+		replay.record(i * 0.1, play, Vector3.ZERO, false)
+	check(replay.begin(camera), "subsequent ordinary close play")
+	check(camera.position.distance_to(FieldLayout.base_position(1)) < 9.0, "ordinary call opens at first")
+	camera.free()

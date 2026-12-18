@@ -70,6 +70,40 @@ func test_control_passes_from_chaser_to_holder_and_aim() -> void:
 	field.free()
 
 
+func test_no_look_cue_tracks_the_catch_and_first_base_throw() -> void:
+	var f := FieldingResult.new()
+	f.fielder_index = 5
+	f.fielder_id = &"ss"
+	f.secure_point = Vector3(-9, 0, -34)
+	f.secure_time = 1.0
+	f.ready_time = 1.0
+	var traj := BallTrajectory.simulate(30, -6, -15, tuning())
+	var dt := tuning().sim_play_step
+	for clean in [false, true]:
+		var play := LivePlay.new([&"r1", &"", &""], &"bat", 0, -6, traj, f, tuning())
+		play.human_defense = true
+		play.step(dt, {"throw": 2})
+		while not play.is_done() and play.ball != LivePlay.Ball.FLIGHT and play.time < 2.0:
+			play.step(dt)
+		if play.ball != LivePlay.Ball.FLIGHT:
+			fail("expected incoming force throw")
+			return
+		var field := _field(play)
+		check_eq(field.order_label(), "THROW  2B", "wait through the windup")
+		while not play.is_done() and play.time < play.flight["release"]:
+			play.step(dt)
+		if clean:
+			while play.no_look_available() and not play.no_look_ready():
+				play.step(dt)
+			check_eq(field.order_label(), "THROW  2B  ·  NOW")
+		play.step(dt, {"throw": 1, "no_look": true})
+		check_eq(field.order_label(), "NEXT  1B  ·  NO LOOK", "one attempt removes the timing cue")
+		while not play.is_done() and play.legs.size() < 2 and play.time < 4.0:
+			play.step(dt)
+		check_eq(field.order_label(), "THROW  1B  ·  " + ("CLEAN" if clean else "EARLY"))
+		field.free()
+
+
 func test_tag_up_order_visible_until_cancelled() -> void:
 	var play := _fly()
 	var field := _field(play)

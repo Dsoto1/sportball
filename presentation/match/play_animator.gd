@@ -44,9 +44,11 @@ var stretch_target := Vector3.ZERO
 ## Set while a throw animation plays on the actor who let it go.
 var thrower_cover := -2
 var thrower_progress := 0.0
-## The throw is a relay: caught and thrown on in one motion (the Relay
-## move, thrower_progress on its timeline).
-var thrower_relay := false
+var thrower_pose := ActorView.Pose.THROW
+## Every pivot uses the relay clock, including a rushed transfer.
+var thrower_relay: bool:
+	get:
+		return thrower_pose != ActorView.Pose.THROW
 ## Runner the rundown is about, or &"" when none is on.
 var rundown_runner: StringName = &""
 
@@ -141,7 +143,12 @@ func update(play: LivePlay, view_time: float = 0.0) -> void:
 				stretch_cover = -1
 				thrower_cover = holder_cover
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
-				thrower_relay = thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW
+				thrower_pose = ActorView.Pose.THROW
+				if thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW:
+					match play.flight.get("no_look", ""):
+						"clean": thrower_pose = ActorView.Pose.NO_LOOK_RELAY
+						"early": thrower_pose = ActorView.Pose.FUMBLE_RELAY
+						_: thrower_pose = ActorView.Pose.RELAY
 			"out":
 				if e["kind"] == PlayOutcome.OUT_TAG:
 					var tagged := play.runner(e["runner"])

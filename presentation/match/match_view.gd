@@ -1316,8 +1316,7 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		elif i == fielding.fielder_index:
 			catch_pose = PlayAnimator.catch_pose(play.time, fielding)
 		if i == thrower:
-			var throw_pose := ActorView.Pose.RELAY if _animator.thrower_relay else ActorView.Pose.THROW
-			actor.animate(throw_pose, delta, 0.0, false, _animator.thrower_progress)
+			actor.animate(_animator.thrower_pose, delta, 0.0, false, _animator.thrower_progress)
 		elif i == tagging:
 			actor.animate(ActorView.Pose.TAG, delta, 0.0, false, _animator.holder_progress)
 		elif i == stretching:

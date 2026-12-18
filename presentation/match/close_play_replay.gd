@@ -8,6 +8,10 @@ const FOLLOW := 0.14
 const SPEED := 0.5
 const MAX_AGE := 1.5  # Don't cut away to an earlier leg of a long play.
 
+## Give a no-look transfer a short shot of its own, then cut to first.
+const TURN_SECONDS := 1.0
+const FINISH_LEAD := 0.30
+
 var active := false
 var label := ""
 var actors: Array[ActorView] = []
@@ -16,6 +20,9 @@ var _events_seen := 0
 var _at := -INF
 var _base := 0
 var _cursor := 0
+var _turn_from := INF
+var _turn_to := INF
+var _turn_camera: Camera3D
 
 
 func clear() -> void:
@@ -26,6 +33,9 @@ func clear() -> void:
 	_events_seen = 0
 	_at = -INF
 	_cursor = 0
+	_turn_from = INF
+	_turn_to = INF
+	_turn_camera = null
 
 
 ## Find the last race at a bag. A tag in the middle of a rundown or a
@@ -49,13 +59,19 @@ func record(t: float, play: LivePlay, ball: Vector3, tracking: bool) -> void:
 	while _events_seen < play.events.size():
 		var event := play.events[_events_seen]
 		_events_seen += 1
+		if event["type"] == "no_look" and not play.flight.get("wild", false):
+			_turn_from = t - 0.14
+			_turn_to = t + (play.flight["release"] - play.time) + 0.09
 		if close_call(play, event):
 			_at = t
 			_base = event["base"]
 			label = "%s AT %s" % ["OUT" if event["type"] == "out" else "SAFE", FieldLayout.base_name(_base).to_upper()]
 	if not _frames.is_empty() and t - _frames[-1]["t"] < 1.0 / 60.0 - 0.00001:
 		return
-	while not _frames.is_empty() and t - _frames[0]["t"] > MAX_AGE + LEAD + 0.1:
+	var history := MAX_AGE + LEAD + 0.1
+	if is_finite(_turn_from):
+		history += TURN_SECONDS
+	while not _frames.is_empty() and t - _frames[0]["t"] > history:
 		_frames.pop_front()
 	var poses: Array[Dictionary] = []
 	for actor in actors:
@@ -69,17 +85,37 @@ func begin(camera: Camera3D) -> bool:
 	active = true
 	for actor in actors:
 		actor.set_tag_visible(false)
+	if is_finite(_turn_from) and _base == FieldLayout.FIRST and _turn_to < _at - FINISH_LEAD and _turn_from >= _frames[0]["t"]:
+		_turn_camera = camera
+		var center := FieldLayout.base_position(FieldLayout.SECOND) + Vector3.UP * 1.0
+		camera.fov = 34.0
+		camera.position = center + Vector3(-0.5, 1.2, 4.8)
+		camera.transform = camera.transform.looking_at(center)
+	else:
+		_turn_from = INF
+		_frame_bag(camera)
+	return true
+
+
+func _frame_bag(camera: Camera3D) -> void:
 	var bag := FieldLayout.base_position(_base)
 	var path := bag.direction_to(FieldLayout.base_position(_base - 1))
 	var center := bag + path * 0.85 + Vector3.UP * 0.8
 	camera.fov = 33.0
 	camera.position = center + path.cross(Vector3.UP) * 7.0 + Vector3.UP * 2.5 + path * 1.4
 	camera.transform = camera.transform.looking_at(center)
-	return true
 
 
 func sample(elapsed: float) -> Dictionary:
 	var t := _at - LEAD + elapsed * SPEED
+	if is_finite(_turn_from):
+		if elapsed < TURN_SECONDS:
+			t = lerpf(_turn_from, _turn_to, elapsed / TURN_SECONDS)
+		else:
+			if _turn_camera != null:
+				_frame_bag(_turn_camera)
+				_turn_camera = null
+			t = _at - FINISH_LEAD + (elapsed - TURN_SECONDS) * SPEED
 	if t > _at + FOLLOW:
 		return {}
 	while _cursor + 2 < _frames.size() and _frames[_cursor + 1]["t"] < t:

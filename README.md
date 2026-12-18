@@ -57,6 +57,7 @@ fast runners beat out grounders, good gloves bobble less.
 | Throw: hold toward the base (→ 1st, ↑ 2nd, ← 3rd, ↓ home) and press throw | WASD + Space, J or left click | Left stick + RB |
 | ...no direction: throw to the best play | Space, J or left click | RB |
 | ...or throw straight to 1st / 2nd / 3rd / home | 1 / 2 / 3 / 4 | B / Y / X / A |
+| No-look relay on a force at second | Hold Q and tap 1 on gold | Hold LB and tap B on gold |
 | With the ball: run at a runner / to a bag | WASD or arrows | Left stick |
 | Batting, ball in play: runners advance / retreat | E / Q | RB / LB |
 | ...only the runner on (or heading to) a base: hold that base | 1 / 2 / 3 / 4 | B / Y / X / A |
@@ -180,6 +181,23 @@ early still gives the defense time to double you off.
 | [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
+
+#### No-look double play
+
+On a grounder with a runner on first and fewer than two outs, press
+**2** or **Y** to throw to second. Watch the bar above the map as the ball
+travels. Hold **Q** and tap **1** when the marker reaches gold and
+**NOW** appears. On a gamepad, hold **LB** and tap **B**.
+
+Hit the last 0.15 seconds before the catch and the infielder gets the
+throw away 0.10 seconds faster. Tap too early while the ball is in flight
+and the transfer takes an extra 0.20 seconds. You still have to get the
+force at second and beat the batter to first. For the usual double play,
+just press **2** then **1** or **Y** then **B**.
+
+| [Watch for gold](docs/fielding/no-look-window.jpg) | [On time at second](docs/fielding/no-look.jpg) | [Early tap, safe at first](docs/fielding/no-look-safe.jpg) |
+| --- | --- | --- |
+| ![Gold timing bar above the map on a throw to second](docs/fielding/no-look-window.jpg) | ![The second baseman starts the throw while looking away](docs/fielding/no-look.jpg) | ![The batter beats the late throw to first](docs/fielding/no-look-safe.jpg) |
 
 Bindings live in `project.godot` as semantic actions. To change them, edit
 the table in `tools/generate_input_map.gd` and run
@@ -327,6 +345,7 @@ godot --headless --path . -s res://tools/elbow_check.gd -- [lefty] [verbose <sty
 godot --headless --path . -s res://tools/swing_report.gd   # every hitter's swing: style, bat speed, attack angle, direction, tilt
 godot --headless --path . -s res://tools/league_report.gd -- 12 0 1   # round robin standings (slice it: -- 12 <k> 4, then -- merge files)
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/fielding_shots.gd -- /tmp/fielding  # double play and tag at home
+# Append clean or early after /tmp/fielding to compare the no-look relay on the same grounder.
 godot --headless --path . --fixed-fps 60 -s res://tools/playtest_bot.gd -- 900   # drive the real scene with fake input (append `"" home` to field first)
 ```
 

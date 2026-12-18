@@ -53,6 +53,21 @@ func test_every_move_is_baked_for_both_hands() -> void:
 	model.free()
 
 
+func test_no_look_release_turns_the_head_but_preserves_the_throwing_hand() -> void:
+	var model := _rig()
+	var sk := model.find_child("Skeleton3D") as Skeleton3D
+	var forward := sk.get_bone_global_rest(sk.find_bone("Head")).basis.inverse() * Vector3.BACK
+	for lefty in [false, true]:
+		var plain := _posed(model, PoseBaker.mirror(BaseballMoves.THROW_RELEASE_POSE) if lefty else BaseballMoves.THROW_RELEASE_POSE)
+		var show := _posed(model, PoseBaker.mirror(BaseballMoves.NO_LOOK_RELEASE) if lefty else BaseballMoves.NO_LOOK_RELEASE)
+		var hand := "hand_l" if lefty else "hand_r"
+		check((plain[hand] as Transform3D).is_equal_approx(show[hand]), "same palm at the release")
+		var facing := (plain["Head"] as Transform3D).basis * forward
+		var turned := (show["Head"] as Transform3D).basis * forward
+		check(facing.dot(turned) < 0.35, "looks away over the glove shoulder")
+	model.free()
+
+
 func test_uniform_regions_follow_the_body() -> void:
 	check_eq(UniformLook.region_for("Head", Vector3(0, 1.7, 0)), UniformLook.Region.SKIN, "head is skin")
 	check_eq(UniformLook.region_for("spine_02", Vector3(0, 1.2, 0)), UniformLook.Region.JERSEY, "chest is jersey")

@@ -1,18 +1,21 @@
 extends SceneTree
-## Two scripted plays through MatchDirector, including Rookie assist,
+## Scripted plays through MatchDirector, including Rookie assist,
 ## queued throws and close-play replays. Headless checks the plays without PNGs.
-##   godot --path . --fixed-fps 60 --resolution 1280x720 -s res://tools/fielding_shots.gd -- /absolute/out [double|home]
-## With no play specified, captures both. Only the requested frames are drawn.
+##   godot --path . --fixed-fps 60 --resolution 1280x720 -s res://tools/fielding_shots.gd -- /absolute/out [double|home|clean|early]
+## Defaults to double and home. Clean and early try a no-look turn on the
+## same grounder as double. Only the requested frames are drawn.
 
 var _director: MatchDirector
 var _dir := ""
 var _home := false
 var _both := true
+var _no_look := ""
 var _held := &""
 var _thrown := 0
 var _shots := {}
 var _elapsed := 0.0
 var _finishing := false
+var _closing := false
 
 
 func _initialize() -> void:
@@ -20,8 +23,10 @@ func _initialize() -> void:
 	if args.size() > 1:
 		_both = false
 		_home = args[1] == "home"
-		if not _home and args[1] != "double":
-			_fail("Expected double or home")
+		if args[1] in ["clean", "early"]:
+			_no_look = args[1]
+		elif not _home and args[1] != "double":
+			_fail("Expected double, home, clean or early")
 			return
 	if DisplayServer.get_name() != "headless":
 		if args.is_empty() or DirAccess.make_dir_recursive_absolute(args[0]) != OK:
@@ -33,7 +38,15 @@ func _initialize() -> void:
 
 
 func _process(delta: float) -> bool:
+	if _closing:
+		# Fixed-fps runs can outpace the audio thread. Give stopped audio
+		# a mix cycle after removing the match before shutting down.
+		OS.delay_msec(60)
+		quit()
+		return false
 	if _held != &"":
+		if _held == &"throw_base_1" and _no_look != "":
+			Input.action_release(&"show_play")
 		Input.action_release(_held)
 		_held = &""
 	_elapsed += delta
@@ -49,11 +62,15 @@ func _process(delta: float) -> bool:
 	if _finishing:
 		if _director.current_phase() == MatchDirector.Phase.BALL_IN_PLAY:
 			return false
-		# Both plays should leave two outs. Neither replay can eat an out
-		# or apply the same result twice.
+		# The early relay costs the out at first. A replay must still
+		# advance the order exactly once, including when skipped.
 		var state := _director.state
-		if state.outs != 2 or state.lineup_index[MatchState.HOME] != 4 or state.score != [3, 2]:
+		var expected_outs := 1 if _no_look == "early" else 2
+		if state.outs != expected_outs or state.lineup_index[MatchState.HOME] != 4 or state.score != [3, 2]:
 			_fail("Bad result after replay")
+			return false
+		if _no_look == "early" and state.runner_on(1) != &"nhg_vandermeer":
+			_fail("Expected Vandermeer safe at first")
 			return false
 		print("[fielding] committed once after ", "skip" if _home else "full replay")
 		if _both and not _home:
@@ -61,7 +78,7 @@ func _process(delta: float) -> bool:
 			_setup()
 			return false
 		root.get_node("Main").queue_free()
-		quit()
+		_closing = true
 		return false
 	if _director.current_phase() == MatchDirector.Phase.PRE_PITCH:
 		if _director.phase_time() > 0.1:
@@ -77,10 +94,11 @@ func _process(delta: float) -> bool:
 		_press(&"throw_base_4" if _home else &"throw_base_2")
 		_thrown += 1
 	elif not _home and _thrown == 1 and play.ball == LivePlay.Ball.FLIGHT:
-		_press(&"throw_base_1")
-		_thrown += 1
+		_relay(play, delta)
 
-	if _home:
+	if _no_look != "":
+		_no_look_shots(play)
+	elif _home:
 		_shot("home_throw", 2.40)
 		_shot("home_close", 2.88)
 		_shot("home_tag", 2.94)
@@ -98,23 +116,75 @@ func _process(delta: float) -> bool:
 		if _director.phase_time() > play.time + 0.8:
 			_fail("Expected a close-play replay")
 		return false
-	var prefix := "home" if _home else "double"
-	_shot(prefix + "_replay", start + 0.80)
-	_shot(prefix + "_replay_call", start + 0.96)
-	if _director.phase_time() - start < 1.0:
+	var prefix := _no_look if _no_look != "" else ("home" if _home else "double")
+	if _no_look != "":
+		_shot(prefix + "_replay", start + (0.65 if _no_look == "clean" else 0.36))
+		_shot(prefix + "_replay_call", start + 1.64)
+	else:
+		_shot(prefix + "_replay", start + 0.80)
+		_shot(prefix + "_replay_call", start + 0.96)
+	if _director.phase_time() - start < (1.7 if _no_look != "" else 1.0):
 		return false
 	var outs := _director._outcome.outs
 	print("[fielding] ", live.result.fielder_id, " fielded at ", live.result.secure_time, ", outs ", outs)
 	var ok: bool = outs.size() == 2 and outs[0]["base"] == 2 and outs[1]["base"] == 1
 	if _home:
 		ok = outs.size() == 1 and outs[0]["base"] == 4 and outs[0]["kind"] == PlayOutcome.OUT_TAG
+	elif _no_look == "early":
+		ok = outs.size() == 1 and outs[0]["base"] == 2
 	if live.result.fielder_id != &"ss" or not ok:
-		_fail("Expected a tag at home" if _home else "Expected a 6-4-3 double play")
+		_fail("Unexpected result for %s" % prefix)
+		return false
+	if _no_look != "" and not _check_relay(play):
+		_fail("Expected a %s no-look relay" % _no_look)
 		return false
 	_finishing = true
 	if _home:
 		_press(&"swing_contact")
 	return false
+
+
+func _relay(play: LivePlay, delta: float) -> void:
+	if _no_look != "":
+		if play.time < play.flight["release"]:
+			return
+		if not Input.is_action_pressed(&"show_play"):
+			Input.action_press(&"show_play")
+		var remaining: float = play.flight["arrival"] - play.time
+		# Tap on the frame nearest the intended lead.
+		var lead := 0.08 if _no_look == "clean" else 0.32
+		if remaining > lead + 0.5 * delta:
+			return
+		print("[fielding] %s tap %.3f s before catch" % [_no_look, remaining])
+	_press(&"throw_base_1")
+	_thrown += 1
+
+
+func _no_look_shots(play: LivePlay) -> void:
+	if play.legs.is_empty():
+		return
+	var catch_at: float = play.legs[0]["arrival"]
+	_shot(_no_look + "_cue", catch_at - 0.28)
+	_shot(_no_look + "_window", catch_at - 0.14)
+	if play.legs.size() >= 2:
+		var turn := play.legs[1]
+		_shot(_no_look + "_pivot", lerpf(catch_at, turn["release"], 0.55))
+		_shot(_no_look + "_close", turn["arrival"] - (0.12 if _no_look == "early" else 0.03))
+
+
+func _check_relay(play: LivePlay) -> bool:
+	if play.legs.size() != 2:
+		return false
+	var turn := play.legs[1]
+	# A queued relay begins on the first simulation tick after the force.
+	var dt := play.tuning.sim_step
+	var normal: float = play.outs[0]["time"] + dt + play.tuning.relay_release_time
+	var expected := normal + (-play.tuning.no_look_bonus if _no_look == "clean" else play.tuning.no_look_penalty)
+	var flight := ThrowModel.flight_time(turn["from"], turn["to"], play.tuning, play._team_arm())
+	print("[fielding] %s release %.3f s, arrival %.3f s, change %+.3f s" % [
+		turn.get("no_look", ""), turn["release"], turn["arrival"], turn["release"] - normal])
+	return turn.get("no_look", "") == _no_look and turn["base"] == 1 \
+		and absf(turn["release"] - expected) <= dt and absf(turn["arrival"] - expected - flight) <= dt
 
 
 func _setup() -> void:

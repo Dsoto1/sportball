@@ -2842,3 +2842,25 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   and the tag at home. See the [three game frames](../README.md#fielding-and-running).
   The renderer reports two leaked textures on exit, also present in the
   earlier captures. Forward+ lighting and effects need a separate check.
+
+### No-look double play (2026-12-18)
+
+- Offer the turn on a direct throw to second with a force at both bags
+  and fewer than two outs. Hold Q or LB and tap a throw to first. The
+  bar above the map shows the feed and marks the last 150 ms in gold.
+  Taps during the windup and after the catch order an ordinary throw.
+- Grade the first modified tap against the ball position on screen,
+  before advancing the fixed step. A regular throw replaces that order.
+  After the force at second, a clean transfer saves 100 ms and an early
+  attempt costs 200 ms. The normal race at first decides the second out.
+  CPU defense and error rolls stay the same.
+- Show a quick head turn or a rushed transfer. Replay the pivot before a
+  close finish at first. Cheer the completed no-look double play only.
+- In the scripted 6-4-3 the ordinary and clean turns get two outs.
+  The early turn leaves the batter safe at first. The clean and early
+  variants gave the same results at 30, 60 and 120 fps. See the
+  [captures and controls](../README.md#no-look-double-play).
+- For a tighter race, use the grounder in `test_no_look.gd` and set the
+  batter's speed to 8.8 m/s. Of 17 speeds checked from 7.2 to 8.8 m/s,
+  this was the one where a clean turn earned a second out that the
+  regular relay missed. Recheck this boundary after balance changes.

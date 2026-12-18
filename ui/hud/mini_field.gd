@@ -134,7 +134,29 @@ func _draw_live() -> void:
 	draw_circle(ball, 4.5, Color.WHITE, true, -1.0, true)
 	var caption := order_label()
 	if caption != "":
-		draw_string(MenuStyle.HEAD_FONT, Vector2(0, 25), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, 23, TARGET)
+		var color := TARGET
+		if play.no_look_available() and not play.no_look_queued():
+			_draw_relay_meter()
+			if play.no_look_ready():
+				color = MenuStyle.GOLD
+		draw_string(MenuStyle.HEAD_FONT, Vector2(0, 25), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, 23, color)
+
+
+## Include the windup so a short toss still gives time to anticipate the
+## catch. Gold marks the final window, which can't start before release.
+func _draw_relay_meter() -> void:
+	var arrival: float = play.flight["arrival"]
+	var air_time: float = arrival - play.flight["release"]
+	var duration := maxf(air_time + play.windup, 0.001)
+	var progress := clampf(1.0 - (arrival - play.time) / duration, 0.0, 1.0)
+	var track := Rect2(28, 31, size.x - 56, 6)
+	var window := track.size.x * minf(play.tuning.no_look_window, air_time) / duration
+	var fill := track.size.x * progress
+	draw_rect(track.grow(2.0), MenuStyle.DEEP)
+	draw_rect(track, MenuStyle.BLUE)
+	draw_rect(Rect2(track.position, Vector2(fill, track.size.y)), TARGET)
+	draw_rect(Rect2(track.end.x - window, track.position.y, window, track.size.y), MenuStyle.GOLD)
+	draw_rect(Rect2(track.position.x + fill - 2, track.position.y - 3, 4, track.size.y + 6), Color.WHITE)
 
 
 ## Solid to the current receiver, dashed for the next throw. A queued
@@ -160,6 +182,17 @@ func order_label() -> String:
 		return ""
 	if not play.human_defense:
 		return _runner_order()
+	var order := _throw_order()
+	if play.no_look_queued():
+		return order + "  ·  NO LOOK"
+	if play.no_look_ready():
+		return order + "  ·  NOW"
+	if play.ball == LivePlay.Ball.FLIGHT and play.flight.has("no_look"):
+		return order + "  ·  " + String(play.flight["no_look"]).to_upper()
+	return order
+
+
+func _throw_order() -> String:
 	var queued := play.queued_throw_base()
 	var in_flight := play.ball == LivePlay.Ball.FLIGHT
 	if queued == LivePlay.AUTO_THROW:

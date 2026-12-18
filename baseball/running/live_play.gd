@@ -107,6 +107,7 @@ var _went := false
 var _ground_targets := {}
 var _ground_forced := {}
 var _pending_throw := -1
+var _pending_no_look := ""
 var _last_human_input := -INF
 var _settled_since := INF
 var _done := false
@@ -284,6 +285,30 @@ func queued_throw_base() -> int:
 	return _pending_throw
 
 
+## Show the opportunity during the feed's windup. Only a direct force
+## at second with a live batter behind it can turn into a no-look relay.
+func no_look_available() -> bool:
+	if not human_defense or _done or ball != Ball.FLIGHT or holder_cover != -1:
+		return false
+	if flight["base"] != FieldLayout.SECOND or flight.get("wild", false) or outs_before + outs.size() >= MatchState.OUTS_PER_HALF - 1:
+		return false
+	var batter := runner(batter_id)
+	if batter == null or batter.state != State.RUNNING or not forced_now(batter, FieldLayout.FIRST):
+		return false
+	for r in runners:
+		if r.state == State.RUNNING and forced_now(r, FieldLayout.SECOND):
+			return true
+	return false
+
+
+func no_look_ready() -> bool:
+	return no_look_available() and time >= maxf(flight["release"], flight["arrival"] - tuning.no_look_window)
+
+
+func no_look_queued() -> bool:
+	return _pending_no_look != "" and not _done
+
+
 func is_bobbling() -> bool:
 	return time < _loose_until
 
@@ -398,11 +423,16 @@ func secure(f: FieldingResult) -> void:
 		_go_ground()
 
 
-## defense: {throw: base, move: Vector2} from a human (or {} for AI).
+## defense: {throw: base, move: Vector2, no_look: bool} from a human (or {} for AI).
 ## offense: {advance: bool, retreat: bool} from a human (or {} for AI).
 func step(dt: float, defense: Dictionary = {}, offense: Dictionary = {}) -> void:
 	if _done:
 		return
+	# Grade the tap against the ball position the player actually saw,
+	# before this tick can move the throw through the timing window.
+	if human_defense and defense.get("throw", -1) >= AUTO_THROW:
+		_queue_throw(defense["throw"], defense.get("no_look", false))
+		_last_human_input = time + dt
 	time += dt
 	if ball == Ball.LOOSE:
 		if auto_secure and projection.has_fielder() and time >= projection.secure_time:
@@ -626,12 +656,17 @@ func _resolve_arrivals() -> void:
 
 # --- Defense ------------------------------------------------------------------
 
+## A different order redirects the throw. Repeated taps of the same
+## trick can't turn a mistimed first attempt into a clean transfer.
+func _queue_throw(base: int, no_look: bool) -> void:
+	_pending_throw = base
+	if not no_look or base != FieldLayout.FIRST:
+		_pending_no_look = ""
+	elif _pending_no_look == "" and no_look_available() and time >= flight["release"]:
+		_pending_no_look = "clean" if no_look_ready() else "early"
+
+
 func _apply_defense(dt: float, defense: Dictionary) -> void:
-	if human_defense and defense.get("throw", -1) >= AUTO_THROW:
-		# Buffered before the catch and mid-throw: pressing a base while the
-		# ball is on its way to the cutoff man redirects his relay.
-		_pending_throw = defense["throw"]
-		_last_human_input = time
 	if ball != Ball.HELD:
 		return
 	var action := {}
@@ -744,7 +779,22 @@ func _throw(base: int) -> void:
 		return
 	var route := _route(base)
 	var to: Vector3 = route["to"]
-	var release := maxf(time, busy_until) + windup
+	# Don't charge a transfer if the runner beat the throw to second.
+	# The force and the catch must have occurred on the very same tick.
+	var turn := ""
+	if _pending_no_look != "" and holder_cover == FieldLayout.SECOND and base == FieldLayout.FIRST and not outs.is_empty():
+		var last := outs[-1]
+		var batter := runner(batter_id)
+		if last["base"] == FieldLayout.SECOND and last["kind"] == PlayOutcome.OUT_FORCE and last["time"] == busy_until \
+				and batter.state == State.RUNNING and forced_now(batter, FieldLayout.FIRST):
+			turn = _pending_no_look
+	_pending_no_look = ""
+	var transfer := windup
+	if turn == "clean":
+		transfer = maxf(0.0, transfer - tuning.no_look_bonus)
+	elif turn == "early":
+		transfer += tuning.no_look_penalty
+	var release := maxf(time, busy_until) + transfer
 	var arrival := release + ThrowModel.flight_time(holder_pos, to, tuning, _holder_arm())
 	var aim := CUTOFF if route["cutoff"] else base
 	if route["cutoff"]:
@@ -761,9 +811,13 @@ func _throw(base: int) -> void:
 		flight = {"from": holder_pos, "to": to + off, "base": aim, "release": release, "arrival": arrival, "wild": true, "missed_by": off.length()}
 	else:
 		flight = {"from": holder_pos, "to": to, "base": aim, "release": release, "arrival": arrival}
+	if turn != "":
+		flight["no_look"] = turn
 	legs.append(flight.duplicate())
 	ball = Ball.FLIGHT
 	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1})
+	if turn != "":
+		events.append({"type": "no_look", "timing": turn})
 
 
 ## Long throws from the outfield go through a cutoff man lined up between

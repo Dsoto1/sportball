@@ -41,6 +41,7 @@ const ACTIONS := {
 	&"runner_advance": [[&"keyboard_e"], [&"xbox_rb"]],
 	&"runner_retreat": [[&"keyboard_q"], [&"xbox_lb"]],
 	&"dive": [[&"keyboard_shift"], [&"xbox_rt"]],
+	&"show_play": [[&"keyboard_q"], [&"xbox_lb"]],
 	&"switch_fielder": [[&"keyboard_f"], [&"xbox_lt"]],
 	&"throw_ball": [[&"keyboard_space", &"mouse_left"], [&"xbox_rb"]],
 	&"throw_base_1": [[&"keyboard_1"], [&"xbox_button_b"]],

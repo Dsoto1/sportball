@@ -14,6 +14,9 @@ const PITCH_LENGTH := 1.5
 const THROW_RELEASE := 0.3
 ## Where the ball leaves the hand in the relay move.
 const RELAY_RELEASE := 0.62
+## Where the second baseman gets the ball out of his glove.
+const NO_LOOK_TRANSFER := 0.18
+const FUMBLE_TRANSFER := 0.32
 ## On the throw's arrival the cover has one foot on the bag and the
 ## glove at full extension. A sliding runner meets the bag toe first.
 const STRETCH_CATCH := 0.58
@@ -345,6 +348,32 @@ static var RELAY_PIVOT := _with(GATHER, {
 	"foot_r": P(0.1, 0.1, -0.2), "toe_r": -40.0,
 	"hand_r": P(0.2, 1.2, 0.1), "elbow_r": P(1, -0.3, -0.2),
 })
+# Flip it across the body, looking off over the glove shoulder. The
+# release uses the same throwing arm and hand as a conventional relay.
+static var NO_LOOK_PIVOT := _with(RELAY_PIVOT, {
+	"hips": Vector3(12, -20, -4), "chest": Vector3(4, 8, -5), "head": Vector3(-12, 59, 0),
+	"hand_l": P(-0.16, 1.15, 0.35), "hand_r": P(0.01, 1.17, 0.37),
+})
+static var NO_LOOK_COCK := _with(THROW_COCK, {
+	"hips": Vector3(7, -27, -6), "chest": Vector3(0, 17, -6), "head": Vector3(-12, 74, 0),
+	"hand_l": P(-0.48, 1.15, 0.25), "hand_r": P(0.67, 1.52, -0.1),
+	"elbow_r": P(1, -0.6, 0.3),
+})
+static var NO_LOOK_RELEASE := _with(THROW_RELEASE_POSE, {"head": Vector3(-9, 68, 5)})
+static var NO_LOOK_FOLLOW := _with(THROW_FOLLOW, {
+	"hips": Vector3(10, 36, 0), "chest": Vector3(18, 38, 5), "head": Vector3(-18, 38, 0),
+	"foot_r": P(0.26, 0.26, -0.14), "hand_r": P(-0.46, 1.1, 0.46),
+	"hand_l": P(-0.44, 1.18, -0.2),
+})
+# A rushed first grab misses. Follow the mitt down, then reach back in.
+static var FUMBLE_DIP := _with(GATHER, {
+	"drop": 0.31, "hips": Vector3(28, 6, 0), "chest": Vector3(17, 8, 0), "head": Vector3(9, 5, 0),
+	"hand_l": P(-0.27, 0.55, 0.58), "hand_r": P(0.31, 0.97, 0.44),
+})
+static var FUMBLE_GRAB := _with(FUMBLE_DIP, {
+	"drop": 0.24, "chest": Vector3(10, 8, 0),
+	"hand_l": P(-0.14, 0.86, 0.53), "hand_r": P(0, 0.9, 0.54),
+})
 static var CATCH_HIGH := {
 	"hips": Vector3(-4, 0, 0), "chest": Vector3(-10, 10, 0), "head": Vector3(30, 0, 0),
 	"foot_l": P(-0.14, 0.14, 0.06), "foot_r": P(0.16, 0.12, -0.08),
@@ -472,6 +501,11 @@ static var MOVES := {
 	# Scrubbed from the catch to the release (RELAY_RELEASE) and on through:
 	# glove up, the pivot and transfer, cocked, over the top, through.
 	"Relay": {"keys": [[0.0, CATCH_MID], [0.18, RELAY_PIVOT], [0.42, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
+	# Both attempts start at full stretch, matching the force at second.
+	"NoLookRelay": {"keys": [[0.0, STRETCH], [NO_LOOK_TRANSFER, NO_LOOK_PIVOT], [0.38, NO_LOOK_COCK],
+		[RELAY_RELEASE, NO_LOOK_RELEASE], [0.8, NO_LOOK_FOLLOW], [1.0, THROW_FOLLOW]]},
+	"FumbleRelay": {"keys": [[0.0, STRETCH], [0.12, FUMBLE_DIP], [0.2, FUMBLE_DIP],
+		[FUMBLE_TRANSFER, FUMBLE_GRAB], [0.47, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	# Played from CATCH_LEAD (0.3 s) before the ball is gloved: on the belly
 	# by then, up on a knee ~0.65 s later (dive_recovery is 0.7), ready by
 	# 1.2 if nothing else has taken over.

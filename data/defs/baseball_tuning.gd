@@ -172,6 +172,11 @@ extends Resource
 ## Catch-to-release time for a fielder receiving a throw and throwing on
 ## (the double-play pivot).
 @export var relay_release_time: float = 0.45
+## No-look turn at second. All three values are seconds. The throw still
+## uses the receiver's arm and the normal throwing error check.
+@export var no_look_window: float = 0.15
+@export var no_look_bonus: float = 0.10
+@export var no_look_penalty: float = 0.20
 ## Outfield throws at least this long go through a cutoff man.
 @export var cutoff_min_throw: float = 45.0
 ## Where the cutoff lines up: this far from the target base (at most halfway).

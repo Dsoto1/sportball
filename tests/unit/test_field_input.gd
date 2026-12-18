@@ -108,3 +108,27 @@ func test_side_switch_discards_unconsumed_orders() -> void:
 		check(d._throw_requested == -1 and not d._dive_requested, "old throw and dive cleared")
 		d._hud.free()
 		d.free()
+
+
+func test_no_look_modifier_belongs_to_the_tap_even_on_a_paused_frame() -> void:
+	var d := _director(MatchState.HOME)
+	# Model an incoming force throw with 90 ms left on the screen.
+	var play := d._play
+	d._live = null
+	play.ball = LivePlay.Ball.FLIGHT
+	play.flight = {"base": 2, "release": 0.0, "arrival": 0.09}
+	var lead := play.runner(&"r1")
+	lead.forced = true
+	lead.target = 2
+	lead.state = LivePlay.State.RUNNING
+	Input.action_press(&"show_play")
+	Input.action_press(&"throw_ball")
+	d._sample_play_input(Vector2.RIGHT)
+	d._advance_play(0.0, Vector2.ZERO)
+	Input.action_release(&"throw_ball")
+	Input.action_release(&"show_play")
+	d._advance_play(d.tuning.sim_step, Vector2.ZERO)
+	check_eq(play.queued_throw_base(), 1, "relay queued to first")
+	check(play.no_look_queued(), "kept the modifier after release")
+	check(not d._no_look_requested, "next tap starts fresh")
+	d.free()

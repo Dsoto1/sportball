@@ -7,7 +7,7 @@ extends Node3D
 ## Gameplay decides where everyone is; this only picks a clip per pose,
 ## matches run cycles to speed and keeps the glove on the hand. Visual only.
 
-enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY, STRETCH }
+enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY, STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY }
 
 const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
@@ -302,7 +302,13 @@ func grip_position() -> Vector3:
 ## of the throwing hand (its wrist, grip_position, is behind the ball).
 func ball_position() -> Vector3:
 	var palm_side := signf(_skeleton.get_bone_rest(_skeleton.find_bone("thumb_01_" + _grip.bone_name.right(1))).origin.x)
-	return _grip.global_transform * Vector3(palm_side * BALL_IN_PALM.x, BALL_IN_PALM.y, BALL_IN_PALM.z)
+	var palm := Vector3(palm_side * BALL_IN_PALM.x, BALL_IN_PALM.y, BALL_IN_PALM.z)
+	if _pose == Pose.NO_LOOK_RELAY or _pose == Pose.FUMBLE_RELAY:
+		# Keep the ball in the dipping glove until the bare hand gets it.
+		var transfer := BaseballMoves.FUMBLE_TRANSFER if _pose == Pose.FUMBLE_RELAY else BaseballMoves.NO_LOOK_TRANSFER
+		var hand := _skeleton.global_transform * _skeleton.get_bone_global_pose(_grip.bone_idx) * palm
+		return glove_position().lerp(hand, smoothstep(transfer - 0.05, transfer, _player.current_animation_position))
+	return _grip.global_transform * palm
 
 
 ## Turns the body about its feet (degrees, + = counterclockwise from above):
@@ -556,6 +562,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_scrub("Throw", progress, 1.0)
 		Pose.RELAY:
 			_scrub("Relay", progress, 1.0)
+		Pose.NO_LOOK_RELAY:
+			_scrub("NoLookRelay", progress, 1.0)
+		Pose.FUMBLE_RELAY:
+			_scrub("FumbleRelay", progress, 1.0)
 		Pose.STRETCH:
 			_scrub("Stretch", progress, 1.0)
 		Pose.TAG:
