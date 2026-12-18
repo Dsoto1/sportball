@@ -95,4 +95,4 @@ GODOT=$G bash tools/run_tests.sh
 
 ## Commits
 
-See `git log origin/main..claude/new-session-c2j0fm`.
+- `f54ebf6`: the whole of round 1 (code, tools, tests, docs). Branch `claude/new-session-c2j0fm`, based on `origin/main` 8460863.
