@@ -1879,6 +1879,12 @@ func _update_windup(delta: float) -> void:
 	if pitcher < 0:
 		return
 	var actor := _fielders[pitcher]
+	# Before the ball is live, the fielding animator isn't ticking yet.
+	# Let the infield and outfield scan, then settle as the pitcher loads.
+	if _pitcher_set or _windup >= 0.0:
+		for i in _fielders.size():
+			if i != pitcher and tuning.fielder_ids[i] != &"c":
+				_fielders[i].watch_plate(delta, _windup)
 	if _windup < 0.0:
 		# After the release: the arm sweeps through and he lands ready.
 		if _follow_start < 0.0:

@@ -126,6 +126,7 @@ var _grip_ik: BatGrip
 var style: StringName = &"classic"
 var _twist := 0.0
 var _tag: Label3D
+var _posture := preload("res://presentation/match/arcade_pose.gd").new()
 var _clock := 0.0
 var _idle_phase := 0.0
 var _sway := 0.0
@@ -172,6 +173,7 @@ func setup(color: Color, tag: String) -> void:
 	_player = _model.find_child("AnimationPlayer") as AnimationPlayer
 	var skeleton := _model.find_child("Skeleton3D") as Skeleton3D
 	_skeleton = skeleton
+	skeleton.add_child(_posture)
 	# Feet on the field's surface where each one stands (the mound's slope).
 	_plant = FootPlant.new()
 	_plant.name = "FootPlant"
@@ -557,6 +559,7 @@ func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void
 
 ## Snap back to standing (between plays).
 func reset_pose() -> void:
+	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_sway = 0.0
 	_model.position = Vector3.ZERO
 	set_twist(0.0)
@@ -591,7 +594,7 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
-		"transform": transform, "visible": visible, "body": _model.transform,
+		"angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
 
@@ -604,6 +607,7 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	transform = (a["transform"] as Transform3D).interpolate_with(b["transform"], weight)
 	_model.transform = (a["body"] as Transform3D).interpolate_with(b["body"], weight)
 	_pose = frame["pose"]
+	_posture.angles = (a["angles"] as Vector3).lerp(b["angles"], weight)
 	var clip: StringName = frame["clip"]
 	var at: float = frame["time"]
 	if a["clip"] == b["clip"]:
@@ -619,6 +623,14 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_player.seek(at, true)
 
 
+## The ready clip is already playing. Fade the extra movement out
+## before release without restarting it or affecting the battery.
+func watch_plate(delta: float, windup: float) -> void:
+	_clock += delta
+	var ready := 1.0 - smoothstep(0.0, 0.8, windup)
+	_posture.step(rotation.y, delta, false, ready, _clock * 3.4 + TAU * _idle_phase, true)
+
+
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds
 ## a side-to-side feint; progress scrubs the timed moves from 0 to 1,
 ## except PITCH which continues through BaseballMoves.PITCH_LENGTH.
@@ -629,6 +641,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
 	if pose == Pose.APPROACH:
 		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
+	var ready := 1.0 if pose in [Pose.IDLE, Pose.LEAD] else _ready_grip
+	_posture.step(rotation.y, delta, pose in [Pose.RUN, Pose.CHASE], ready,
+			_clock * 3.4 + TAU * _idle_phase, pose == Pose.IDLE)
 	if fresh and fx != null and pose in [Pose.SLIDE, Pose.DIVE]:
 		# Dirt kicked up where he hits the ground, a stride ahead.
 		var ahead := -global_transform.basis.z * 0.8

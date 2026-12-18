@@ -5,13 +5,14 @@ extends RefCounted
 
 const FALL := preload("res://presentation/stadium/modules/waterfalls_module.gd")
 const IVORY := Color("ffecc9")
-const VIOLET := Color("51377a")
-const GLASS := Color("28204f")
-const GOLD := Color("ffc355")
+const VIOLET := Color("392476")
+const GLASS := Color("17193d")
+const GOLD := Color("ffab38")
 
 var _solid: Array[Transform3D] = []
 var _colors: Array[Color] = []
 var _lamps: Array[Transform3D] = []
+var _glare: Array[Transform3D] = []
 var _city: Array[Transform3D] = []
 
 
@@ -43,6 +44,11 @@ func build(stadium: Stadium, home: TeamDef, away: TeamDef) -> void:
 		for a: float in [16.0, 48.0, 85.0, 125.0]:
 			_lights(stadium, side * a)
 	_skyline(stadium, root)
+	var glare := ShaderMaterial.new()
+	glare.shader = preload("res://presentation/stadium/flood_glare.gdshader")
+	var plane := QuadMesh.new()
+	plane.size = Vector2(30.0, 20.0)
+	boxes(root, "FloodGlow", _glare, glare, [], plane)
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.vertex_color_is_srgb = true
@@ -133,6 +139,7 @@ func _tower(s: Stadium, angle: float) -> void:
 func _lights(s: Stadium, angle: float) -> void:
 	var at := _frame(s, angle, 5.0)
 	var h := maxf(s.stand_top(angle).y + 11.0, 36.0)
+	_glare.append(at.translated_local(Vector3(0, h, 1.15)))
 	_block(at, Vector3(0, h * 0.5, 0), Vector3(1.6, h, 1.6), VIOLET)
 	_block(at, Vector3(0, h * 0.5, 0.8), Vector3(0.6, h, 0.2), GOLD)
 	_block(at, Vector3(0, h, 0), Vector3(8.4, 5.6, 1), GOLD)
@@ -192,11 +199,11 @@ func _skyline(s: Stadium, root: Node3D) -> void:
 	boxes(root, "Skyline", _city, city)
 
 
-static func boxes(parent: Node, label: String, transforms: Array[Transform3D], material: Material, colors: Array[Color] = []) -> void:
+static func boxes(parent: Node, label: String, transforms: Array[Transform3D], material: Material, colors: Array[Color] = [], mesh: Mesh = null) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()
-	mm.mesh = BoxMesh.new()
+	mm.mesh = mesh if mesh != null else BoxMesh.new()
 	mm.instance_count = transforms.size()
 	for i in transforms.size():
 		mm.set_instance_transform(i, transforms[i])

@@ -32,6 +32,11 @@ void fragment() {
 	}
 	// A brighter center under the lights and deeper green at the fence.
 	float light = 1.0 - smoothstep(25.0, 115.0, length(field));
-	vec3 tint = pattern == 0 ? vec3(1.06, 1.04, 1.0) : vec3(0.86, 1.15, 1.24);
-	ALBEDO = base_color.rgb * tint * shade * (0.94 + 0.14 * light);
+	vec3 tint = pattern == 0 ? vec3(1.11, 1.03, 1.04) : vec3(0.75, 1.2, 1.78);
+	// Four pools of light between the towers and the diamond. Keep
+	// the deep outfield cool and make the infield read from high up.
+	vec2 beam = (abs(field - vec2(0.0, -42.0)) - vec2(33.0, 32.0)) / 42.0;
+	float pool = max(0.0, 1.0 - dot(beam, beam));
+	vec3 wash = mix(vec3(0.63, 0.76, 1.08), vec3(1.04, 1.05, 0.96), light);
+	ALBEDO = base_color.rgb * tint * shade * wash * (0.97 + 0.21 * pool * pool);
 }

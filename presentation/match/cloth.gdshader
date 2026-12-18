@@ -91,8 +91,24 @@ void fragment() {
 	float footprint = max(length(fwidth(p)), 0.0001);
 	if (r == 0 && abs(p.x) > 0.19) {
 		float seam = abs(abs(p.x) - 0.245);
+		// Two racing stripes cut across the sleeve, a dark cuff below.
+		float band = abs(abs(p.x) - 0.277);
+		col = mix(col, trim.rgb, 1.0 - smoothstep(0.010, 0.013 + footprint, band));
 		float coverage = 1.0 - smoothstep(0.003, 0.006 + footprint, seam);
 		col = mix(col, mix(trim.rgb, vec3(1.0), 0.38), coverage * min(1.0, 0.012 / footprint));
+	}
+	// Match the diamond on the helmet with a chest badge and two wings.
+	if (r == 0 && p.z > 0.04 && abs(p.x) < 0.19) {
+		vec2 patch_pos = p.xy - vec2(0.095, 1.354);
+		float diamond = abs(patch_pos.x) + abs(patch_pos.y);
+		float border = 1.0 - smoothstep(0.049, 0.052 + footprint, diamond);
+		vec3 ivory = vec3(1.0, 0.94, 0.76);
+		vec3 badge = mix(trim.rgb, ivory, smoothstep(0.035, 0.039 + footprint, diamond));
+		badge = mix(ivory, badge, smoothstep(0.014, 0.018 + footprint, diamond));
+		float wing = abs(p.y - 1.214 - abs(p.x) * 0.32);
+		float stripe = 1.0 - smoothstep(0.009, 0.012 + footprint, wing);
+		if (abs(p.x) > 0.016) { col = mix(col, trim.rgb, stripe); }
+		col = mix(col, badge, border);
 	}
 	// A fine woven grain.
 	float grain = noise(vec2(p.x + p.z, p.y) * 900.0) - 0.5;
@@ -106,7 +122,7 @@ void fragment() {
 	}
 	// Stadium edge light separates the silhouette from the stands.
 	float edge_light = 1.0 - abs(dot(NORMAL, VIEW));
-	EMISSION = vec3(0.10, 0.15, 0.23) * pow(edge_light, 3.0);
+	EMISSION = mix(vec3(0.12, 0.35, 0.58), vec3(0.75, 0.34, 0.11), smoothstep(-0.45, 0.45, NORMAL.x)) * pow(edge_light, 3.0);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
