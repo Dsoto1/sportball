@@ -14,6 +14,11 @@ const PITCH_LENGTH := 1.5
 const THROW_RELEASE := 0.3
 ## Where the ball leaves the hand in the relay move.
 const RELAY_RELEASE := 0.62
+## On the throw's arrival the cover has one foot on the bag and the
+## glove at full extension. A sliding runner meets the bag toe first.
+const STRETCH_CATCH := 0.58
+const SLIDE_TOUCH := 0.62
+const TAG_TOUCH := 0.42
 
 static var _library: AnimationLibrary
 
@@ -383,10 +388,30 @@ static var DIVE_KNEE := {
 	"hand_l": P(-0.25, 0.75, 0.3), "elbow_l": P(-1, 0, 0),
 	"hand_r": P(0.2, 0.85, 0.2), "elbow_r": P(1, 0, 0),
 }
+# The cover on a force play: right foot anchors the bag, left foot steps
+# out toward the throw. The hips go with it so the glove can reach.
+static var STRETCH_STEP := _with(CATCH_MID, {
+	"drop": 0.18, "shift": P(-0.04, 0, 0.22), "hips": Vector3(12, -24, 0),
+	"chest": Vector3(8, -12, 0), "head": Vector3(-18, 35, 0),
+	"foot_r": P(0.07, 0.1, 0.0), "foot_l": P(-0.23, 0.18, 0.61),
+	"hand_l": P(-0.12, 1.18, 0.92), "hand_r": P(0.24, 0.96, 0.34),
+})
+static var STRETCH := _with(STRETCH_STEP, {
+	"drop": 0.32, "shift": P(-0.04, 0, 0.49), "hips": Vector3(20, -36, 0),
+	"chest": Vector3(8, -5, -6), "head": Vector3(-22, 38, 0),
+	"foot_l": P(-0.18, 0.1, 1.04), "toe_r": -64.0, "knee_r": P(1, 0, 0),
+	"hand_l": P(-0.12, 1.12, 1.48), "hand_r": P(0.37, 0.81, 0.26),
+})
+# Catch first, drop the glove across the baseline, then show the ball.
 static var TAG_DOWN := _with(READY, {
-	"drop": 0.34, "hips": Vector3(40, 0, 0), "chest": Vector3(20, 0, 0), "head": Vector3(-40, 0, 0),
-	"foot_l": P(-0.36, 0.1, 0.12), "foot_r": P(0.36, 0.1, -0.06),
-	"hand_l": P(-0.06, 0.18, 0.66), "hand_r": P(0.2, 0.5, 0.3),
+	"drop": 0.4, "shift": P(0, 0, 0.12), "hips": Vector3(40, -22, 0),
+	"chest": Vector3(24, 14, 0), "head": Vector3(-34, 10, 0),
+	"foot_l": P(-0.36, 0.1, 0.3), "foot_r": P(0.36, 0.1, -0.06),
+	"hand_l": P(-0.08, 0.24, 0.85), "hand_r": P(0.38, 0.62, 0.2),
+})
+static var TAG_SWEEP := _with(TAG_DOWN, {
+	"chest": Vector3(22, -10, 0), "hand_l": P(0.33, 0.26, 0.66),
+	"hand_r": P(0.48, 0.65, 0.04),
 })
 static var CATCHER := {
 	"drop": 0.5, "hips": Vector3(10, 0, 0), "chest": Vector3(15, 0, 0), "head": Vector3(-20, 0, 0),
@@ -405,16 +430,32 @@ static var LEAD := {
 	"elbow_l": P(-1, 0, 0), "elbow_r": P(1, 0, 0),
 }
 static var LEAD_SHUFFLE := _with(LEAD, {"drop": 0.2, "foot_l": P(-0.3, 0.12, 0.0), "foot_r": P(0.4, 0.1, 0.0)})
-# Feet first: lead leg straight at the bag, the other tucked under, leaning
-# back with the hands up.
-static var SLIDE_IN := _with(LEAD, {"drop": 0.4, "hips": Vector3(-30, 0, 0), "chest": Vector3(-10, 0, 0), "head": Vector3(20, 0, 0)})
+# Feet first. The sim tracks the runner to the bag, so the hips fall
+# behind his spot and the front cleat reaches that spot, not beyond it.
+static var SLIDE_IN := _with(LEAD, {
+	"drop": 0.32, "shift": P(0, 0, -0.35), "hips": Vector3(-23, 0, 0),
+	"chest": Vector3(-6, 0, 0), "head": Vector3(25, 0, 0),
+	"foot_l": P(-0.08, 0.22, -0.01), "foot_r": P(0.14, 0.1, -0.56),
+	"hand_l": P(-0.41, 1.22, -0.36), "hand_r": P(0.33, 0.72, -0.82),
+})
 static var SLIDE := {
-	"drop": 0.74, "hips": Vector3(-60, 0, 0), "chest": Vector3(-5, 0, 0), "head": Vector3(50, 0, 0),
-	"foot_l": P(-0.05, 0.12, 0.86), "knee_l": P(0, 1, 0),
-	"foot_r": P(0.18, 0.08, 0.3), "knee_r": P(1, 0.4, 0),
-	"hand_l": P(-0.32, 0.95, -0.3), "elbow_l": P(-1, 0, 0),
-	"hand_r": P(0.32, 0.95, -0.3), "elbow_r": P(1, 0, 0),
+	"drop": 0.74, "shift": P(0, 0, -0.83), "hips": Vector3(-58, 0, 0),
+	"chest": Vector3(-5, 0, 0), "head": Vector3(50, 0, 0),
+	"foot_l": P(-0.05, 0.12, -0.05), "knee_l": P(0, 1, 0),
+	"foot_r": P(0.11, 0.1, -0.56), "knee_r": P(1, 0.35, 0),
+	"hand_l": P(-0.32, 0.92, -1.02), "elbow_l": P(-1, 0, 0),
+	"hand_r": P(0.32, 0.3, -1.52), "elbow_r": P(1, 0, 0),
 }
+static var SLIDE_STOP := _with(SLIDE, {
+	"drop": 0.69, "shift": P(0, 0, -0.72), "hips": Vector3(-27, 0, 0),
+	"chest": Vector3(5, 0, 0), "head": Vector3(20, 0, 0),
+	"hand_l": P(-0.35, 0.8, -0.62), "hand_r": P(0.28, 0.18, -1.09),
+})
+static var SLIDE_UP := _with(LEAD, {
+	"drop": 0.48, "shift": P(0, 0, -0.37),
+	"foot_l": P(-0.05, 0.1, -0.05), "foot_r": P(0.2, 0.1, -0.68),
+	"hand_l": P(-0.37, 0.72, 0.15), "hand_r": P(0.35, 0.24, -0.36),
+})
 
 static var MOVES := {
 	"Stance": {"keys": [[0.0, STANCE], [0.9, STANCE_BOB], [1.8, STANCE]], "loop": true},
@@ -435,10 +476,11 @@ static var MOVES := {
 	# by then, up on a knee ~0.65 s later (dive_recovery is 0.7), ready by
 	# 1.2 if nothing else has taken over.
 	"Dive": {"keys": [[0.0, READY], [0.1, DIVE_LOAD], [0.22, DIVE_LAUNCH], [0.32, DIVE], [0.7, DIVE], [0.95, DIVE_KNEE], [1.2, READY]]},
-	"Tag": {"keys": [[0.0, READY], [0.12, TAG_DOWN], [0.35, TAG_DOWN], [0.6, READY]]},
+	"Stretch": {"keys": [[0.0, READY], [0.3, STRETCH_STEP], [STRETCH_CATCH, STRETCH], [0.7, STRETCH], [1.0, GATHER]]},
+	"Tag": {"keys": [[0.0, CATCH_MID], [TAG_TOUCH, TAG_DOWN], [0.65, TAG_SWEEP], [1.0, GATHER]]},
 	"Catcher": {"keys": [[0.0, CATCHER], [1.0, _with(CATCHER, {"drop": 0.52})], [2.0, CATCHER]], "loop": true},
 	"Lead": {"keys": [[0.0, LEAD], [0.5, LEAD_SHUFFLE], [1.0, LEAD]], "loop": true},
-	"Slide": {"keys": [[0.0, SLIDE_IN], [0.2, SLIDE], [1.0, SLIDE]]},
+	"Slide": {"keys": [[0.0, LEAD], [0.15, SLIDE_IN], [0.39, SLIDE], [SLIDE_TOUCH, SLIDE], [0.76, SLIDE_STOP], [0.9, SLIDE_UP], [1.0, LEAD]]},
 }
 
 

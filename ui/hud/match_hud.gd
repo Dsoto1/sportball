@@ -4,8 +4,8 @@ extends Control
 ##   top left: the scorebug (both clubs, runs, inning, count, outs, bases),
 ##     the pitcher's card (today's IP H R BB K and his stamina) and the
 ##     batter's card (season AVG HR RBI and today's hits in at-bats);
-##   top right: a little field with the runners on it and the lead runner's
-##     speed, the steal hint when batting;
+##   top right: base occupancy and lead runner speed between pitches;
+##     live runners, ball, defender and throw orders during the play;
 ##   pitching: the repertoire down the left (key, name, speed), the picked
 ##     pitch's card on the right (velocity, movement, break direction,
 ##     control), the controls under it and the options (pitching change,
@@ -19,6 +19,7 @@ extends Control
 ## SIL OFL). Prompts show the player's own key or button icons (Kenney
 ## Input Prompts, CC0).
 
+const MiniField := preload("res://ui/hud/mini_field.gd")
 const DISPLAY_FONT := MenuStyle.HEAD_FONT
 const PANEL := Color(0.043, 0.122, 0.239, 0.9)
 const PANEL_SOFT := Color(0.043, 0.122, 0.239, 0.78)
@@ -76,6 +77,9 @@ var _bug: ScoreBug
 var _pitcher_card := {}
 var _batter_card := {}
 var _field: MiniField
+var _live_field := false
+var _replay: PanelContainer
+var _replay_label: Label
 # Pitching.
 var _pitch_list: VBoxContainer
 var _pitch_rows: Array = []
@@ -116,10 +120,10 @@ func _ready() -> void:
 	_batter_card = _build_card(Vector2(LEFT, 182), "AT BAT")
 	_field = MiniField.new()
 	_field.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_field.position = Vector2(-240, 18)
-	_field.size = Vector2(216, 176)
 	_field.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_field)
+	_field.set_live(false)
+	_build_replay_badge()
 	_build_pitch_list()
 	_build_pitch_info()
 	_build_controls()
@@ -526,7 +530,7 @@ func show_batting(visible_now: bool, families: Array[PitchFamilyDef] = []) -> vo
 	_batting = visible_now
 	for node: CanvasItem in [_banner["box"], _hitter["box"], _swing_box, _bat_box, _steal_hint]:
 		node.visible = visible_now
-	_batter_card["panel"].visible = not visible_now
+	_batter_card["panel"].visible = not visible_now and not _live_field
 	if visible_now:
 		_families = families
 		_selected = -1
@@ -610,12 +614,71 @@ static func text_color(team: TeamDef) -> Color:
 func show_state(state: MatchState, user_team: int) -> void:
 	_state = state
 	_bug.show_state(state, user_team)
-	_field.set_state(state, _roster, tuning, user_team)
+	if _live_field:
+		return
+	_field.set_state(state, _roster)
 	_show_cards(state)
 	if _pitching:
 		_refresh_pitches()
 	if _batting:
 		_refresh_batting()
+
+
+## The swing readout and player stats give way to the live play. Keep
+## the score and allow the director's play calls (pickoff, out, error).
+func set_live_field(active: bool) -> void:
+	if active == _live_field:
+		return
+	_live_field = active
+	_field.set_live(active)
+	_replay.visible = false
+	_title_up(_matchup.visible or _final.visible or _card_box.visible)
+	if active:
+		if _batting:
+			show_batting(false)
+		if _pitching:
+			show_pitching(false)
+		_clock.visible = false
+		_timing_left = 0.0
+		_timing.modulate.a = 0.0
+		_speed_left = 0.0
+		_speed.modulate.a = 0.0
+		_meter.visible = false
+
+
+func update_live_field(play: LivePlay, live: LiveFielding, ball_pos: Vector3, aim: int, selected_runner: StringName) -> void:
+	if _live_field and not _replay.visible:
+		_field.set_play(play, live, ball_pos, aim, selected_runner)
+
+
+func _build_replay_badge() -> void:
+	_replay = PanelContainer.new()
+	_replay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skin(_replay, GOLD)
+	add_child(_replay)
+	_replay.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_replay.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_replay.offset_right = -24.0
+	_replay.offset_top = 18.0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	_replay.add_child(row)
+	var heading_label := _text(row, Vector2.ZERO, 30, GOLD, true)
+	heading_label.text = "REPLAY"
+	_replay_label = _text(row, Vector2.ZERO, 17)
+	_replay_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_replay.visible = false
+
+
+## The live map would give away the outcome while the scene rewinds.
+func show_field_replay(label: String) -> void:
+	_hide_callout()
+	_field.visible = false
+	_replay_label.text = label
+	_replay.visible = true
+	_replay.reset_size()
+	# A shorter call after a double play keeps the same right margin.
+	_replay.position.x = size.x - 24.0 - _replay.size.x
 
 
 func _show_cards(state: MatchState) -> void:
@@ -832,8 +895,8 @@ func show_final(title: String, teams: Array, rhe: Array, winner: int) -> void:
 
 ## The player cards step aside while a title card is up.
 func _title_up(up: bool) -> void:
-	_pitcher_card["panel"].visible = not up
-	_batter_card["panel"].visible = not up and not _batting
+	_pitcher_card["panel"].visible = not up and not _live_field
+	_batter_card["panel"].visible = not up and not _batting and not _live_field
 
 
 func _hide_callout() -> void:
@@ -1054,75 +1117,6 @@ class BreakGrid extends Control:
 				draw_rect(Rect2(Vector2(x * w + 1, y * h + 1), Vector2(w - 2, h - 2)), MatchHud.GOLD if on else Color(1, 1, 1, 0.1))
 		var c := Vector2((cell.x + 0.5) * w, (cell.y + 0.5) * h)
 		draw_circle(c, 2.5, Color.WHITE)
-
-
-## The little field top right, seen from above with home at the bottom:
-## the outfield fan, the infield dirt and grass, the foul lines, and the
-## bases (gold with a runner on), the lead runner's speed in the corner.
-class MiniField extends Control:
-	var bases: Array[StringName] = [&"", &"", &""]
-	var lead_speed := -1
-	var batting := false
-
-	func set_state(state: MatchState, roster: MatchRoster, _tuning: BaseballTuning, user_team: int) -> void:
-		bases = state.bases.duplicate()
-		lead_speed = -1
-		for b in [2, 1, 0]:
-			if bases[b] != &"" and roster != null:
-				var p := roster.player(bases[b])
-				if p != null:
-					lead_speed = p.speed
-				break
-		batting = state.batting_team() == user_team
-		queue_redraw()
-
-	## A wedge from `home` out to `r` across fair territory.
-	static func _fan(home: Vector2, r: float, steps: int = 24) -> PackedVector2Array:
-		var pts := PackedVector2Array([home])
-		for i in steps + 1:
-			var ang := deg_to_rad(-135.0 + 90.0 * i / steps)
-			pts.append(home + Vector2(cos(ang), sin(ang)) * r)
-		return pts
-
-	func _draw() -> void:
-		MatchHud.draw_hud_panel(self, Rect2(Vector2.ZERO, size), MatchHud.PANEL, MatchHud.RIM)
-		var home := Vector2(size.x * 0.5, size.y - 22.0)
-		var a := 38.0
-		var reach := size.y - 52.0
-		var first := home + Vector2(a, -a)
-		var second := home + Vector2(0, -2.0 * a)
-		var third := home + Vector2(-a, -a)
-		var mid := home + Vector2(0, -a)
-		draw_colored_polygon(_fan(home, reach), Color(0.12, 0.36, 0.18))
-		draw_arc(home, reach - 3.0, deg_to_rad(-135.0), deg_to_rad(-45.0), 24, Color(0.55, 0.4, 0.27), 5.0, true)
-		draw_colored_polygon(_fan(home, a * 2.0 * 1.12), Color(0.66, 0.45, 0.29))
-		var inset := 0.72
-		draw_colored_polygon(PackedVector2Array([mid + (home - mid) * inset, mid + (first - mid) * inset, mid + (second - mid) * inset, mid + (third - mid) * inset]), Color(0.17, 0.46, 0.23))
-		draw_circle(mid + Vector2(0, 2), 5.0, Color(0.66, 0.45, 0.29))
-		for side: float in [-1.0, 1.0]:
-			draw_line(home, home + Vector2(side, -1.0).normalized() * reach, Color(1, 1, 1, 0.85), 1.5, true)
-		draw_polyline(PackedVector2Array([home, first, second, third, home]), Color(1, 1, 1, 0.45), 1.0, true)
-		var spots := [first, second, third]
-		for i in 3:
-			var p: Vector2 = spots[i]
-			var on := bases[i] != &""
-			var k := 9.0 if on else 6.5
-			var d := PackedVector2Array([p + Vector2(0, -k), p + Vector2(k, 0), p + Vector2(0, k), p + Vector2(-k, 0)])
-			draw_colored_polygon(d, MatchHud.GOLD if on else Color.WHITE)
-			if on:
-				var loop := d.duplicate()
-				loop.append(d[0])
-				draw_polyline(loop, MatchHud.NAVY, 1.5, true)
-		draw_colored_polygon(PackedVector2Array([home + Vector2(-5, -3), home + Vector2(5, -3), home + Vector2(5, 2), home + Vector2(0, 5), home + Vector2(-5, 2)]), Color.WHITE)
-		if lead_speed >= 0:
-			var font := MatchHud.DISPLAY_FONT
-			var at := Vector2(size.x - 34.0, size.y - 30.0)
-			draw_circle(at, 17.0, Color(MenuStyle.DEEP, 0.95))
-			draw_arc(at, 17.0, 0.0, TAU, 28, MatchHud.GOLD, 2.0, true)
-			var t := str(lead_speed)
-			var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-			draw_string(font, at + Vector2(-w * 0.5, 7), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
-			draw_string(MenuStyle.body(700), at + Vector2(-11, -21), "SPD", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, MatchHud.GOLD)
 
 
 ## The scorebug (the reference's HUD snippet): both clubs with their color

@@ -7,7 +7,7 @@ extends Node3D
 ## Gameplay decides where everyone is; this only picks a clip per pose,
 ## matches run cycles to speed and keeps the glove on the hand. Visual only.
 
-enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY }
+enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH, SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY, STRETCH }
 
 const BODY := preload("res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb")
 ## The player's body: Quaternius Universal Base Characters (CC0), on the
@@ -80,7 +80,7 @@ const READY_BLEND := 0.35
 const BUILD := Vector3(1.15, 1.08, 1.15)
 ## Ground speed (m/s) the jog and sprint cycles are animated at.
 ## Moves that play once and hold their last frame, by pose.
-const ONE_SHOTS := {Pose.TAG: "Tag", Pose.SLIDE: "Slide", Pose.SCOOP: "Scoop", Pose.CATCH_HIGH: "Catch_High", Pose.DIVE: "Dive", Pose.CATCH: "Catch"}
+const ONE_SHOTS := {Pose.SCOOP: "Scoop", Pose.CATCH_HIGH: "Catch_High", Pose.DIVE: "Dive", Pose.CATCH: "Catch"}
 const JOG_SPEED := 3.6
 ## How fast a body turns to face where it runs or the ball (rad/s).
 const TURN_RATE := 9.0
@@ -489,14 +489,52 @@ func reset_pose() -> void:
 	_play(_idle_clip(), 1.0, 0.0)
 
 
-## World position of the glove (where a held ball is drawn).
+## World position of the glove hand's wrist.
 func hand_position() -> Vector3:
 	return _hand.global_position
 
 
+## A tag or stretch can move the mitt quickly. Read the newly posed bone
+## directly, before BoneAttachment3D catches up at the end of the frame.
+func glove_position() -> Vector3:
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand.bone_idx) * _glove.position
+
+
+## A field replay needs only the actor's place, body offsets and current clip.
+## The look and handedness stay the same until the next pitch.
+func replay_sample() -> Dictionary:
+	return {
+		"transform": transform, "visible": visible, "body": _model.transform,
+		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
+	}
+
+
+## Seek the clip directly. Calling animate would kick up another cloud of
+## dust or restart the stride when replaying a slide or dive.
+func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
+	var frame := a if weight < 0.5 else b
+	visible = frame["visible"]
+	transform = (a["transform"] as Transform3D).interpolate_with(b["transform"], weight)
+	_model.transform = (a["body"] as Transform3D).interpolate_with(b["body"], weight)
+	_pose = frame["pose"]
+	var clip: StringName = frame["clip"]
+	var at: float = frame["time"]
+	if a["clip"] == b["clip"]:
+		var start: float = a["time"]
+		var end: float = b["time"]
+		var anim := _player.get_animation(clip)
+		if anim.loop_mode == Animation.LOOP_LINEAR and end < start:
+			# Interpolate a running stride through its loop point.
+			at = fposmod(lerpf(start, end + anim.length, weight), anim.length)
+		else:
+			at = lerpf(start, end, weight)
+	_play(clip, 0.0, 0.0)
+	_player.seek(at, true)
+
+
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds
-## a side-to-side feint; progress scrubs the timed moves: THROW, SWING and
-## APPROACH 0..1, PITCH 0..BaseballMoves.PITCH_LENGTH (release at 1).
+## a side-to-side feint; progress scrubs the timed moves from 0 to 1,
+## except PITCH which continues through BaseballMoves.PITCH_LENGTH.
 func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, progress: float = 0.0) -> void:
 	_clock += delta
 	var fresh := pose != _pose
@@ -518,6 +556,12 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_scrub("Throw", progress, 1.0)
 		Pose.RELAY:
 			_scrub("Relay", progress, 1.0)
+		Pose.STRETCH:
+			_scrub("Stretch", progress, 1.0)
+		Pose.TAG:
+			_scrub("Tag", progress, 1.0)
+		Pose.SLIDE:
+			_scrub("Slide", progress, 1.0)
 		Pose.SWING:
 			if BaseballMoves.has_mocap():
 				var sw := BaseballMoves.swing_for(style)
@@ -576,7 +620,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				_play(BaseballMoves.clip("Bunt", _lefty), 1.6)
 		Pose.LEAD:
 			_play(BaseballMoves.clip("Lead", _lefty), 1.0)
-		Pose.TAG, Pose.SLIDE, Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE, Pose.CATCH:
+		Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE, Pose.CATCH:
 			if fresh:
 				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), 1.0, BLEND, true)
 		Pose.DOWN:

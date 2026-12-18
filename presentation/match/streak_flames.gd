@@ -25,6 +25,12 @@ func _init() -> void:
 	set_level(0)
 
 
+func _ready() -> void:
+	# World-space particles need a valid global transform before emitting.
+	_fire.emitting = lit()
+	_embers.emitting = lit()
+
+
 ## Lights the flames for a streak of `streak` hits (out below HOT_FROM).
 ## `extent`: half length of the burning part (along Z, round this node's
 ## origin; 0 = a ball of fire), `size` scales it.
@@ -40,7 +46,7 @@ func set_level(streak: int, extent: float = 0.0, size: float = 1.0) -> void:
 			p.emission_sphere_radius = 0.05 * size
 		p.scale_amount_min = (0.35 if p == _fire else 0.12) * size
 		p.scale_amount_max = (0.75 if p == _fire else 0.25) * size
-		if p.emitting != on:
+		if p.is_inside_tree() and p.emitting != on:
 			p.emitting = on
 	_fire.amount = 80 if level >= 2 else 48
 	_fire.color_ramp = _ramp(level >= 2)

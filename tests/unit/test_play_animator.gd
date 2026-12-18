@@ -1,5 +1,5 @@
 extends TestCase
-## Presentation cues for live plays (no nodes needed).
+## Presentation cues for live plays.
 
 
 func _fielded(point: Vector3, time: float, in_air: bool = false) -> FieldingResult:
@@ -121,6 +121,95 @@ func test_runner_slides_into_a_close_play() -> void:
 		if r.state == LivePlay.State.RUNNING and anim.runner_cue(play, r)["pose"] == ActorView.Pose.SLIDE:
 			slid = true
 	check(slid, "runner from first slides into second on a close play")
+
+
+func test_force_stretches_to_the_throw_and_gathers_after_contact() -> void:
+	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
+	var start := Vector3(-9, 0, -34)
+	var play := LivePlay.new([&"", &"", &""], &"bat", 2, -6.0, traj, _fielded(start, 1.0), tuning(), true)
+	var anim := PlayAnimator.new()
+	var reached := false
+	while not play.is_done():
+		play.step(tuning().sim_play_step)
+		anim.update(play)
+		if play.ball == LivePlay.Ball.FLIGHT and anim.stretch_cover == 1:
+			reached = true
+			check_eq(anim.stretch_target, start, "extends toward the shortstop")
+			check(anim.stretch_progress < BaseballMoves.STRETCH_CATCH, "still reaching before contact")
+		check(anim.runner_cue(play, play.runner(&"bat"))["pose"] != ActorView.Pose.SLIDE, "batter runs through first")
+	check(reached, "first baseman stretches for a force")
+	check_near(anim.stretch_progress, BaseballMoves.STRETCH_CATCH, 0.04, "fully extended on the catch")
+	anim.update(play, play.time + 0.15)
+	check(anim.stretch_progress > BaseballMoves.STRETCH_CATCH, "gathers even when the inning has ended")
+	anim.update(play, play.time + PlayAnimator.STRETCH_GATHER + 0.1)
+	check_eq(anim.stretch_cover, -1, "back to ready")
+
+
+func test_batter_sprints_past_first_whether_safe_or_out() -> void:
+	for margin: float in [-0.08, 0.08]:
+		var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
+		var f := _fielded(Vector3(-9, 0, -34), 1.0)
+		var play := LivePlay.new([&"", &"", &""], &"bat", 2, -6.0, traj, f, tuning(), true)
+		var anim := PlayAnimator.new()
+		var r := play.runner(&"bat")
+		var dt := tuning().sim_play_step
+		while play.ball != LivePlay.Ball.FLIGHT and not play.is_done():
+			play.step(dt)
+		r.s = LivePlay.BASE - r.speed * (play.flight["arrival"] - play.time + margin)
+		while r.state == LivePlay.State.RUNNING and not play.is_done():
+			play.step(dt)
+			anim.update(play)
+		check_eq(r.state, LivePlay.State.OUT if margin > 0.0 else LivePlay.State.ON_BASE, "close first-base call")
+		var at_call := anim.runner_cue(play, r)
+		check_eq(at_call["pose"], ActorView.Pose.RUN, "stride continues through the call")
+		var called_at := play.time
+		while not play.is_done() and play.time < called_at + 0.2:
+			play.step(dt)
+			anim.update(play)
+		anim.update(play, called_at + 0.2)
+		var after := anim.runner_cue(play, r)
+		var pos := play.runner_position(r) + (after["offset"] as Vector3)
+		check(pos.length() > LivePlay.BASE, "runs through first")
+		check(after["speed"] > 0.0 and after["speed"] < r.speed, "eases up beyond the bag")
+
+
+func test_steal_synchronises_a_slide_and_swipe_on_both_sides_of_the_call() -> void:
+	for margin: float in [-0.08, 0.08]:
+		var play := LivePlay.steal_play([&"r1", &"", &""], {1: 3.0}, 2, tuning())
+		play.human_defense = true
+		var anim := PlayAnimator.new()
+		var dt := tuning().sim_play_step
+		play.step(dt, {"throw": 2})
+		while play.ball != LivePlay.Ball.FLIGHT and not play.is_done():
+			play.step(dt)
+		var r := play.runner(&"r1")
+		# Put the foot just ahead of, then just behind, the catch.
+		r.s = 2.0 * LivePlay.BASE - r.speed * (play.flight["arrival"] - play.time + margin)
+		var lowering := false
+		var direction := FieldLayout.base_position(1).direction_to(FieldLayout.base_position(2))
+		while play.ball == LivePlay.Ball.FLIGHT:
+			play.step(dt)
+			anim.update(play)
+			check_eq(anim.stretch_cover, -1, "a steal requires a tag")
+			if anim.holder_pose == ActorView.Pose.TAG and anim.holder_progress > 0.0 and anim.holder_progress < BaseballMoves.TAG_TOUCH:
+				lowering = true
+		check(lowering, "glove drops toward the incoming runner")
+		check_near(anim.holder_progress, BaseballMoves.TAG_TOUCH, 0.04, "swipe meets the throw")
+		check_eq(r.state, LivePlay.State.OUT if margin > 0.0 else LivePlay.State.ON_BASE, "call from the sim")
+		var cue := anim.runner_cue(play, r)
+		check(cue["visible"] and cue["pose"] == ActorView.Pose.SLIDE, "slide continues through the call")
+		check((cue["direction"] as Vector3).dot(direction) > 0.99, "stays feet first after stopping")
+		check(cue["progress"] >= BaseballMoves.SLIDE_TOUCH, "cleat extended")
+		while not play.is_done():
+			play.step(dt)
+			anim.update(play)
+		anim.update(play, play.time + PlayAnimator.DOWN_TIME + 0.1)
+		check(anim.holder_pose != ActorView.Pose.TAG, "swipe finishes after the call")
+		cue = anim.runner_cue(play, r)
+		if margin < 0.0:
+			check(cue["visible"] and cue["pose"] == ActorView.Pose.IDLE, "safe runner stands")
+		else:
+			check(not cue["visible"], "out runner leaves")
 
 
 func test_fielders_take_a_first_step_then_run_flat_out() -> void:

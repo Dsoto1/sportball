@@ -6,7 +6,12 @@ extends RefCounted
 ## here feeds back into the play. Pure (no nodes), so it can be tested.
 
 const DOWN_TIME := 0.9
-const TAG_TIME := 0.35
+const TAG_TIME := 0.36
+const TAG_LEAD := 0.13
+const STRETCH_LEAD := 0.35
+const STRETCH_GATHER := 0.24
+## A batter decelerates beyond first over about two metres.
+const BRAKE_TIME := 0.5
 ## The throw: the arm comes through over ARM_TIME up to the ball leaving
 ## (set and cocked before that), then follows through.
 const ARM_TIME := 0.25
@@ -15,6 +20,7 @@ const FOLLOW_TIME := 0.35
 const RELAY_WINDOW := 0.2
 const SLIDE_DISTANCE := 4.5
 const SLIDE_BALL_RANGE := 6.0
+const SLIDE_RECOVERY := 0.48
 const RUNDOWN_RANGE := 12.0
 const JUKE_RANGE := 6.0
 ## The fielder making the play shows how he gets the ball this long before
@@ -30,6 +36,11 @@ var holder_cover := -1
 var holder_pose := ActorView.Pose.IDLE
 var holder_progress := 0.0
 var holder_speed := 0.0
+var tag_target := Vector3.ZERO
+## The cover extending toward a throw, including a moment to gather it.
+var stretch_cover := -1
+var stretch_progress := 0.0
+var stretch_target := Vector3.ZERO
 ## Set while a throw animation plays on the actor who let it go.
 var thrower_cover := -2
 var thrower_progress := 0.0
@@ -40,11 +51,14 @@ var thrower_relay := false
 var rundown_runner: StringName = &""
 
 var _event_cursor := 0
-var _last_s := {}
 var _last_dir := {}
 var _turn_until := {}
 var _in_rundown := {}
-var _tag_until := -INF
+var _slides := {}
+var _first_call := INF
+var _tag_at := -INF
+var _stretch_at := -INF
+var _now := 0.0
 var _throw_release := -INF
 var _caught_at := -INF
 var _caught_cover := -2
@@ -52,23 +66,48 @@ var _last_holder_pos := Vector3.ZERO
 var _last_time := 0.0
 
 
-## Cue for one runner: {pose, speed, juke, visible}.
+## The runner faces the direction he slid even after his cleat reaches
+## the bag. A scorer stays in the shot long enough to see him touch home.
 func runner_cue(play: LivePlay, r: LivePlay.Runner) -> Dictionary:
-	var cue := {"pose": ActorView.Pose.IDLE, "speed": 0.0, "juke": false, "visible": true}
+	var visible := maxf(play.time, _now) - r.out_time < DOWN_TIME
+	var cue := {"pose": ActorView.Pose.IDLE, "speed": 0.0, "juke": false, "visible": visible, "progress": 0.0}
+	if r.is_batter and r.target == FieldLayout.FIRST and is_finite(_first_call):
+		# Even on a force out he runs through the bag. Coast to a stop
+		# after crossing it, staying on the foul side of the first baseman.
+		var elapsed := maxf(_now - _first_call, 0.0)
+		var crossing := maxf(LivePlay.BASE - r.s, 0.0) / r.speed
+		var braking := clampf(elapsed - crossing, 0.0, BRAKE_TIME)
+		var distance := r.speed * (minf(elapsed, crossing) + braking * (1.0 - 0.5 * braking / BRAKE_TIME))
+		var direction := FieldLayout.base_position(FieldLayout.FIRST).normalized()
+		cue["speed"] = r.speed * (1.0 - braking / BRAKE_TIME)
+		cue["pose"] = ActorView.Pose.RUN if cue["speed"] > 0.8 else ActorView.Pose.IDLE
+		cue["direction"] = direction
+		cue["offset"] = direction * distance + direction.cross(Vector3.UP) * minf(0.25 * distance, 0.4)
+		return cue
+	if _slides.has(r.id):
+		var slide: Dictionary = _slides[r.id]
+		var elapsed := _now - float(slide["stop"])
+		if elapsed < SLIDE_RECOVERY or r.state == LivePlay.State.OUT:
+			var gap := absf(r.target * LivePlay.BASE - r.s)
+			var progress := BaseballMoves.SLIDE_TOUCH * (1.0 - gap / SLIDE_DISTANCE)
+			if elapsed >= 0.0:
+				var rise := minf(elapsed / SLIDE_RECOVERY, 0.36 if r.state == LivePlay.State.OUT else 1.0)
+				progress = lerpf(BaseballMoves.SLIDE_TOUCH, 1.0, rise)
+			cue["pose"] = ActorView.Pose.SLIDE
+			cue["progress"] = progress
+			cue["direction"] = slide["direction"]
+			return cue
 	match r.state:
 		LivePlay.State.SCORED:
 			cue["visible"] = false
 		LivePlay.State.OUT:
 			cue["pose"] = ActorView.Pose.DOWN
-			cue["visible"] = play.time - r.out_time < DOWN_TIME
 		LivePlay.State.RUNNING:
 			var paused := play.time < r.go_time
 			var turning: bool = play.time < float(_turn_until.get(r.id, -INF))
-			cue["speed"] = 0.0 if paused else play.tuning.runner_speed
+			cue["speed"] = 0.0 if paused else r.speed
 			if turning:
 				cue["pose"] = ActorView.Pose.TURN
-			elif _sliding(play, r):
-				cue["pose"] = ActorView.Pose.SLIDE
 			elif paused and r.is_batter:
 				# The batter holds his finish a beat before he drops the bat
 				# and runs.
@@ -80,28 +119,39 @@ func runner_cue(play: LivePlay, r: LivePlay.Runner) -> Dictionary:
 	return cue
 
 
-## Advances the animator's memory to the play's current time.
-func update(play: LivePlay) -> void:
+## After the final out the sim stops but the glove and runner finish the
+## move. Only those follow-throughs read the view's clock.
+func update(play: LivePlay, view_time: float = 0.0) -> void:
+	_now = maxf(play.time, view_time) if play.is_done() else play.time
 	var dt := maxf(play.time - _last_time, 0.0)
 	_last_time = play.time
 	while _event_cursor < play.events.size():
 		var e: Dictionary = play.events[_event_cursor]
 		_event_cursor += 1
+		if e["type"] in ["out", "safe"] and e["runner"] == play.batter_id and e["base"] == FieldLayout.FIRST:
+			if e["type"] == "safe" or e["kind"] == PlayOutcome.OUT_FORCE:
+				_first_call = play.time
 		match e["type"]:
 			"throw_caught":
 				_caught_at = play.time
 				_caught_cover = e["base"]
 				holder_cover = e["base"]
 			"throw":
+				_tag_at = -INF
+				stretch_cover = -1
 				thrower_cover = holder_cover
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
 				thrower_relay = thrower_cover == _caught_cover and play.time - _caught_at < RELAY_WINDOW
 			"out":
 				if e["kind"] == PlayOutcome.OUT_TAG:
-					_tag_until = play.time + TAG_TIME
+					var tagged := play.runner(e["runner"])
+					tag_target = play.runner_position(tagged)
+					_tag_at = tagged.out_time
 			"rundown":
 				_in_rundown[e["runner"]] = true
 	for r in play.runners:
+		if r.is_batter and r.target != FieldLayout.FIRST:
+			_first_call = INF
 		var s := r.s
 		var dir := signf(r.target * LivePlay.BASE - s)
 		var last_dir: float = _last_dir.get(r.id, dir)
@@ -109,7 +159,15 @@ func update(play: LivePlay) -> void:
 			_turn_until[r.id] = play.time + play.tuning.runner_reverse_time
 		if dir != 0.0:
 			_last_dir[r.id] = dir
-		_last_s[r.id] = s
+		if _slides.has(r.id):
+			var slide: Dictionary = _slides[r.id]
+			if slide["base"] != r.target or (r.state == LivePlay.State.RUNNING and is_finite(slide["stop"])):
+				_slides.erase(r.id)
+			elif r.state != LivePlay.State.RUNNING and not is_finite(slide["stop"]):
+				slide["stop"] = play.time
+		if r.state == LivePlay.State.RUNNING and play.time >= r.go_time and not _slides.has(r.id) and _sliding(play, r):
+			var dir_to_base := play.runner_position(r).direction_to(FieldLayout.base_position(r.target))
+			_slides[r.id] = {"base": r.target, "direction": dir_to_base, "stop": INF}
 		if r.state != LivePlay.State.RUNNING:
 			_in_rundown.erase(r.id)
 	rundown_runner = &""
@@ -124,18 +182,78 @@ func update(play: LivePlay) -> void:
 	holder_cover = play.holder_cover if play.ball == LivePlay.Ball.HELD else holder_cover
 	holder_speed = 0.0 if dt <= 0.0 else play.holder_pos.distance_to(_last_holder_pos) / dt
 	_last_holder_pos = play.holder_pos
-	if play.time < _tag_until:
+	holder_progress = 0.0
+	_prepare_receive(play)
+	if _now - _tag_at < TAG_TIME:
+		holder_pose = ActorView.Pose.TAG
+		if _now < _tag_at:
+			holder_progress = BaseballMoves.TAG_TOUCH * clampf(1.0 + (_now - _tag_at) / TAG_LEAD, 0.0, 1.0)
+		else:
+			holder_progress = lerpf(BaseballMoves.TAG_TOUCH, 1.0, (_now - _tag_at) / TAG_TIME)
+	elif _anticipate_tag(play):
 		holder_pose = ActorView.Pose.TAG
 	elif play.ball == LivePlay.Ball.HELD and holder_speed > 0.5:
 		holder_pose = ActorView.Pose.CHASE
 	else:
 		holder_pose = ActorView.Pose.IDLE
 	if thrower_relay:
-		thrower_progress = relay_progress(play.time - _throw_release, _throw_release - _caught_at)
+		thrower_progress = relay_progress(_now - _throw_release, _throw_release - _caught_at)
 	else:
-		thrower_progress = throw_progress(play.time - _throw_release)
-	if play.time - _throw_release > FOLLOW_TIME:
+		thrower_progress = throw_progress(_now - _throw_release)
+	if _now - _throw_release > FOLLOW_TIME:
 		thrower_cover = -2
+
+
+## A force or retouch is a race to the bag. Stay anchored and stretch
+## toward a clean throw. On a close tag play, lower the glove to receive
+## it on the runner's side, even when the throw will be a fraction late.
+func _prepare_receive(play: LivePlay) -> void:
+	if play.ball == LivePlay.Ball.FLIGHT:
+		var base: int = play.flight["base"]
+		var arrival: float = play.flight["arrival"]
+		if base == LivePlay.CUTOFF or play.flight.get("wild", false) or arrival - play.time > STRETCH_LEAD:
+			return
+		for r in play.runners:
+			if r.target != base or r.state != LivePlay.State.RUNNING:
+				continue
+			if r.must_retouch or play.forced_now(r, base):
+				stretch_cover = base
+				stretch_target = play.flight["from"]
+				_stretch_at = arrival
+				break
+			var to_bag := play.runner_eta(r, base)
+			if absf(to_bag - (arrival - play.time)) <= play.tuning.tag_reach / r.speed:
+				tag_target = play.runner_position(r)
+				_tag_at = arrival
+				break
+	if stretch_cover < 0:
+		return
+	var since := _now - _stretch_at
+	if since > STRETCH_GATHER or (play.ball == LivePlay.Ball.HELD and holder_speed > 0.5 and _caught_at < play.time):
+		stretch_cover = -1
+	elif since < 0.0:
+		stretch_progress = BaseballMoves.STRETCH_CATCH * clampf(1.0 + since / STRETCH_LEAD, 0.0, 1.0)
+	else:
+		stretch_progress = lerpf(BaseballMoves.STRETCH_CATCH, 1.0, since / STRETCH_GATHER)
+
+
+## With the ball already in hand, start reaching before the runner is
+## in range. A tag right on the catch goes straight to the contact key.
+func _anticipate_tag(play: LivePlay) -> bool:
+	if play.ball != LivePlay.Ball.HELD or play.is_done() or play.time < play.busy_until:
+		return false
+	for r in play.runners:
+		if r.state != LivePlay.State.RUNNING or play.forced_now(r, r.target) or r.must_retouch:
+			continue
+		var at := play.runner_position(r)
+		var reach := play.tuning.tag_reach
+		var remaining := at.distance_to(play.holder_pos) - reach
+		if remaining > r.speed * TAG_LEAD or (play.holder_pos - at).dot(FieldLayout.base_position(r.target) - at) <= 0.0:
+			continue
+		tag_target = at
+		holder_progress = BaseballMoves.TAG_TOUCH * clampf(1.0 - remaining / (r.speed * TAG_LEAD), 0.0, 1.0)
+		return true
+	return false
 
 
 ## How the fielder making the play takes the ball: dive, high catch or
@@ -183,12 +301,13 @@ func rundown_active() -> bool:
 ## Runners slide when the ball is about to beat them to a close bag.
 func _sliding(play: LivePlay, r: LivePlay.Runner) -> bool:
 	var to_bag := absf(r.target * LivePlay.BASE - r.s)
-	if to_bag > SLIDE_DISTANCE or r.target == r.start_base and not r.must_retouch:
+	# The batter runs through first. A pickoff or a retouch goes back in low.
+	if to_bag > SLIDE_DISTANCE or (r.is_batter and r.target == FieldLayout.FIRST):
 		return false
 	var bag := FieldLayout.base_position(r.target)
 	match play.ball:
 		LivePlay.Ball.HELD:
 			return play.holder_pos.distance_to(bag) < SLIDE_BALL_RANGE
 		LivePlay.Ball.FLIGHT:
-			return play.flight["base"] == r.target
+			return play.flight["base"] == r.target and not play.flight.get("wild", false)
 	return false

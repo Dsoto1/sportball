@@ -35,6 +35,10 @@ var _camera: Camera3D
 var _camera_mode := CameraMode.BAT
 var _ball: MeshInstance3D
 var _ball_shadow: MeshInstance3D
+const FieldBallCue := preload("res://presentation/match/field_ball_cue.gd")
+const BALL_SHADOW := Color(0, 0, 0, 0.45)
+const FIELD_SHADOW := Color(0, 0, 0, 0.8)
+var _field_ball_cue: FieldBallCue
 var _fielders: Array[ActorView] = []
 ## Green ring on the base the stick is aiming a throw at.
 var _throw_target: MeshInstance3D
@@ -89,7 +93,7 @@ const FOCUS_EASE := 0.28
 const FIRST_STEP := 0.35
 const COVER_HURRY := 1.15
 ## A throw's receiver shows his glove this long before it arrives (s).
-const RECEIVE_LEAD := 0.35
+const RECEIVE_LEAD := PlayAnimator.STRETCH_LEAD
 ## The fielder with the ball closes on where the play holds it at up to
 ## this (m/s).
 const HOLDER_CATCH_UP := 12.0
@@ -252,6 +256,7 @@ var reduce_flashes := false:
 var fx: MatchFx
 var _batting_color := Color.WHITE
 var _animator := PlayAnimator.new()
+var _replay := preload("res://presentation/match/close_play_replay.gd").new()
 var _last_actor_pos := {}
 var _rundown_focus := Vector3.ZERO
 var _rundown_zoom := false
@@ -283,7 +288,9 @@ func setup(p_tuning: BaseballTuning) -> void:
 	ball_mat.shader = BALL_SHADER
 	_ball.material_override = ball_mat
 	_wear_ball_model()
-	_ball_shadow = _disc(0.07, Color(0, 0, 0, 0.45))
+	_ball_shadow = _disc(0.07, BALL_SHADOW)
+	_field_ball_cue = FieldBallCue.new()
+	add_child(_field_ball_cue)
 	for id in tuning.fielder_ids:
 		var actor := ActorView.new()
 		add_child(actor)
@@ -301,6 +308,8 @@ const CAMERA_FOV := {CameraMode.BAT: 42.0, CameraMode.PITCH: 23.0, CameraMode.FI
 
 
 func set_camera_mode(mode: CameraMode) -> void:
+	if mode != CameraMode.FIELD:
+		clear_field_ball()
 	_camera_mode = mode
 	_field_cut_at = -1.0
 	if mode == CameraMode.FIELD or mode == CameraMode.FLIGHT:
@@ -605,6 +614,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	_pitch_u = -1.0
 	_contact_tier = 0
 	_ball_flames.set_level(0)
+	clear_field_ball()
 	_pitch_trail.hide_trail()
 	batter.style = BattingStyles.for_player(hitter)
 	_swing_profile = PlayerSwing.for_player(hitter, batter.style)
@@ -1133,7 +1143,89 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 			if advance["runner_id"] == _batter_id:
 				actor.position = _batter_merge(t, actor.position)
 			actor.animate(ActorView.Pose.RUN, get_process_delta_time(), tuning.runner_speed * 0.7)
-	_animate_play(play, fielding, holder, covers, cutoff)
+	_animate_play(play, fielding, holder, covers, cutoff, live, t)
+	# Track the ball after animation has placed it in a hand or glove.
+	if play != null and _camera_mode == CameraMode.FIELD:
+		if secured:
+			# Clear the names around a contested bag before the throw
+			# arrives. A long runner name can cover both glove and ball.
+			var target: Vector3 = play.flight["to"] if play.ball == LivePlay.Ball.FLIGHT else play.holder_pos
+			for fielder in _fielders:
+				fielder.set_tag_visible(fielder.position.distance_to(target) > 6.0)
+			for runner: ActorView in _runners.values():
+				runner.set_tag_visible(runner.position.distance_to(target) > 6.0)
+		track_field_ball(play.time, FieldBallCue.tracks(play), play.legs.size())
+	else:
+		clear_field_ball()
+
+
+func record_field_frame(t: float, play: LivePlay) -> void:
+	if play.ball == LivePlay.Ball.LOOSE:
+		return
+	if _replay.actors.is_empty():
+		_replay.actors.append_array(_fielders)
+		_replay.actors.append_array(_runners.values())
+	_replay.record(t, play, _ball.position, FieldBallCue.tracks(play))
+
+
+func begin_close_replay() -> bool:
+	if not _replay.begin(_camera):
+		return false
+	_control_ring.visible = false
+	_landing_hint.visible = false
+	_throw_target.visible = false
+	_ball_flames.visible = false
+	clear_field_ball()
+	play_replay_frame(0.0)
+	return true
+
+
+func replay_label() -> String:
+	return _replay.label
+
+
+func play_replay_frame(elapsed: float) -> bool:
+	var frame := _replay.sample(elapsed)
+	if frame.is_empty():
+		return false
+	_ball.position = frame["ball"]
+	_size_ball()
+	_update_shadow()
+	track_field_ball(frame["t"], frame["tracking"], frame["leg"])
+	return true
+
+
+func clear_replay() -> void:
+	if _replay.active:
+		_ball_flames.visible = true
+		_cut_now = true
+	_replay.clear()
+
+
+## Field coordinates of the ball as drawn, including pickup and release.
+func field_ball_position() -> Vector3:
+	return _ball.position
+
+
+## Only loose balls and released throws need the field cue. The play clock
+## also lets a replay run the same path at any speed.
+func track_field_ball(t: float, airborne_or_loose: bool, leg: int = 0) -> void:
+	if not airborne_or_loose:
+		clear_field_ball()
+		return
+	if not _field_ball_cue.visible:
+		(_ball_shadow.material_override as StandardMaterial3D).albedo_color = FIELD_SHADOW
+	var scale_x := _ball.scale.x * 2.1
+	_ball_shadow.scale = Vector3(scale_x, 1.0, scale_x)
+	_field_ball_cue.track(t, _ball.global_position, BALL_RADIUS * _ball.scale.x, leg)
+
+
+func clear_field_ball() -> void:
+	if _field_ball_cue == null or not _field_ball_cue.visible:
+		return
+	_field_ball_cue.clear()
+	(_ball_shadow.material_override as StandardMaterial3D).albedo_color = BALL_SHADOW
+	_ball_shadow.scale = Vector3(_ball.scale.x, 1.0, _ball.scale.x)
 
 
 ## Meters a fielder has run `since` seconds after his first step: up to
@@ -1182,18 +1274,22 @@ func _chase_position(start: Vector3, fielding: FieldingResult, since: float, spe
 
 
 ## Poses every body for this frame and puts a held ball in the glove.
-func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers: Dictionary, cutoff: int) -> void:
+func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers: Dictionary, cutoff: int, live: LiveFielding, t: float) -> void:
 	var delta := maxf(get_process_delta_time(), 1.0 / 240.0)
 	if play == null:
 		return
-	_animator.update(play)
+	_animator.update(play, t)
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
+	var stretching: int = covers.get(_animator.stretch_cover, -1)
 	# Whoever a throw is coming to gives a target with his glove as it
 	# arrives.
 	var receiver := -1
 	if play.ball == LivePlay.Ball.FLIGHT and not play.flight.get("wild", false) \
 			and play.time > float(play.flight["arrival"]) - RECEIVE_LEAD:
 		receiver = _actor_for_cover(int(play.flight["base"]), fielding, covers, cutoff)
+	var tagging := -1
+	if _animator.holder_pose == ActorView.Pose.TAG:
+		tagging = receiver if play.ball == LivePlay.Ball.FLIGHT else holder
 	for i in _fielders.size():
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
@@ -1203,14 +1299,29 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		# runs, anyone else watches the ball.
 		if i == thrower and play.ball == LivePlay.Ball.FLIGHT:
 			actor.turn_toward(play.flight["to"], delta, ActorView.TURN_RATE * 2.0)
+		elif i == tagging:
+			actor.turn_toward(_animator.tag_target, delta, ActorView.TURN_RATE * 3.0)
+		elif i == stretching:
+			actor.turn_toward(_animator.stretch_target, delta, ActorView.TURN_RATE * 2.0)
 		elif moved > FACE_RUN_SPEED:
 			actor.turn_toward(actor.position + step, delta)
 		elif i != holder:
 			actor.turn_toward(_ball.position, delta)
-		var catch_pose := PlayAnimator.catch_pose(play.time, fielding) if i == fielding.fielder_index else -1
+		# A human can change course, miss a dive or let a teammate take it.
+		# Don't act out the projected catch while the ball is still loose.
+		var catch_pose := -1
+		if live != null and not live.is_secured():
+			if live.is_diving(i):
+				catch_pose = ActorView.Pose.DIVE
+		elif i == fielding.fielder_index:
+			catch_pose = PlayAnimator.catch_pose(play.time, fielding)
 		if i == thrower:
 			var throw_pose := ActorView.Pose.RELAY if _animator.thrower_relay else ActorView.Pose.THROW
 			actor.animate(throw_pose, delta, 0.0, false, _animator.thrower_progress)
+		elif i == tagging:
+			actor.animate(ActorView.Pose.TAG, delta, 0.0, false, _animator.holder_progress)
+		elif i == stretching:
+			actor.animate(ActorView.Pose.STRETCH, delta, 0.0, false, _animator.stretch_progress)
 		elif i == receiver:
 			actor.animate(ActorView.Pose.CATCH, delta)
 		elif catch_pose >= 0:
@@ -1219,12 +1330,18 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.animate(_animator.holder_pose, delta, _animator.holder_speed)
 		else:
 			actor.animate(ActorView.Pose.RUN if moved > 0.8 else ActorView.Pose.IDLE, delta, moved)
-	if holder >= 0 and play.ball == LivePlay.Ball.HELD:
-		_ball.position = _fielders[holder].hand_position()
+	if holder >= 0 and play.ball == LivePlay.Ball.HELD and not play.is_bobbling():
+		_ball.position = _fielders[holder].glove_position()
 		_update_shadow()
 	elif thrower >= 0 and play.ball == LivePlay.Ball.FLIGHT and play.time < play.flight["release"]:
 		# Out of the glove into the throwing hand as he sets to throw.
 		_ball.position = _fielders[thrower].ball_position()
+		_update_shadow()
+	elif receiver >= 0 and (receiver == stretching or receiver == tagging):
+		# The throw meets a reaching or swiping glove short of the bag.
+		var target := ThrowModel.position_at(play.flight["from"], play.flight["to"], 1.0, tuning)
+		var remaining := float(play.flight["arrival"]) - play.time
+		_ball.position += (_fielders[receiver].glove_position() - target) * (1.0 - smoothstep(0.0, 0.12, remaining))
 		_update_shadow()
 	for r in play.runners:
 		var actor: ActorView = _runners.get(r.id)
@@ -1234,7 +1351,11 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		actor.visible = cue["visible"]
 		if r.id == _batter_id and _batter_holding:
 			continue
-		actor.animate(cue["pose"], delta, cue["speed"], cue["juke"])
+		if cue.has("offset"):
+			actor.position += cue["offset"]
+		if cue.has("direction"):
+			actor.face(actor.position + cue["direction"])
+		actor.animate(cue["pose"], delta, cue["speed"], cue["juke"], cue["progress"])
 	_rundown_zoom = _animator.rundown_active()
 	if _rundown_zoom:
 		var r := play.runner(_animator.rundown_runner)
@@ -1276,7 +1397,7 @@ func clear_debug_play() -> void:
 
 
 func _process(delta: float) -> void:
-	if _camera == null:
+	if _camera == null or _replay.active:
 		return
 	_view_clock += delta
 	_size_ball()

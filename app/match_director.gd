@@ -38,6 +38,7 @@ const HOME_RUN_SHOW := 6.5
 const CROWD := {&"strikeout": 0.3, &"single": 0.45, &"double": 0.65, &"triple": 0.8, &"home_run": 1.0,
 	&"inside_the_park_home_run": 1.0, &"double_play": 0.6, &"triple_play": 0.9}
 const PLAY_SETTLE_PAUSE := 0.9
+const REPLAY_LEAD_IN := 0.35
 # How long a human fielder can hold the ball before the AI throw is used.
 const THROW_DECISION_WINDOW := 0.6
 # Cursor speed in the plate plane, meters per second.
@@ -98,7 +99,14 @@ var _foul_until := -1.0
 var _look_rng := RandomNumberGenerator.new()
 var _bip: BallInPlay
 var _live: LiveFielding
+## Buttons go down on render frames. During hit pause or slow motion a
+## frame can have no simulation step. Keep each order, including its aim
+## or runner selection, until LivePlay consumes it on a fixed step.
+var _throw_requested := -1
+var _runner_requests: Array[Dictionary] = []
 var _dive_requested := false
+var _dive_direction := Vector2.ZERO
+var _replay_start := -1.0
 var _play: LivePlay
 var _play_event_cursor := 0
 var _play_done_at := -1.0
@@ -386,6 +394,7 @@ func _handle_global_input() -> void:
 		_hud.show_prompt(_hud_prompt_suffix())
 	if Input.is_action_just_pressed(&"switch_side") and _phase != Phase.PREGAME:
 		user_team = MatchState.HOME if user_team == MatchState.AWAY else MatchState.AWAY
+		_clear_play_input()
 		_hud.show_callout("YOU CONTROL THE %s" % roster.teams[user_team].team_name.to_upper())
 		if _phase == Phase.PRE_PITCH:
 			_enter_pre_pitch()
@@ -592,8 +601,6 @@ func _process_pitch_flight(_delta: float) -> void:
 		var bases_before := state.bases.duplicate()
 		if _contact.outcome == ContactResult.Outcome.IN_PLAY:
 			_start_ball_in_play()
-			if _outcome != null:
-				call_text = String(_outcome.kind).replace("_", " ").to_upper()
 		else:
 			call_text = _apply_call()
 			if _contact.outcome == ContactResult.Outcome.FOUL:
@@ -631,20 +638,6 @@ func _fly_foul() -> void:
 
 func _show_contact_feedback(call_text: String) -> void:
 	var f := ContactFeedback.describe(_contact, tuning)
-	var head: String = f["headline"]
-	if head == "":
-		head = call_text
-	elif call_text != "":
-		head = "%s %s" % [head, call_text]
-	var detail: String = f["detail"]
-	# Statcast-style: what the bat did, next to what the ball did.
-	var readout := _view.swing_readout()
-	if not readout.is_empty() and _contact.swing_type != SwingIntent.Type.BUNT and _contact.outcome in [ContactResult.Outcome.IN_PLAY, ContactResult.Outcome.FOUL]:
-		detail += " · bat %d mph, %d° attack" % [roundi(readout["bat_speed"]), roundi(readout["attack_angle"])]
-	_hud.show_callout(head, detail, 2.2)
-	if _contact.swing_type != SwingIntent.Type.BUNT:
-		var perfect := absf(_contact.timing_norm) < ContactFeedback.PERFECT_NORM
-		_hud.show_timing("PERFECT!" if perfect else ("EARLY" if _contact.timing_offset < 0.0 else "LATE"), perfect)
 	_view.contact_feedback(_pitch.location, f["tier"])
 	if _phase == Phase.BALL_IN_PLAY:
 		_hit_stop = HIT_STOP.get(f["tier"], 0.0)
@@ -652,6 +645,19 @@ func _show_contact_feedback(call_text: String) -> void:
 			# The barrel: a white flash and a beat of slow motion off the bat.
 			_hud.screen_flash(Color(1.0, 0.96, 0.8), 0.22)
 			_slow_motion(SLOWMO_TIME, SLOWMO_SCALE)
+		return
+	# A timing stamp belongs to the hitter. Keep it out of the field
+	# camera and don't grade a computer opponent's timing for the player.
+	var detail: String = f["detail"]
+	var readout := _view.swing_readout()
+	if not readout.is_empty() and not _contact.is_bunt and _contact.outcome == ContactResult.Outcome.FOUL:
+		detail += " · bat %d mph, %d° attack" % [roundi(readout["bat_speed"]), roundi(readout["attack_angle"])]
+	_hud.show_callout(call_text, detail, 2.2)
+	if user_is_batting() and not _contact.is_bunt:
+		var perfect := absf(_contact.timing_norm) < ContactFeedback.PERFECT_NORM
+		var chased := _contact.location_norm > tuning.reach_limit
+		var word := "PERFECT!" if perfect else ("EARLY" if _contact.timing_offset < 0.0 else "LATE")
+		_hud.show_timing("CHASED" if chased else word, perfect and not chased)
 
 
 ## `seconds` (real time) at `scale` speed, easing back to full speed.
@@ -720,7 +726,6 @@ func _start_ball_in_play() -> void:
 		_view.cut_to_field_after_swing()
 	_view.set_cursor(Vector2.ZERO, 0.0, 0.0, Color.WHITE)
 	_live = null
-	_dive_requested = false
 	_view.ball_off_bat(_bip.trajectory)
 	if _bip.is_home_run():
 		var hitter := roster.player(_bip.batter_id)
@@ -757,6 +762,14 @@ func _start_ball_in_play() -> void:
 
 func _process_ball_in_play() -> void:
 	var t := _phase_time
+	var skip := Input.is_action_just_pressed(&"swing_contact") or Input.is_action_just_pressed(&"pitch_primary")
+	if _replay_start >= 0.0:
+		if skip or not _view.play_replay_frame(t - _replay_start):
+			_commit_play()
+		return
+	# J and A are also throw controls. A last-second throw tap cannot
+	# skip an outcome that hasn't been shown yet.
+	skip = skip and _outcome != null
 	var before := _play.time if _play != null else 0.0
 	if _play != null and _outcome == null:
 		_step_play(t)
@@ -770,55 +783,98 @@ func _process_ball_in_play() -> void:
 	var aim := 0
 	if not user_is_batting() and _play != null and _outcome == null and _play.ball == LivePlay.Ball.HELD:
 		aim = ThrowAim.base_for(Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up"))
+	# A selected destination stays lit through the pickup and the relay.
+	if _play != null and _play.human_defense and _outcome == null:
+		var queued := _throw_requested if _throw_requested >= 0 else _play.queued_throw_base()
+		if queued >= 0:
+			aim = queued
 	_view.set_throw_target(aim)
 	_view.set_field_focus(_field_focus(t))
+	_hud.update_live_field(_play, _live, _view.field_ball_position(), aim, selected)
+	if _play != null:
+		_view.record_field_frame(t, _play)
 	if _outcome == null:
 		return
-	var skip := Input.is_action_just_pressed(&"swing_contact") or Input.is_action_just_pressed(&"pitch_primary")
-	if t >= _play_done_at + PLAY_SETTLE_PAUSE or (skip and t > _play_done_at):
-		if _bip.is_pickoff():
-			state.apply_pickoff(_outcome)
-		elif _bip.is_steal():
-			state.apply_steal(_outcome)
-		else:
-			state.apply_play(_outcome)
-		_enter_pre_pitch()
+	var since := t - _play_done_at
+	if (skip and since > 0.0) or since >= PLAY_SETTLE_PAUSE:
+		_commit_play()
+	elif since >= REPLAY_LEAD_IN and _play != null and _view.begin_close_replay():
+		_replay_start = t
+		var label := _view.replay_label()
+		if _outcome.kind in [PlayOutcome.KIND_DOUBLE_PLAY, PlayOutcome.KIND_TRIPLE_PLAY]:
+			label = String(_outcome.kind).replace("_", " ").to_upper() + "  ·  " + label
+		_hud.show_field_replay(label)
+		_hud.show_prompt(_hud_prompt_suffix())
+
+
+## Normal completion, skipping and finishing a replay all commit the
+## original result exactly once. No replay frame ever advances LivePlay.
+func _commit_play() -> void:
+	if _bip.is_pickoff():
+		state.apply_pickoff(_outcome)
+	elif _bip.is_steal():
+		state.apply_steal(_outcome)
+	else:
+		state.apply_play(_outcome)
+	_enter_pre_pitch()
+
+
+func _clear_play_input() -> void:
+	_throw_requested = -1
+	_runner_requests.clear()
+	_dive_requested = false
 
 
 ## Steps fielding and the live play together at the fixed sim step, feeding
 ## the human's intents to whichever side they control.
 func _step_play(t: float) -> void:
-	var defense := {}
-	var offense := {}
 	var move := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
+	_sample_play_input(move)
+	_advance_play(t, move)
+
+
+func _sample_play_input(move: Vector2) -> void:
 	if user_is_batting():
 		# Hold a base button to order just that runner; otherwise all of them.
-		offense = {"advance": Input.is_action_just_pressed(&"runner_advance"), "retreat": Input.is_action_just_pressed(&"runner_retreat"), "base": _held_base()}
+		var advance := Input.is_action_just_pressed(&"runner_advance")
+		var retreat := Input.is_action_just_pressed(&"runner_retreat")
+		if advance or retreat:
+			_runner_requests.append({"advance": advance, "retreat": retreat, "base": _held_base()})
 	else:
 		for base in [1, 2, 3, 4]:
 			if Input.is_action_just_pressed(StringName("throw_base_%d" % base)):
-				defense["throw"] = base
+				_throw_requested = base
 		# Or point at the base and press throw (centered = best play).
 		if Input.is_action_just_pressed(&"throw_ball"):
-			defense["throw"] = ThrowAim.base_for(move)
-		defense["move"] = move if _live == null or _live.is_secured() else Vector2.ZERO
+			_throw_requested = ThrowAim.base_for(move)
 		if _live != null and not _live.is_secured():
 			if Input.is_action_just_pressed(&"switch_fielder"):
 				_live.switch_to_nearest()
 			if Input.is_action_just_pressed(&"dive"):
 				_dive_requested = true
+				_dive_direction = move
+
+
+func _advance_play(t: float, move: Vector2) -> void:
+	var defense := {}
+	if not user_is_batting():
+		defense["move"] = move if _live == null or _live.is_secured() else Vector2.ZERO
+		if _throw_requested >= 0:
+			defense["throw"] = _throw_requested
 	var dt := tuning.sim_step
 	while _play.time + dt <= t and not _play.is_done():
 		if _live != null and not _live.is_secured():
-			_live.step(dt, move, _dive_requested)
+			_live.step(dt, _dive_direction if _dive_requested else move, _dive_requested)
 			_dive_requested = false
 			if _live.is_secured():
 				_play.secure(_live.result)
 				_bip.fielding = _live.result
+				_hud.show_prompt(_hud_prompt_suffix())
 				_log({"fielded": _live.result.fielder_id, "time": snappedf(_live.result.secure_time, 0.01), "in_air": _live.result.caught_in_air, "dive": _live.result.is_dive, "missed_dives": _live.dives_missed})
+		var offense: Dictionary = _runner_requests.pop_front() if not _runner_requests.is_empty() else {}
 		_play.step(dt, defense, offense)
+		_throw_requested = -1
 		defense.erase("throw")  # one-shot inputs apply to one step only
-		offense = {}
 	_drain_play_events()
 	if _play.is_done():
 		_play_done_at = _play.time
@@ -840,6 +896,8 @@ func _drain_play_events() -> void:
 		match e["type"]:
 			"out":
 				_view.sfx.play(&"out")
+				if e["kind"] == PlayOutcome.OUT_TAG and e["base"] == LivePlay.HOME_PLATE and _play.holder_pos.length() <= tuning.tag_reach:
+					_view.cheer(0.8)
 				var labels := {PlayOutcome.OUT_FORCE: "FORCE OUT", PlayOutcome.OUT_TAG: "TAGGED OUT", PlayOutcome.OUT_DOUBLED_OFF: "DOUBLED OFF", PlayOutcome.OUT_CATCH: "CAUGHT"}
 				_hud.show_callout(labels.get(e["kind"], "OUT"), "at %s" % FieldLayout.base_name(e["base"]), 1.2)
 				_log({"out": e["runner"], "kind": e["kind"], "base": e["base"], "time": snappedf(_play.time, 0.01)})
@@ -854,6 +912,8 @@ func _drain_play_events() -> void:
 				_log({"throw": e["base"], "time": snappedf(_play.time, 0.01)})
 			"catch":
 				_view.sfx.play(&"glove_big")
+				if _play.fielding.is_dive:
+					_view.cheer(0.7)
 			"fielded", "throw_caught":
 				_view.sfx.play(&"glove")
 			"safe":
@@ -877,7 +937,12 @@ func _field_focus(t: float) -> Vector3:
 	# Leaning toward the infield keeps the runners in the shot; a deep play
 	# leans less (it framed empty grass).
 	var deep := clampf((focus.length() - 40.0) / 50.0, 0.0, 1.0)
-	focus = focus.lerp(Vector3(0.0, 0.0, -30.0), lerpf(0.35, 0.12, deep))
+	# Follow a throw all the way home. Pulling toward the infield here
+	# otherwise puts the tag behind the controls below the diamond.
+	var lean := lerpf(0.35, 0.12, deep)
+	if _play != null and _play.ball != LivePlay.Ball.LOOSE:
+		lean *= smoothstep(0.0, 24.0, focus.length())
+	focus = focus.lerp(Vector3(0.0, 0.0, -30.0), lean)
 	focus.y = ball.y  # the camera tilts up to keep a fly ball in frame
 	return focus
 
@@ -886,7 +951,13 @@ func _finish_play(outcome: PlayOutcome) -> void:
 	_outcome = outcome
 	_log({"outcome": _outcome.kind, "throws": _outcome.throws.map(func(leg: Dictionary) -> int: return leg["base"]), "runs": _outcome.runs.size(), "outs": _outcome.outs.size()})
 	# Savant units: exit velocity in mph, launch angle, distance in feet.
-	var detail := "%d mph  %d°  %d ft" % [roundi(_contact.exit_velocity * ContactFeedback.MPH), roundi(_contact.launch_angle), roundi(_bip.trajectory.distance() * 3.28084)]
+	var detail := ""
+	if not _bip.is_runner_play():
+		detail = "%d mph  %d°  %d ft" % [roundi(_contact.exit_velocity * ContactFeedback.MPH), roundi(_contact.launch_angle), roundi(_bip.trajectory.distance() * 3.28084)]
+		if user_is_batting():
+			var feedback := ContactFeedback.describe(_contact, tuning)
+			var timing := "On time" if absf(_contact.timing_norm) < ContactFeedback.PERFECT_NORM else ("Early" if _contact.timing_offset < 0.0 else "Late")
+			detail = "%s · %s" % [timing if feedback["headline"] == "" else feedback["headline"], detail]
 	var text := String(_outcome.kind).replace("_", " ").to_upper()
 	if _bip.is_pickoff():
 		text = "PICKED OFF!" if not _outcome.outs.is_empty() else "SAFE"
@@ -1022,11 +1093,12 @@ func _hud_prompt_suffix() -> String:
 				base = "{move} aim   {pitch_prev}{pitch_next} pitch   {pitch_primary} start the meter      {pickoff} pickoff   {slide_step} slide step   {open_subs} pitching change"
 		Phase.BALL_IN_PLAY:
 			if _outcome != null:
-				base = "Skip {skip}"
-			elif user_is_batting():
-				base = "Runners: {runner_advance} advance   {runner_retreat} retreat   (hold a base button for one runner)"
-			else:
-				base = "{move} run   {dive} dive   {switch_fielder} switch fielder\nThrow: point at the base + {throw_ball}  (no direction = best play)   or {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4}"
+				return "{skip} Skip replay" if _replay_start >= 0.0 else "{skip} Skip"
+			if user_is_batting():
+				return "{runner_advance} Advance    {runner_retreat} Retreat    Hold a base to select"
+			if _live == null or _live.is_secured():
+				return "{move} Aim    {throw_ball} Throw (center for best play)    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
+			return "{move} Move    {dive} Dive    {switch_fielder} Switch    {throw_ball} Throw    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
 	var assist := "Rookie assist %s {toggle_assist}" % ("ON" if tuning.rookie_assist else "OFF")
 	return "%s\n%s      {switch_side} switch side   {toggle_debug} debug   {restart_match} restart   %s" % [base, role, assist]
 
@@ -1295,6 +1367,7 @@ func add_pause(seconds: float) -> void:
 
 ## Leaves the match for the menu: nothing runs until the next start.
 func stop_match() -> void:
+	_end_field()
 	state = null
 	_hud.show_card([])
 	_hud.show_prompt("")
@@ -1314,7 +1387,18 @@ func _tick_clock(delta: float) -> void:
 	_last_frame_usec = now
 
 
+func _end_field() -> void:
+	_clear_play_input()
+	_hit_stop = 0.0
+	_replay_start = -1.0
+	_view.clear_replay()
+	_view.clear_field_ball()
+	_hud.set_live_field(false)
+
+
 func _set_phase(phase: Phase) -> void:
+	if _phase == Phase.BALL_IN_PLAY:
+		_end_field()
 	_phase = phase
 	_phase_time = 0.0
 	# The batting panels (the hitter's card, the pitcher's scouting list, the
@@ -1324,6 +1408,9 @@ func _set_phase(phase: Phase) -> void:
 	if batting:
 		scouting = _repertoire()
 	_hud.show_batting(batting, scouting)
+	if phase == Phase.BALL_IN_PLAY:
+		_hud.set_live_field(true)
+		_hud.update_live_field(_play, _live, _view.field_ball_position(), 0, &"")
 
 
 func _log(entry: Dictionary) -> void:
