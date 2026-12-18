@@ -2933,3 +2933,42 @@ glow, cherry blossoms everywhere, the giant kitsune in right field):
   shared software rendering. Hardware timing remains unverified.
   See [measurements and renders](web/README.md). The site still needs to
   register the channel and allow the new positional audio worklet.
+
+## 2026-12-18 — Waiting stance, player motion and browser uniforms
+
+The waiting pose stacks the palms by the back shoulder with a slight waggle.
+It blends out during the load so the swing keeps its captured timing.
+The [stance comparison](web/player-comparison.jpg) shows the earlier pose
+above the new one, with the same two-digit number for both. The close-up
+tool now waits for the stance before framing it.
+
+The [turn at first](web/rounding-first.jpg) shows five poses of the same
+runner at three-metre intervals, going from bottom left to top left.
+The displayed path bows outside the line and passes through the centre
+of each intermediate bag. Its tangent drives facing. The simulation still
+decides reach times, tags and scoring. Fielders use their actual step
+to turn and choose a stride, including on home runs. Idle clips start at
+different points for each player.
+
+The cloth shader samples the number in the unposed shirt coordinates.
+Regenerate the shared Bungee atlas with `godot --path . -s res://tools/jersey_digits.gd`.
+The browser helmet and cap use painted trim on the shell. Mipmaps on
+grass and dirt and a distance fade on the weave reduce fine shimmer.
+The fill light and cloth highlights help separate the players from the park.
+
+The performance branch at 1afca9a was checked separately. A trial merge
+conflicts in `actor_view.gd`. Keep the new shirt numbers and drop the old
+BackNumber range, Label3D creation and both _back tint assignments.
+Keep lazy gear setup and pass the trim colour through _tint_gear on both
+initial and deferred setup (it can read the existing cloth trim parameter).
+Keep the tag assignment in set_look. Recheck both teams with distant
+meshes and a catcher change before integrating.
+
+[Right-handed stance](web/righty.jpg) and [Chromium at pitch call](web/at-bat.jpg).
+The 960 × 540 software-rendered Chromium run completed two measured wall
+drills, a capture pass and a called pitch. The 48,547,658-byte web export
+averaged 6.4 and 8.3 fps in those drills while the headless suite was
+running. These measurements only establish that the browser path works.
+Check frame pacing and remaining shimmer on hardware. The native close-up
+tool also reports two small GL texture leaks on exit, as it did before
+these changes.
