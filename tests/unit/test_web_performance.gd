@@ -90,3 +90,33 @@ func test_cached_park_rebuild_matches_the_first_build() -> void:
 	desk.build(content().tuning_for(park), park, home, away, false)
 	check(not Stadium._crowd_cache.has(park.id), "desktop park not cached")
 	desk.free()
+
+
+func test_performance_idle_stops_throttling_on_live_play() -> void:
+	var actor := ActorView.new()
+	actor.setup(Color.WHITE, "CF")
+	var original := WebQuality.preset
+	WebQuality.preset = "performance"
+	actor.watch_plate(0.016, 0.1)
+	check(actor._idle_manual, "background pose sampled manually")
+	actor.watch_plate(0.04, 0.14)
+	check_near(actor._idle_elapsed, 0.0, 0.001, "accumulated time consumed")
+	actor._resume_animation()
+	check_eq(actor._player.callback_mode_process, AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, "live stride runs at full rate")
+	actor.watch_plate(0.01, 0.2)
+	actor.reset_pose()
+	check(not actor._idle_manual, "next setup restores normal animation")
+	WebQuality.preset = original
+	actor.free()
+
+
+func test_windup_keeps_scouting_across_input_device_changes() -> void:
+	var hud := MatchHud.new()
+	hud._ready()
+	var families: Array[PitchFamilyDef] = [content().pitch(&"slider")]
+	hud.show_batting(true, families)
+	hud.show_pitching(false)
+	hud.set_gamepad(true)
+	check_eq(hud._families, families, "scout list survives hiding pitch controls")
+	check(hud._pitch_rows[0].row.visible, "first scouting row visible")
+	hud.free()

@@ -108,6 +108,54 @@ var _bat_box: PanelContainer
 var _steal_hint: RichTextLabel
 
 
+# Scouting panels can cost over a hundred canvas draws even when no
+# Control is dirty. Composite them once per change at canvas resolution.
+var _panels: SubViewport
+var _panel_image: TextureRect
+var _layout: Control
+
+
+func _cache_panels() -> void:
+	_panels = SubViewport.new()
+	_panels.disable_3d = true
+	_panels.transparent_bg = true
+	_panels.gui_disable_input = true
+	add_child(_panels)
+	_layout = Control.new()
+	_layout.theme = theme
+	_panels.add_child(_layout)
+	_panel_image = TextureRect.new()
+	_panel_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_panel_image.material = blend
+	_panel_image.texture = _panels.get_texture()
+	add_child(_panel_image)
+	_panel_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_resize_panels()
+	for panel: Control in [_pitch_list, _pitch_info.box, _controls, _options_box,
+			_banner.box, _hitter.box, _swing_box, _bat_box, _steal_hint]:
+		panel.reparent(_layout, false)
+	resized.connect(_resize_panels)
+	get_viewport().size_changed.connect(_resize_panels)
+
+
+func _resize_panels() -> void:
+	_layout.size = size
+	var pixels := (size * get_screen_transform().get_scale()).round().max(Vector2(2, 2))
+	_panels.size = Vector2i(pixels)
+	_panels.canvas_transform = Transform2D.IDENTITY.scaled(pixels / size.max(Vector2.ONE))
+	_last_event = -1
+	_refresh_cache()
+
+
+func _refresh_cache() -> void:
+	if _panels != null:
+		_panel_image.visible = _batting or _pitching
+		_panels.render_target_update_mode = SubViewport.UPDATE_ONCE if _panel_image.visible else SubViewport.UPDATE_DISABLED
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -131,6 +179,8 @@ func _ready() -> void:
 	_build_pitch_info()
 	_build_controls()
 	_build_batting()
+	if OS.has_feature("web"):
+		_cache_panels()
 
 	_callout_box = PanelContainer.new()
 	_callout_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -531,7 +581,11 @@ func _build_batting() -> void:
 
 
 func show_batting(visible_now: bool, families: Array[PitchFamilyDef] = []) -> void:
+	# The same scouting card stays up through release.
+	if visible_now and _batting and _families == families:
+		return
 	_batting = visible_now
+	_refresh_cache()
 	for node: CanvasItem in [_banner["box"], _hitter["box"], _swing_box, _bat_box, _steal_hint]:
 		node.visible = visible_now
 	_batter_card["panel"].visible = not visible_now and not _live_field
@@ -548,6 +602,7 @@ func show_batting(visible_now: bool, families: Array[PitchFamilyDef] = []) -> vo
 
 
 func _refresh_batting() -> void:
+	_refresh_cache()
 	if _state == null or _roster == null:
 		return
 	var b := _roster.player(_state.current_batter())
@@ -739,10 +794,16 @@ func _show_cards(state: MatchState) -> void:
 # --- Pitching -------------------------------------------------------------------
 
 func show_pitching(visible_now: bool, families: Array[PitchFamilyDef] = [], selected: int = 0, slide_step: bool = false) -> void:
+	if visible_now and _pitching and selected == _selected and slide_step == _slide_step and families == _families:
+		return
 	_pitching = visible_now
-	_families = families
-	_selected = selected
-	_slide_step = slide_step
+	_refresh_cache()
+	# Hiding the pitcher's controls must leave the batting scout list
+	# intact for a gamepad change or resize during the windup.
+	if not _batting:
+		_families = families
+		_selected = selected
+		_slide_step = slide_step
 	for node: CanvasItem in [_pitch_info["box"], _controls, _options_box, _meter]:
 		node.visible = visible_now
 	if not visible_now and _meter.flashing():
@@ -760,6 +821,7 @@ func show_pitching(visible_now: bool, families: Array[PitchFamilyDef] = [], sele
 
 
 func _refresh_pitches() -> void:
+	_refresh_cache()
 	var pitcher: PlayerDef = null
 	if _roster != null and _state != null:
 		pitcher = _roster.player(_state.pitcher(_state.fielding_team()))

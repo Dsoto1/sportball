@@ -43,6 +43,9 @@ func _ready() -> void:
 			var stream := load(KENNEY + path + ".ogg") as AudioStream
 			if stream != null:
 				list.append(stream)
+				# WebAudio otherwise decodes each wood sample at first contact.
+				if OS.has_feature("web") and name == &"bat" and not AudioServer.is_stream_registered_as_sample(stream):
+					AudioServer.register_stream_as_sample(stream)
 		_streams[name] = list
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()

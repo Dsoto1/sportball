@@ -244,6 +244,8 @@ var _flash: MeshInstance3D
 var _flash_start := -10.0
 var _flash_size := 0.0
 var _contact_sound: ContactSound
+var bench_audio_us := 0
+var _bench_profile := OS.get_cmdline_user_args().has("--bench-profile")
 ## Sound effects and the crowd.
 var sfx: Sfx
 var _trail: Array[MeshInstance3D] = []
@@ -887,10 +889,13 @@ func set_aim_preview(show: bool, spray_deg: float = 0.0, lift: float = 0.0) -> v
 func contact_feedback(location: Vector2, tier: int) -> void:
 	if _hot_streak >= StreakFlames.HOT_FROM and tier > ContactFeedback.Tier.MISS:
 		_ball_flames.set_level(_hot_streak, 0.0, 1.6)
+	var audio_start := Time.get_ticks_usec() if _bench_profile else 0
 	_contact_sound.play_tier(tier)
 	if tier != ContactFeedback.Tier.MISS:
 		# Wood under the synthesized crack: fuller the better the contact.
 		sfx.play(&"bat", -8.0 + 2.0 * tier, lerpf(0.85, 1.05, tier / 4.0))
+		if _bench_profile:
+			bench_audio_us = Time.get_ticks_usec() - audio_start
 		fx.contact(_contact_spot(location), tier, _batting_color)
 	_contact_tier = tier
 	if tier < ContactFeedback.Tier.SOLID:

@@ -13,6 +13,11 @@ var _cache := {}
 func _ready() -> void:
 	_rng.seed = 1
 	bus = &"Effects"
+	# Avoid synthesizing a waveform on the first hit of each strength.
+	if OS.has_feature("web"):
+		for tier in 5:
+			_cache[tier] = _make(tier)
+			AudioServer.register_stream_as_sample(_cache[tier])
 
 
 ## tier: ContactFeedback.Tier

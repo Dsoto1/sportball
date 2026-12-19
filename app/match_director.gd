@@ -90,6 +90,12 @@ var _phase_time := 0.0
 # Opt-in deterministic contact for the local browser benchmark only.
 var _bench_contact := OS.get_cmdline_user_args().has("--bench-contact")
 var _bench_frames := 0
+var _bench_wall := OS.get_cmdline_user_args().has("--bench-wall")
+var _profile := OS.get_cmdline_user_args().has("--bench-profile")
+var _sim_us := 0
+var _feedback_us := 0
+var _view_us := 0
+var _measuring := false
 ## Real seconds left in the impact hold.
 var _hit_stop := 0.0
 var _cursor := Vector2.ZERO
@@ -391,6 +397,14 @@ func _after_impact(delta: float, scale_now: float) -> float:
 
 
 func _process(delta: float) -> void:
+	var started := Time.get_ticks_usec() if _profile else 0
+	if _profile:
+		_sim_us = 0
+		_feedback_us = 0
+		_view_us = 0
+		if not _measuring:
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+			_measuring = true
 	var tick_scale := Engine.time_scale
 	if _slowmo_left > 0.0:
 		# Counted in real seconds (delta is slowed with the engine).
@@ -444,12 +458,25 @@ func _process(delta: float) -> void:
 		Phase.GAME_OVER:
 			pass
 	_drain_events()
+	var hud_start := Time.get_ticks_usec() if _profile else 0
 	_hud.show_state(state, user_team)
 	if _last_board_state != state or _last_board_event != state.events.size():
 		_last_board_state = state
 		_last_board_event = state.events.size()
 		_view.update_scoreboard(state)
 	_update_debug()
+	if _profile:
+		var now := Time.get_ticks_usec()
+		var vp := get_viewport().get_viewport_rid()
+		print("[bench] frame ", JSON.stringify([Phase.keys()[_phase], now - started, now - hud_start,
+				_sim_us, _feedback_us, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),
+				RenderingServer.viewport_get_measured_render_time_cpu(vp),
+				RenderingServer.viewport_get_measured_render_time_gpu(vp),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+				RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,
+						RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), _view_us, _view.bench_audio_us]))
+		_view.bench_audio_us = 0
 
 
 func _handle_global_input() -> void:
@@ -691,7 +718,10 @@ func _process_pitch_flight(_delta: float) -> void:
 				_view.sfx.play(&"glove", 2.0 if _pitch.speed > 38.0 else 0.0)
 				_hud.show_speed(_pitch.speed * MPH)
 		if _contact.swing_type != SwingIntent.Type.NONE:
+			var feedback_start := Time.get_ticks_usec() if _profile else 0
 			_show_contact_feedback(call_text)
+			if _profile:
+				_feedback_us = Time.get_ticks_usec() - feedback_start
 		if _contact.outcome != ContactResult.Outcome.IN_PLAY and _contact.outcome != ContactResult.Outcome.FOUL:
 			_start_steal_play(bases_before)
 		_steals.clear()
@@ -873,7 +903,10 @@ func _process_ball_in_play() -> void:
 	if user_is_batting() and _play != null and _outcome == null and _held_base() > 0:
 		var r := _play.runner_for_base(_held_base())
 		selected = r.id if r != null else &""
+	var view_start := Time.get_ticks_usec() if _profile else 0
 	_view.show_play(_bip, t, _play, _outcome, _live, selected)
+	if _profile:
+		_view_us = Time.get_ticks_usec() - view_start
 	var aim := 0
 	if not user_is_batting() and _play != null and _outcome == null and _play.ball == LivePlay.Ball.HELD:
 		aim = ThrowAim.base_for(Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up"))
@@ -932,7 +965,10 @@ func _step_play(t: float) -> void:
 	var move := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
 	var before := _field_prompt()
 	_sample_play_input(move)
+	var started := Time.get_ticks_usec() if _profile else 0
 	_advance_play(t, move)
+	if _profile:
+		_sim_us = Time.get_ticks_usec() - started
 	if _outcome == null and before != _field_prompt():
 		_hud.show_prompt(_hud_prompt_suffix())
 
@@ -974,6 +1010,9 @@ func _advance_play(t: float, move: Vector2) -> void:
 	var dt := tuning.sim_step
 	while _play.time + dt <= t and not _play.is_done():
 		if _live != null and not _live.is_secured():
+			if _bench_wall and _before_drill != null and _live.jump_ready():
+				_jump_requested = true
+				_dive_direction = move
 			var tap := _dive_requested or _jump_requested
 			_live.step(dt, _dive_direction if tap else move, _dive_requested, _jump_requested)
 			_dive_requested = false
@@ -1097,6 +1136,8 @@ func _highlight(id: StringName, level: float) -> void:
 
 func _finish_play(outcome: PlayOutcome) -> void:
 	_outcome = outcome
+	if _bench_contact and _bip.fielding.is_dive:
+		print("[bench] diving ", _bip.fielding.caught_in_air)
 	_log({"outcome": _outcome.kind, "throws": _outcome.throws.map(func(leg: Dictionary) -> int: return leg["base"]), "runs": _outcome.runs.size(), "outs": _outcome.outs.size()})
 	# Savant units: exit velocity in mph, launch angle, distance in feet.
 	var detail := ""

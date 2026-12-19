@@ -92,6 +92,8 @@ const SPRINT_SPEED := 7.2
 
 var _model: Node3D
 var _player: AnimationPlayer
+var _idle_elapsed := 0.0
+var _idle_manual := false
 var _mesh: MeshInstance3D
 ## Glove hand (left for a righty).
 var _hand: BoneAttachment3D
@@ -567,6 +569,7 @@ func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void
 
 ## Snap back to standing (between plays).
 func reset_pose() -> void:
+	_resume_animation()
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_sway = 0.0
 	_model.position = Vector3.ZERO
@@ -610,6 +613,7 @@ func replay_sample() -> Dictionary:
 ## Seek the clip directly. Calling animate would kick up another cloud of
 ## dust or restart the stride when replaying a slide or dive.
 func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
+	_resume_animation()
 	var frame := a if weight < 0.5 else b
 	visible = frame["visible"]
 	transform = (a["transform"] as Transform3D).interpolate_with(b["transform"], weight)
@@ -631,9 +635,28 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_player.seek(at, true)
 
 
+func _resume_animation() -> void:
+	if _idle_manual:
+		_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_idle_manual = false
+		_idle_elapsed = 0.0
+
+
 ## The ready clip is already playing. Fade the extra movement out
 ## before release without restarting it or affecting the battery.
 func watch_plate(delta: float, windup: float) -> void:
+	# Only the seven background defenders during setup. Keep locomotion,
+	# throws, catches and the pitcher/batter on the normal animation clock.
+	if WebQuality.preset == "performance":
+		if not _idle_manual:
+			_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			_idle_manual = true
+		_idle_elapsed += delta
+		if _idle_elapsed < 0.05:
+			return
+		delta = _idle_elapsed
+		_idle_elapsed = 0.0
+		_player.advance(delta)
 	_clock += delta
 	var ready := 1.0 - smoothstep(0.0, 0.8, windup)
 	_posture.step(rotation.y, delta, false, ready, _clock * 3.4 + TAU * _idle_phase, true)
@@ -643,6 +666,7 @@ func watch_plate(delta: float, windup: float) -> void:
 ## a side-to-side feint; progress scrubs the timed moves from 0 to 1,
 ## except PITCH which continues through BaseballMoves.PITCH_LENGTH.
 func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, progress: float = 0.0) -> void:
+	_resume_animation()
 	_clock += delta
 	var fresh := pose != _pose
 	_pose = pose

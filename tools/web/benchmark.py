@@ -73,6 +73,8 @@ def intervals(ticks, start, end):
         "max_ms": round(gaps[-1], 1),
         "p99_ms": round(gaps[math.ceil(0.99 * len(gaps)) - 1], 1),
         "low_1pct_fps": round(1000 / (sum(gaps[-math.ceil(len(gaps) / 100):]) / math.ceil(len(gaps) / 100)), 1),
+        "over_33ms": sum(g > 33 for g in gaps),
+        "over_100ms": sum(g > 100 for g in gaps),
         "over_50ms": sum(g > 50 for g in gaps),
     }
 
@@ -89,8 +91,20 @@ async def play(page, url, shots, report, verbose, scale=0.0):
 
     def console(msg):
         text = msg.text.strip()
+        if text.startswith("[bench] frame "):
+            report.setdefault("profile_frames", []).append(json.loads(text.removeprefix("[bench] frame ")))
+        if text.startswith("[bench] diving true"):
+            report.setdefault("diving_catches", []).append(len(report["plays"]) + 1)
+        if '"wall_jump": true' in text:
+            report["wall_catches"] += 1
         if text.startswith("[bench] setup_us "):
             report["play_setup_us"] = int(text.split()[-1])
+            report.setdefault("setup_samples_us", []).append(report["play_setup_us"])
+        if text.startswith("[web quality]"):
+            report["scales"].append(float(text.split()[-1]))
+        if text.startswith("[play]") and '"outcome"' in text:
+            report["plays"].append(text)
+            phases.put_nowait(("outcome", msg.timestamp))
         if verbose:
             print(text[:500], file=sys.stderr, flush=True)
         if "features required to run Godot projects on the Web are missing" in text:
@@ -128,6 +142,19 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     page.on("pageerror", lambda exc: error(str(exc)))
     page.on("crash", lambda _: phases.put_nowait(("crash", 0)))
     page.on("response", lambda r: error(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
+    if report["profile"]:
+        # Diagnostic only. WebGL calls record submission, never force a GPU flush.
+        await page.add_init_script("""
+            window.glEvents = [];
+            const proto = WebGL2RenderingContext.prototype;
+            for (const name of ["linkProgram", "createTexture", "createBuffer", "createFramebuffer"]) {
+                const original = proto[name];
+                proto[name] = function(...args) {
+                    window.glEvents.push([performance.now(), name]);
+                    return original.apply(this, args);
+                };
+            }
+        """)
     # Also time each other animation frame callback: the engine's main loop
     # runs in one. Its duration is main-thread work (game scripts, animation
     # and WebGL command submission) that a faster GPU would not remove.
@@ -148,15 +175,20 @@ async def play(page, url, shots, report, verbose, scale=0.0):
             }
         });
     """)
+    url += "?quality=" + report["quality"]
     if scale:
-        url += f"?scale={scale}"
-    if report["contact_run"] or report["seed"] is not None:
+        url += f"&scale={scale}"
+    if report["seed"] is not None:
         async def seed_game(route):
             response = await route.fetch()
             html = await response.text()
             args = ["--", f"--seed={report['seed']}"]
             if report["contact_run"]:
                 args.append("--bench-contact")
+            if report["wall"]:
+                args.append("--bench-wall")
+            if report["profile"]:
+                args.append("--bench-profile")
             config = '"args":' + json.dumps(args)
             if '"args":[]' not in html:
                 raise RuntimeError("Missing Godot arguments in export")
@@ -183,22 +215,57 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     # Enter activates the focused Play Now button. A center-field drive missed
     # over the wall always returns to the matchup with the score untouched.
     await page.keyboard.press("Enter")
-    await phase("pregame")
+    matchup = await phase("pregame")
     await shot("matchup")
     if report["contact_run"]:
         await page.keyboard.press("j")
-        await phase("pre_pitch")
+        first = await phase("pre_pitch")
+        await shot("windup")
+        report["entry_ms"] = round(first - matchup)
+        if report["innings"]:
+            halves = outs = batter = 0
+            impacts = []
+            while halves < 2 * report["innings"]:
+                await phase("pitch_flight")
+                impacts.append(await phase("impact"))
+                await phase("ball_in_play")
+                if batter:
+                    await page.keyboard.press("e")
+                await phase("outcome")
+                result = report["plays"][-1]
+                outs += int(re.search(r'"outs": (\d+)', result)[1])
+                batter += 1
+                if "home_run" not in result:
+                    await page.keyboard.press("j")
+                end = await phase("pre_pitch")
+                if outs >= 3:
+                    outs = batter = 0
+                    halves += 1
+                    if halves < 2 * report["innings"]:
+                        await page.keyboard.press("Tab")
+            ticks = await page.evaluate("window.ticks")
+            report["sustained"] = intervals(ticks, first, end)
+            report["impact_windows"] = []
+            for marker in impacts:
+                i = max(i for i, t in enumerate(ticks) if t <= marker)
+                report["impact_windows"].append([round(ticks[j+1]-ticks[j], 2)
+                    for j in range(max(0, i-5), min(i+25, len(ticks)-1))])
+            report.pop("waiting_for")
+            return
         release = await phase("pitch_flight")
         impact = await phase("impact")
         await phase("ball_in_play")
         end = await phase("follow_through")
         ticks, busy = await page.evaluate("[window.ticks, window.busy]")
         # Include the animation callback that dispatched each marker.
-        for label, t, stop in (("release", release, impact), ("contact", impact, end)):
+        for label, t, stop in (("windup", first, release), ("release", release, impact), ("contact", impact, end)):
             start = max(x for x in ticks if x <= t)
             sample = intervals(ticks, start, stop)
             sample.update(busy_time(busy, start, stop))
             report[label] = sample
+        report["pre_contact_frames"] = [
+            round(b - a, 2) for a, b in zip(ticks, ticks[1:]) if b < impact
+        ][-5:]
         report["impact_frames"] = [
             [round(a - impact, 1), round(b - a, 1)]
             for a, b in zip(ticks, ticks[1:]) if b >= impact and a < end
@@ -211,9 +278,14 @@ async def play(page, url, shots, report, verbose, scale=0.0):
         start = await phase("ball_in_play")
         await page.keyboard.down("ArrowUp")
         end = await phase("pregame")
+        if sample == "drill":
+            report["entry_ms"] = round(start - matchup)
         await page.keyboard.up("ArrowUp")
         report[sample] = intervals(await page.evaluate("window.ticks"), start, end)
         report[sample].update(busy_time(await page.evaluate("window.busy"), start, end))
+
+    if report["wall"] and report["wall_catches"] < 2:
+        raise RuntimeError("Expected a catch in both drills")
 
     # Keep expensive screenshots out of the measured run.
     if shots:
@@ -255,6 +327,9 @@ async def run(args, url, report):
             page = await browser.new_page(viewport=report["viewport"])
             page.set_default_timeout(args.timeout * 1000)
             await play(page, url, args.shots, report, args.verbose, args.scale)
+            if args.profile:
+                report["gl_events"] = await page.evaluate("window.glEvents")
+            report["heap_bytes"] = await page.evaluate("performance.memory?.usedJSHeapSize ?? null")
         finally:
             await browser.close()
 
@@ -272,12 +347,22 @@ def main():
     parser.add_argument("--timeout", type=int, default=180, help="Overall timeout in seconds")
     parser.add_argument("--width", type=int, default=1280, help="16:9 viewport width in pixels")
     parser.add_argument(
-        "--scale", type=float, default=1.0,
+        "--scale", type=float, default=0.0,
         help="Fixed 3D render scale (0.6-1.0) passed as ?scale=. Pass 0 to let the game adapt it",
     )
     parser.add_argument("--seed", type=int, help="Pin match seed (contact defaults to 3575)")
     parser.add_argument("--contact", action="store_true", help="Drive a seeded center pitch and contact swing")
+    parser.add_argument("--quality", choices=["performance", "balanced", "quality"], default="balanced")
+    parser.add_argument("--innings", type=int, choices=range(1, 4), help="Drive consecutive innings with the contact bot")
+    parser.add_argument("--wall-catch", action="store_true", help="Trigger a timed jump in each drill")
+    parser.add_argument("--profile", action="store_true", help="Log diagnostic Godot frame costs separately")
     args = parser.parse_args()
+    if args.innings:
+        args.contact = True
+        if args.timeout == 180:
+            args.timeout = 180 + 180 * args.innings
+    if args.contact and args.wall_catch:
+        parser.error("Wall catch requires the drill route")
     if args.webkit and args.chromium:
         parser.error("Choose either WebKit or Chromium flags")
     if not (args.directory / "index.html").is_file():
@@ -288,7 +373,9 @@ def main():
         "bytes": sum(p.stat().st_size for p in args.directory.iterdir() if p.is_file()),
         "viewport": {"width": args.width, "height": round(args.width * 9 / 16)},
         "scale": args.scale or "adaptive",
-        "seed": 3575 if args.contact and args.seed is None else args.seed,
+        "seed": 3575 if (args.contact or args.wall_catch or args.profile) and args.seed is None else args.seed,
+        "wall": args.wall_catch, "wall_catches": 0, "profile": args.profile,
+        "quality": args.quality, "innings": args.innings, "scales": [], "plays": [],
         "contact_run": args.contact,
         "phases_ms": [],
         "errors": [],

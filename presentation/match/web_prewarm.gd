@@ -77,7 +77,13 @@ func _build(view: Node3D, camera: Camera3D, extra: Array[Material]) -> void:
 	# the tour compiles the scaled ones, so the first change of resolution
 	# (WebQuality) recompiles nothing.
 	_tour.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	_tour.scaling_3d_scale = 0.8 if is_equal_approx(view.get_viewport().scaling_3d_scale, 1.0) else 1.0
+	var current := view.get_viewport().scaling_3d_scale
+	# Performance never reaches 1.0. A fixed preset/override also needs
+	# just one pipeline. Only adaptive Balanced can cross the boundary.
+	if WebQuality.preset == "balanced" and WebQuality.requested_scale() == 0.0:
+		_tour.scaling_3d_scale = 0.8 if is_equal_approx(current, 1.0) else 1.0
+	else:
+		_tour.scaling_3d_scale = current
 	add_child(_tour)
 	_camera = Camera3D.new()
 	_camera.fov = camera.fov
@@ -158,6 +164,9 @@ func _process(_delta: float) -> void:
 			_holder.add_child(_pending.pop_front())
 		return
 	if _camera.cull_mask == STAND_IN_LAYER:
+		# Both cameras saw the material probes once. Keeping them visible
+		# would resubmit every probe throughout the camera tour.
+		_holder.visible = false
 		_camera.cull_mask = 0xFFFFF
 		_camera.global_transform = _views.pop_front()
 		return
