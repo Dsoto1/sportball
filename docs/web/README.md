@@ -4,6 +4,20 @@ The first browser build includes six-inning exhibitions with any two of the 18 c
 
 ![The browser menu at dusk](menu.jpg)
 
+## Frame pacing and quality
+
+Append a quality option to the game URL. The default is balanced. Reload to switch presets.
+
+| Option | 3D resolution | Compact players beyond | Crowd |
+| --- | --- | --- | --- |
+| `?quality=performance` | Adaptive 60–80% | 20 m | Wider seat spacing |
+| `?quality=balanced` | Adaptive 60–100% | 30 m | Normal |
+| `?quality=quality` | Fixed 100% | 45 m | Normal |
+
+An explicit `scale` parameter overrides adaptive resolution. Keep the HUD at native size. All modes retain the impact effects, lights, ankle shadows and full-rate motion. Use F1 to see the rolling frame statistics, 3D scale, draw calls, engine memory, objects and recent frames over 50 ms. GPU time can be unavailable. Close F1 for benchmarks because the overlay adds work.
+
+See the [contact benchmark and performance report](perf/contact/README.md) for the measured changes, limitations and reproduction commands.
+
 ## Arcade graphics pass
 
 - [Waiting stance](arcade/stance.jpg) shows the earlier kit above the new one. [Right-handed view](arcade/right.jpg) shows the opposite grip.

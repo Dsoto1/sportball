@@ -1,0 +1,30 @@
+[frames] enter PREGAME n=1 median=18.90 p95=18.90 max=18.90 ms
+[frames] camera FIELD n=26 median=1.38 p95=7.33 max=18.90 ms
+[frames] enter PRE_PITCH n=77 median=6.51 p95=22.72 max=26.67 ms
+[frames] camera BAT n=21 median=9.84 p95=23.06 max=26.67 ms
+[frames] enter PITCH_FLIGHT n=74 median=4.61 p95=14.75 max=255.50 ms
+[frames] enter CALL n=50 median=6.74 p95=20.83 max=281.96 ms
+[frames] impact TAKE n=33 median=4.58 p95=10.97 max=19.82 ms
+[frames] impact FOUL n=17 median=18.48 p95=281.96 max=281.96 ms
+[frames] camera FLIGHT n=21 median=13.68 p95=24.83 max=281.96 ms
+[frames] enter BALL_IN_PLAY n=26 median=6.47 p95=11.26 max=11.38 ms
+[frames] impact IN_PLAY n=24 median=6.47 p95=11.26 max=11.38 ms
+[frames] live frames n=15442 median=1.30 p95=2.12 max=198.87 ms
+[frames] throw n=70 median=2.07 p95=4.05 max=15.20 ms
+[frames] result double n=1 median=1.90 p95=1.90 max=1.90 ms
+[frames] result fielders_choice n=2 median=2.29 p95=2.29 max=2.29 ms
+[frames] result steal n=1 median=1.73 p95=1.73 max=1.73 ms
+[frames] result single n=7 median=2.56 p95=5.14 max=5.14 ms
+[frames] result triple n=2 median=2.12 p95=2.12 max=2.12 ms
+[frames] result double_play n=1 median=3.33 p95=3.33 max=3.33 ms
+[frames] half inning n=5 median=10.01 p95=22.72 max=22.72 ms
+[frames] camera PITCH n=23 median=11.40 p95=21.46 max=22.72 ms
+[frames] enter METER n=30 median=2.04 p95=5.77 max=6.78 ms
+[frames] fielded n=11 median=3.42 p95=15.20 max=15.20 ms
+[frames] result home_run n=1 median=11.26 p95=11.26 max=11.26 ms
+[frames] result fly_out n=5 median=2.56 p95=9.22 max=9.22 ms
+[frames] result line_out n=3 median=2.52 p95=3.20 max=3.20 ms
+[frames] result pickoff n=1 median=3.05 p95=3.05 max=3.05 ms
+[frames] result pop_out n=1 median=1.71 p95=1.71 max=1.71 ms
+[frames] dive n=1 median=3.20 p95=3.20 max=3.20 ms
+[frames] result ground_out n=1 median=1.52 p95=1.52 max=1.52 ms

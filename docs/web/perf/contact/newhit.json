@@ -1,0 +1,183 @@
+{
+  "bytes": 49131830,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "scale": 1.0,
+  "seed": 3575,
+  "contact_run": true,
+  "phases_ms": [
+    [
+      "menu",
+      4771
+    ],
+    [
+      "pregame",
+      10577
+    ],
+    [
+      "pre_pitch",
+      41403
+    ],
+    [
+      "pitch_flight",
+      44656
+    ],
+    [
+      "impact",
+      45188
+    ],
+    [
+      "ball_in_play",
+      45200
+    ],
+    [
+      "follow_through",
+      46811
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "chromium 156.0.8078.79",
+  "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)",
+  "menu_frame_ms": 5702,
+  "menu": {
+    "intervals": 66,
+    "elapsed_ms": 3054,
+    "mean_fps": 21.6,
+    "median_ms": 43.2,
+    "p95_ms": 61.7,
+    "max_ms": 140.1,
+    "p99_ms": 140.1,
+    "low_1pct_fps": 7.1,
+    "over_50ms": 12
+  },
+  "play_setup_us": 14600,
+  "release": {
+    "intervals": 6,
+    "elapsed_ms": 533,
+    "mean_fps": 11.2,
+    "median_ms": 89.2,
+    "p95_ms": 104.6,
+    "max_ms": 104.6,
+    "p99_ms": 104.6,
+    "low_1pct_fps": 9.6,
+    "over_50ms": 6,
+    "main_thread_mean_ms": 88.3,
+    "main_thread_p95_ms": 103.2,
+    "main_thread_max_ms": 103.2
+  },
+  "contact": {
+    "intervals": 24,
+    "elapsed_ms": 1625,
+    "mean_fps": 14.8,
+    "median_ms": 64.1,
+    "p95_ms": 98.8,
+    "max_ms": 128.6,
+    "p99_ms": 128.6,
+    "low_1pct_fps": 7.8,
+    "over_50ms": 22,
+    "main_thread_mean_ms": 65.5,
+    "main_thread_p95_ms": 96.7,
+    "main_thread_max_ms": 123.1
+  },
+  "impact_frames": [
+    [
+      -4.4,
+      98.8
+    ],
+    [
+      94.4,
+      79.1
+    ],
+    [
+      173.5,
+      71.3
+    ],
+    [
+      244.8,
+      78.0
+    ],
+    [
+      322.8,
+      80.1
+    ],
+    [
+      402.9,
+      75.3
+    ],
+    [
+      478.2,
+      73.2
+    ],
+    [
+      551.4,
+      73.4
+    ],
+    [
+      624.8,
+      73.6
+    ],
+    [
+      698.4,
+      76.7
+    ],
+    [
+      775.1,
+      47.3
+    ],
+    [
+      822.4,
+      50.2
+    ],
+    [
+      872.6,
+      57
+    ],
+    [
+      929.6,
+      52.9
+    ],
+    [
+      982.5,
+      52.9
+    ],
+    [
+      1035.4,
+      49.9
+    ],
+    [
+      1085.3,
+      54.3
+    ],
+    [
+      1139.6,
+      128.6
+    ],
+    [
+      1268.2,
+      56.2
+    ],
+    [
+      1324.4,
+      57.2
+    ],
+    [
+      1381.6,
+      63.6
+    ],
+    [
+      1445.2,
+      55.5
+    ],
+    [
+      1500.7,
+      64.6
+    ],
+    [
+      1565.3,
+      55.1
+    ]
+  ]
+}

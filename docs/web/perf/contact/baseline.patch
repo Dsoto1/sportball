@@ -1,0 +1,25 @@
+--- a/app/match_director.gd
++++ b/app/match_director.gd
+@@ -88,0 +89,3 @@
++# Opt-in deterministic contact for the local browser benchmark only.
++var _bench_contact := OS.get_cmdline_user_args().has("--bench-contact")
++var _bench_frames := 0
+@@ -390,0 +394,4 @@
++	if _bench_frames > 0:
++		_bench_frames -= 1
++		if _bench_frames == 0:
++			print("[sportball] follow_through")
+@@ -595,0 +603,2 @@
++	if _bench_contact:
++		_pitch.location = PitchResolver.zone_center(tuning)
+@@ -626,0 +636,2 @@
++	if _bench_contact and _contact == null and timing >= -0.05:
++		_resolve_swing(SwingIntent.swing(SwingIntent.Type.CONTACT, 0.0, Vector2.DOWN * 0.4))
+@@ -651,0 +663,3 @@
++			var start_us := Time.get_ticks_usec() if _bench_contact else 0
++			if _bench_contact:
++				print("[sportball] impact")
+@@ -652,0 +667,3 @@
++			if _bench_contact:
++				print("[bench] setup_us ", Time.get_ticks_usec() - start_us)
++				_bench_frames = 24

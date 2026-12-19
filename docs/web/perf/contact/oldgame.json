@@ -1,0 +1,106 @@
+{
+  "bytes": 49126230,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "scale": 1.0,
+  "seed": 3575,
+  "contact_run": false,
+  "phases_ms": [
+    [
+      "menu",
+      4074
+    ],
+    [
+      "pregame",
+      8786
+    ],
+    [
+      "ball_in_play",
+      31990
+    ],
+    [
+      "pregame",
+      54677
+    ],
+    [
+      "ball_in_play",
+      55292
+    ],
+    [
+      "pregame",
+      71101
+    ],
+    [
+      "pre_pitch",
+      71555
+    ],
+    [
+      "pitch_flight",
+      75278
+    ],
+    [
+      "call",
+      75989
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "chromium 156.0.8078.79",
+  "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)",
+  "menu_frame_ms": 4681,
+  "menu": {
+    "intervals": 80,
+    "elapsed_ms": 3042,
+    "mean_fps": 26.3,
+    "median_ms": 34.9,
+    "p95_ms": 62.1,
+    "max_ms": 103.0,
+    "p99_ms": 103.0,
+    "low_1pct_fps": 9.7,
+    "over_50ms": 5
+  },
+  "drill": {
+    "intervals": 196,
+    "elapsed_ms": 16708,
+    "mean_fps": 11.7,
+    "median_ms": 66.4,
+    "p95_ms": 145.5,
+    "max_ms": 436.3,
+    "p99_ms": 387.5,
+    "low_1pct_fps": 2.4,
+    "over_50ms": 171,
+    "main_thread_mean_ms": 83.6,
+    "main_thread_p95_ms": 153,
+    "main_thread_max_ms": 434.7
+  },
+  "repeat_drill": {
+    "intervals": 189,
+    "elapsed_ms": 15723,
+    "mean_fps": 12.0,
+    "median_ms": 77.4,
+    "p95_ms": 126.1,
+    "max_ms": 195.5,
+    "p99_ms": 159.1,
+    "low_1pct_fps": 5.6,
+    "over_50ms": 182,
+    "main_thread_mean_ms": 81.1,
+    "main_thread_p95_ms": 124.7,
+    "main_thread_max_ms": 194.2
+  },
+  "first_pitch": {
+    "intervals": 47,
+    "elapsed_ms": 4332,
+    "mean_fps": 10.8,
+    "median_ms": 86.7,
+    "p95_ms": 129.0,
+    "max_ms": 181.3,
+    "p99_ms": 181.3,
+    "low_1pct_fps": 5.5,
+    "over_50ms": 46,
+    "main_thread_mean_ms": 90.4,
+    "main_thread_p95_ms": 129.3,
+    "main_thread_max_ms": 178.6
+  }
+}

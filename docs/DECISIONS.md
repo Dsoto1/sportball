@@ -3033,3 +3033,21 @@ drills were too slow to assess gameplay feel. The two runs used different
 renderers and shared CPU time with tests, so their frame rates cannot
 isolate the effect of resolution. The [adaptive capture](web/arcade/adaptive.jpg)
 shows the loss of detail in the distance while the HUD stays sharp.
+
+## 2026-12-19 — Bat contact and frame pacing
+
+See [reproduction commands, measured tradeoffs and captures](web/perf/contact/README.md).
+The opt-in seeded driver measures the impact frame and following 23 intervals
+in the actual browser build. Real-time hit-stop no longer compounds with
+slow motion. Keep physics samples and check catchable blocks conservatively.
+The original and updated results agreed exactly across 1,152 cases.
+
+F1 shows a rolling frame distribution and events. Hidden debug work and
+unchanged HUD redraws are skipped. Reuse players, team materials and burst
+effects. Balanced stays the default. Performance and Quality can be selected
+by URL for side-by-side tests. No new assets or web threading requirements.
+
+The code in 885a31f passed all 330 tests, including the partial-frame and
+block-boundary regressions. The verified browser export is 49,133,462 bytes.
+Both Chromium and WebKit completed the wall drills and first pitch. Real
+GPU frame pacing, first-use stutters and the matchup delay remain open.
