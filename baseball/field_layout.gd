@@ -132,6 +132,8 @@ const MOUND_ROLL := 0.75
 ## The surface's normal under a point (straight up off the mound).
 static func ground_normal(at: Vector3) -> Vector3:
 	var e := 0.05
+	if absf(at.z - MOUND_CENTER.z) > MOUND_RADIUS + e + 0.001 or absf(at.x - MOUND_CENTER.x) > MOUND_RADIUS + e + 0.001:
+		return Vector3.UP
 	var dx := ground_height(at + Vector3(e, 0, 0)) - ground_height(at - Vector3(e, 0, 0))
 	var dz := ground_height(at + Vector3(0, 0, e)) - ground_height(at - Vector3(0, 0, e))
 	return Vector3(-dx, 2.0 * e, -dz).normalized()
@@ -142,6 +144,9 @@ static func ground_normal(at: Vector3) -> Vector3:
 ## and how deep it is in (`{}` when it touches none).
 static func base_contact(p: Vector3, radius: float) -> Dictionary:
 	if p.y > BASE_HEIGHT:
+		return {}
+	var half_distance := BASE_DISTANCE / sqrt(2.0)
+	if absf(p.z + half_distance) > BASE_SIZE + 0.001 and absf(p.z + 2.0 * half_distance) > BASE_SIZE + 0.001:
 		return {}
 	for base in [FIRST, SECOND, THIRD]:
 		var c := base_position(base)

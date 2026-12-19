@@ -132,3 +132,13 @@ func test_no_look_modifier_belongs_to_the_tap_even_on_a_paused_frame() -> void:
 	check(play.no_look_queued(), "kept the modifier after release")
 	check(not d._no_look_requested, "next tap starts fresh")
 	d.free()
+
+
+func test_impact_pause_uses_real_time_and_preserves_partial_ticks() -> void:
+	for scale_now: float in [1.0, 0.3]:
+		var d := MatchDirector.new()
+		d._hit_stop = 0.05
+		check_near(d._after_impact(0.02 * scale_now, scale_now), 0.0, 0.00001, "first tick holds")
+		check_near(d._after_impact(0.06 * scale_now, scale_now), 0.03 * scale_now, 0.00001, "remaining tick advances play")
+		check_near(d._hit_stop, 0.0, 0.00001, "50 ms total at either speed")
+		d.free()

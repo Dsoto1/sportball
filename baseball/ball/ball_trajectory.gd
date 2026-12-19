@@ -46,6 +46,14 @@ static func simulate(exit_velocity: float, launch_angle: float, spray_angle: flo
 	var airborne := true
 	var drag := FieldLayout.drag(tuning)
 	var t := 0.0
+	# Every interpolated wall radius lies between its control points.
+	# Only sample the angle-dependent fence outside this inner circle.
+	var inner := minf(tuning.fence_center, tuning.fence_line)
+	if tuning.field_shape != null:
+		inner = INF
+		for point in tuning.field_shape.points:
+			inner = minf(inner, point.y)
+	var inner_sq := pow(maxf(0.0, inner - 0.01), 2)
 	var max_time := tuning.max_flight_time if fair else 3.0
 	traj._append(t, p)
 	while t < max_time:
@@ -93,7 +101,7 @@ static func simulate(exit_velocity: float, launch_angle: float, spray_angle: flo
 				airborne = true
 		# Off a bag at first, second or third: back the way it came through
 		# the face it hit, livelier off its side than its top.
-		var bag := FieldLayout.base_contact(p, BALL_RADIUS)
+		var bag := FieldLayout.base_contact(p, BALL_RADIUS) if p.y <= FieldLayout.BASE_HEIGHT else {}
 		if not bag.is_empty():
 			var bn: Vector3 = bag["normal"]
 			p += bn * float(bag["depth"])
@@ -108,7 +116,7 @@ static func simulate(exit_velocity: float, launch_angle: float, spray_angle: flo
 						traj.landing_point = p
 				traj.hit_base = int(bag["base"])
 		traj.apex_height = maxf(traj.apex_height, p.y)
-		if fair and traj._check_fence(p, v, tuning):
+		if fair and p.x * p.x + p.z * p.z >= inner_sq and traj._check_fence(p, v, tuning):
 			if traj.result == Result.HOME_RUN:
 				traj._append(t, p)
 				break

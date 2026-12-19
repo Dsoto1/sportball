@@ -5,6 +5,7 @@ extends MeshInstance3D
 enum Kind { PITCH, CONTACT, SWEET, STRIKE, FIREWORK }
 
 var _surface := ImmediateMesh.new()
+var _paint := _ink()
 ## Each burst fades its own copy of the ink, but one copy stays alive for
 ## the whole game. When the last material with these flags is freed the
 ## engine frees its shader too, and the next burst (every pitch) would
@@ -25,7 +26,10 @@ static func _ink() -> StandardMaterial3D:
 
 
 func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -> void:
-	var ink := _ink()
+	show()
+	_surface.clear_surfaces()
+	var ink := _paint
+	ink.albedo_color = Color.WHITE
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_surface.surface_begin(Mesh.PRIMITIVE_TRIANGLES, ink)
 	match kind:
@@ -54,7 +58,7 @@ func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -
 	anim.tween_property(ink, "albedo_color:a", 0.0, seconds * 0.72).set_delay(seconds * 0.28)
 	if kind == Kind.FIREWORK:
 		anim.tween_property(self, "position:y", position.y - 4.0, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	anim.chain().tween_callback(queue_free)
+	anim.chain().tween_callback(hide)
 
 
 func _rays(count: int, start: float, width: float, tint: Color) -> void:

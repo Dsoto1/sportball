@@ -71,6 +71,9 @@ def intervals(ticks, start, end):
         "median_ms": round(median(gaps), 1),
         "p95_ms": round(gaps[math.ceil(0.95 * len(gaps)) - 1], 1),
         "max_ms": round(gaps[-1], 1),
+        "p99_ms": round(gaps[math.ceil(0.99 * len(gaps)) - 1], 1),
+        "low_1pct_fps": round(1000 / (sum(gaps[-math.ceil(len(gaps) / 100):]) / math.ceil(len(gaps) / 100)), 1),
+        "over_50ms": sum(g > 50 for g in gaps),
     }
 
 
@@ -86,6 +89,8 @@ async def play(page, url, shots, report, verbose, scale=0.0):
 
     def console(msg):
         text = msg.text.strip()
+        if text.startswith("[bench] setup_us "):
+            report["play_setup_us"] = int(text.split()[-1])
         if verbose:
             print(text[:500], file=sys.stderr, flush=True)
         if "features required to run Godot projects on the Web are missing" in text:
@@ -145,6 +150,18 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     """)
     if scale:
         url += f"?scale={scale}"
+    if report["contact_run"] or report["seed"] is not None:
+        async def seed_game(route):
+            response = await route.fetch()
+            html = await response.text()
+            args = ["--", f"--seed={report['seed']}"]
+            if report["contact_run"]:
+                args.append("--bench-contact")
+            config = '"args":' + json.dumps(args)
+            if '"args":[]' not in html:
+                raise RuntimeError("Missing Godot arguments in export")
+            await route.fulfill(response=response, body=html.replace('"args":[]', config, 1))
+        await page.route("**/index.html*", seed_game)
     await page.goto(url, wait_until="commit")
     origin = await page.evaluate("performance.timeOrigin")
     menu = await phase("menu")
@@ -168,6 +185,27 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     await page.keyboard.press("Enter")
     await phase("pregame")
     await shot("matchup")
+    if report["contact_run"]:
+        await page.keyboard.press("j")
+        await phase("pre_pitch")
+        release = await phase("pitch_flight")
+        impact = await phase("impact")
+        await phase("ball_in_play")
+        end = await phase("follow_through")
+        ticks, busy = await page.evaluate("[window.ticks, window.busy]")
+        # Include the animation callback that dispatched each marker.
+        for label, t, stop in (("release", release, impact), ("contact", impact, end)):
+            start = max(x for x in ticks if x <= t)
+            sample = intervals(ticks, start, stop)
+            sample.update(busy_time(busy, start, stop))
+            report[label] = sample
+        report["impact_frames"] = [
+            [round(a - impact, 1), round(b - a, 1)]
+            for a, b in zip(ticks, ticks[1:]) if b >= impact and a < end
+        ]
+        await shot("contact")
+        report.pop("waiting_for")
+        return
     for sample in ("drill", "repeat_drill"):
         await page.keyboard.press("q")
         start = await phase("ball_in_play")
@@ -237,6 +275,8 @@ def main():
         "--scale", type=float, default=1.0,
         help="Fixed 3D render scale (0.6-1.0) passed as ?scale=. Pass 0 to let the game adapt it",
     )
+    parser.add_argument("--seed", type=int, help="Pin match seed (contact defaults to 3575)")
+    parser.add_argument("--contact", action="store_true", help="Drive a seeded center pitch and contact swing")
     args = parser.parse_args()
     if args.webkit and args.chromium:
         parser.error("Choose either WebKit or Chromium flags")
@@ -248,6 +288,8 @@ def main():
         "bytes": sum(p.stat().st_size for p in args.directory.iterdir() if p.is_file()),
         "viewport": {"width": args.width, "height": round(args.width * 9 / 16)},
         "scale": args.scale or "adaptive",
+        "seed": 3575 if args.contact and args.seed is None else args.seed,
+        "contact_run": args.contact,
         "phases_ms": [],
         "errors": [],
         "warnings": [],

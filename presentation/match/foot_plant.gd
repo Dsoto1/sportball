@@ -32,6 +32,13 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	var xf := sk.global_transform
 	var root_world := xf.origin
+	# Flat web turf: no slope or pin adjustment. Keep the live ankle
+	# shadow without solving two legs or allocating target dictionaries.
+	if shadow != null and not pin and root_world.distance_squared_to(FieldLayout.MOUND_CENTER) > 36.0:
+		var left_at := xf * sk.get_bone_global_pose(sk.find_bone("foot_l")).origin
+		var right_at := xf * sk.get_bone_global_pose(sk.find_bone("foot_r")).origin
+		shadow.global_transform = shadow_transform(left_at, right_at)
+		return
 	var base := FieldLayout.ground_height(root_world)
 	var inv := xf.basis.inverse()
 	var targets := {}

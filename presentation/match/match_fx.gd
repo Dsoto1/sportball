@@ -2,8 +2,7 @@ class_name MatchFx
 extends Node3D
 ## Desktop effects use the owner's licensed Binbun3D VFX packs.
 ## Web uses procedural streaks and rings. Both draw dust in code.
-## Each call spawns one effect, plays it once
-## and frees it when it is done. Presentation only.
+## Browser bursts recycle their mesh and material. Presentation only.
 ##   contact():  the bat meeting the ball, bigger and hotter the better the
 ##               contact;
 ##   fireworks(): a home run: bursts over the outfield stands;
@@ -32,12 +31,18 @@ const GOLD := Color(1.0, 0.82, 0.3)
 ## skipped; dust stays.
 var reduce_flashes := false
 static var _scenes := {}
+var _bursts: Array[WebBurst] = []
 var _rng := RandomNumberGenerator.new()
 
 
 func _burst(at: Vector3, kind: WebBurst.Kind, color: Color, radius: float, seconds: float) -> void:
+	for burst in _bursts:
+		if not burst.visible:
+			burst.play(at, kind, color, radius, seconds)
+			return
 	var fx := WebBurst.new()
 	add_child(fx)
+	_bursts.append(fx)
 	fx.play(at, kind, color, radius, seconds)
 
 

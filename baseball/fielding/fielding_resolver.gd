@@ -35,9 +35,10 @@ static func resolve(traj: BallTrajectory, fielders: Array[FielderState], tuning:
 	var target := _wall_target(traj, wall_time, tuning)
 	if homer and target == Vector3.ZERO:
 		return result
+	var bounds := _sample_bounds(traj.points, tuning.catch_max_height)
 	for i in fielders.size():
 		var f := fielders[i]
-		var candidate := _earliest_for(traj, f, tuning)
+		var candidate := _earliest_for(traj, f, tuning, bounds)
 		if target != Vector3.ZERO and wall_time < candidate["time"] and _can_jump(f, target, wall_time):
 			candidate = {"id": f.id, "time": wall_time, "point": target, "dive": false, "wall_jump": true}
 		result.candidates.append(candidate)
@@ -82,24 +83,55 @@ static func _can_jump(f: FielderState, target: Vector3, wall_time: float) -> boo
 	return takeoff >= f.reaction and gap <= f.coverage_at(takeoff) + f.reach
 
 
-static func _earliest_for(traj: BallTrajectory, fielder: FielderState, tuning: BaseballTuning) -> Dictionary:
+# Reject a group only when its entire catchable rectangle is outside
+# the maximum reach at the last sample. Still use the exact original
+# per-sample test, in time order, for every possible interception.
+const BLOCK := 32
+
+
+static func _sample_bounds(points: PackedVector3Array, height: float) -> PackedVector4Array:
+	var boxes := PackedVector4Array()
+	for first in range(0, points.size(), BLOCK):
+		var box := Vector4(INF, INF, -INF, -INF)
+		for i in range(first, mini(first + BLOCK, points.size())):
+			var p := points[i]
+			if p.y <= height:
+				box.x = minf(box.x, p.x)
+				box.y = minf(box.y, p.z)
+				box.z = maxf(box.z, p.x)
+				box.w = maxf(box.w, p.z)
+		boxes.append(box)
+	return boxes
+
+
+static func _earliest_for(traj: BallTrajectory, fielder: FielderState, tuning: BaseballTuning, bounds: PackedVector4Array) -> Dictionary:
 	var normal_index := -1
 	var dive_index := -1
-	for i in traj.points.size():
-		var t := traj.times[i]
-		if t <= fielder.reaction:
+	var start := fielder.start
+	var points := traj.points
+	var times := traj.times
+	for k in bounds.size():
+		var box := bounds[k]
+		var end := mini((k + 1) * BLOCK, points.size())
+		if box.x == INF or times[end - 1] <= fielder.reaction:
 			continue
-		var p := traj.points[i]
-		if p.y > tuning.catch_max_height:
+		var radius := fielder.coverage_at(times[end - 1]) + fielder.reach + maxf(0.0, fielder.dive_reach) + 0.001
+		if start.x < box.x - radius or start.x > box.z + radius or start.z < box.y - radius or start.z > box.w + radius:
 			continue
-		var gap := Vector2(p.x - fielder.start.x, p.z - fielder.start.z).length()
-		var run := fielder.coverage_at(t)
-		if gap <= run + fielder.reach:
-			normal_index = i
+		for i in range(k * BLOCK, end):
+			var t := times[i]
+			var p := points[i]
+			if t <= fielder.reaction or p.y > tuning.catch_max_height:
+				continue
+			var gap := Vector2(p.x - start.x, p.z - start.z).length()
+			var run := fielder.coverage_at(t)
+			if gap <= run + fielder.reach:
+				normal_index = i
+				break
+			if dive_index < 0 and gap <= run + fielder.reach + fielder.dive_reach and on_fly(traj, t):
+				dive_index = i
+		if normal_index >= 0:
 			break
-		# Dives only rob a ball before it lands; keep the earliest one.
-		if dive_index < 0 and on_fly(traj, t) and gap <= run + fielder.reach + fielder.dive_reach:
-			dive_index = i
 	# Prefer a routine catch on the fly; dive only when that is impossible.
 	if normal_index >= 0 and on_fly(traj, traj.times[normal_index]):
 		return _candidate(fielder, traj, normal_index, false)

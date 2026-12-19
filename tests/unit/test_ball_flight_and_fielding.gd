@@ -193,3 +193,19 @@ func test_ball_can_ricochet_off_a_bag() -> void:
 	spray += 0.3 if spray < 0.0 else -0.3
 	var traj := _flight(24.0, -1.0, spray)
 	check_eq(traj.hit_base, FieldLayout.THIRD, "hit the bag at third")
+
+
+func test_intercept_bounds_preserve_sample_order_and_partial_tail() -> void:
+	var t := tuning()
+	var players := FielderState.default_defense(t)
+	var f := players[0]
+	for index in [31, 32, 64]:
+		var traj := BallTrajectory.new()
+		traj.first_bounce_time = 0.1
+		for i in 65:
+			var point := f.start + Vector3.RIGHT * 200.0
+			if i == index:
+				point = f.start
+			traj._append(1.0 + i * 0.01, point)
+		var result := FieldingResolver.resolve(traj, players, t)
+		check_near(result.candidates[0]["time"], traj.times[index], 0.00001, "reachable at sample %d" % index)

@@ -68,6 +68,8 @@ const WallDrill := preload("res://app/wall_drill.gd")
 
 var _view: MatchView
 var _hud: MatchHud
+var _last_board_event := -1
+var _last_board_state: MatchState
 var _debug: DebugOverlay
 var _phase := Phase.PRE_PITCH
 ## The user's pitch: the windup progress driven by the meter, and the
@@ -85,7 +87,10 @@ var _call_team := MatchState.HOME
 var _streak_batter: StringName = &""
 var _meter_intent: PitchIntent
 var _phase_time := 0.0
-## Hit pause: the play clock holds for this long after solid contact.
+# Opt-in deterministic contact for the local browser benchmark only.
+var _bench_contact := OS.get_cmdline_user_args().has("--bench-contact")
+var _bench_frames := 0
+## Real seconds left in the impact hold.
 var _hit_stop := 0.0
 var _cursor := Vector2.ZERO
 var _selected_pitch := 0
@@ -379,7 +384,14 @@ func _input(event: InputEvent) -> void:
 	_pending_stick = Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
 
 
+func _after_impact(delta: float, scale_now: float) -> float:
+	var spent := minf(_hit_stop, delta / maxf(scale_now, 0.01))
+	_hit_stop -= spent
+	return maxf(0.0, delta - spent * scale_now)
+
+
 func _process(delta: float) -> void:
+	var tick_scale := Engine.time_scale
 	if _slowmo_left > 0.0:
 		# Counted in real seconds (delta is slowed with the engine).
 		_slowmo_left -= delta / maxf(Engine.time_scale, 0.01)
@@ -388,9 +400,15 @@ func _process(delta: float) -> void:
 			Engine.time_scale = 1.0
 	if state == null:
 		return
+	if _bench_frames > 0:
+		_bench_frames -= 1
+		if _bench_frames == 0:
+			print("[sportball] follow_through")
 	_tick_clock(delta)
 	if _phase == Phase.BALL_IN_PLAY and _hit_stop > 0.0:
-		_hit_stop -= delta  # the ball hangs off the bat for a beat
+		# Impact budget is wall time. Carry the remainder of a long frame
+		# forward instead of losing a whole tick or stacking it with slow-mo.
+		_phase_time += _after_impact(delta, tick_scale)
 	elif not (_phase == Phase.PRE_PITCH and (sub_menu_open() or _view.batter_busy())):
 		# The pitch clock and windup wait through walk-ups, step-outs
 		# and roster checks. Scouting resumes the same pitch setup.
@@ -427,7 +445,10 @@ func _process(delta: float) -> void:
 			pass
 	_drain_events()
 	_hud.show_state(state, user_team)
-	_view.update_scoreboard(state)
+	if _last_board_state != state or _last_board_event != state.events.size():
+		_last_board_state = state
+		_last_board_event = state.events.size()
+		_view.update_scoreboard(state)
 	_update_debug()
 
 
@@ -593,6 +614,8 @@ func _throw_pitch(intent: PitchIntent) -> void:
 	var family := content.pitch(intent.family_id)
 	var pitcher := state.pitcher(state.fielding_team())
 	_pitch = PitchResolver.resolve(intent, family, tuning, rng, roster.pitcher_mods(_player(pitcher), state, tuning))
+	if _bench_contact:
+		_pitch.location = PitchResolver.zone_center(tuning)
 	state.record_pitch(_pitch.to_dict())
 	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "slide_step": intent.slide_step})
 	_ai_swing = null
@@ -624,6 +647,8 @@ func _process_pitch_flight(_delta: float) -> void:
 	var timing := flight - travel
 	if user_is_batting():
 		_view.show_timing_ring(flight / travel if _contact == null or flight < travel else -1.0)
+	if _bench_contact and _contact == null and timing >= -0.05:
+		_resolve_swing(SwingIntent.swing(SwingIntent.Type.CONTACT, 0.0, Vector2.DOWN * 0.4))
 	if _contact == null:
 		if user_is_batting():
 			_show_stick_marker()
@@ -644,12 +669,20 @@ func _process_pitch_flight(_delta: float) -> void:
 	# when the bat gets there.
 	var met := _contact != null and (_contact.outcome == ContactResult.Outcome.IN_PLAY or _contact.outcome == ContactResult.Outcome.FOUL)
 	if _contact != null and flight >= (minf(_pitch_hold, travel) if met else travel) and (not met or _view.bat_reached_ball()):
+		if _debug != null and _debug.visible:
+			_debug.mark(ContactResult.Outcome.keys()[_contact.outcome])
 		_view.show_pitch_marker(_pitch)
 		_view.set_aim_preview(false)
 		var call_text := ""
 		var bases_before := state.bases.duplicate()
 		if _contact.outcome == ContactResult.Outcome.IN_PLAY:
+			var start_us := Time.get_ticks_usec() if _bench_contact else 0
+			if _bench_contact:
+				print("[sportball] impact")
 			_start_ball_in_play()
+			if _bench_contact:
+				print("[bench] setup_us ", Time.get_ticks_usec() - start_us)
+				_bench_frames = 24
 		else:
 			call_text = _apply_call()
 			if _contact.outcome == ContactResult.Outcome.FOUL:
@@ -979,6 +1012,8 @@ func _drain_play_events() -> void:
 	while _play_event_cursor < _play.events.size():
 		var e: Dictionary = _play.events[_play_event_cursor]
 		_play_event_cursor += 1
+		if _debug != null and _debug.visible:
+			_debug.mark(str(e["type"]))
 		match e["type"]:
 			"out":
 				_view.sfx.play(&"out")
@@ -1175,6 +1210,8 @@ func _show_streak() -> void:
 
 
 func _update_debug() -> void:
+	if _debug == null or not _debug.visible:
+		return
 	var snap := state.snapshot()
 	snap["phase"] = Phase.keys()[_phase]
 	snap["user_team"] = "AWAY" if user_team == MatchState.AWAY else "HOME"
@@ -1530,6 +1567,8 @@ func _set_phase(phase: Phase) -> void:
 	if _phase == Phase.BALL_IN_PLAY:
 		_end_field()
 	_phase = phase
+	if _debug != null and _debug.visible:
+		_debug.mark(Phase.keys()[phase])
 	if OS.has_feature("web"):
 		print("[sportball] ", Phase.keys()[phase].to_lower())
 	_phase_time = 0.0

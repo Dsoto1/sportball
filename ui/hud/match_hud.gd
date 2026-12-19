@@ -40,6 +40,10 @@ var tuning: BaseballTuning
 var gamepad := false
 
 var _roster: MatchRoster
+var _last_event := -1
+var _last_user := -1
+var _last_size := Vector2.ZERO
+var _clock_second := -1
 var _state: MatchState
 var dugout: Dugout
 var _clock: Label
@@ -599,6 +603,7 @@ func _refresh_batting() -> void:
 
 func set_roster(roster: MatchRoster) -> void:
 	dugout.close()
+	_last_event = -1
 	_roster = roster
 	_bug.teams = [roster.teams[0], roster.teams[1]]
 	_bug.queue_redraw()
@@ -612,6 +617,12 @@ static func text_color(team: TeamDef) -> Color:
 
 
 func show_state(state: MatchState, user_team: int) -> void:
+	# Match events are append-only, including steals and substitutions.
+	if state == _state and state.events.size() == _last_event and user_team == _last_user and size == _last_size:
+		return
+	_last_event = state.events.size()
+	_last_user = user_team
+	_last_size = size
 	_state = state
 	_bug.show_state(state, user_team)
 	if _live_field:
@@ -629,6 +640,7 @@ func show_state(state: MatchState, user_team: int) -> void:
 func set_live_field(active: bool) -> void:
 	if active == _live_field:
 		return
+	_last_event = -1
 	_live_field = active
 	_field.set_live(active)
 	_replay.visible = false
@@ -918,7 +930,13 @@ func _hide_callout() -> void:
 
 ## Seconds left on the pitch clock; shown in the last few seconds (<0 hides).
 func set_clock(seconds: float) -> void:
-	_clock.visible = seconds >= 0.0 and seconds <= 5.0
+	var second := ceili(seconds) if seconds >= 0.0 and seconds <= 5.0 else -1
+	if second == _clock_second and _clock.visible == (second >= 0):
+		return
+	_clock_second = second
+	_clock.visible = second >= 0
+	if not _clock.visible:
+		return
 	_clock.text = "CLOCK  %d" % ceili(seconds)
 	_clock.add_theme_color_override("font_color", MenuStyle.DANGER if seconds <= 3.0 else Color.WHITE)
 

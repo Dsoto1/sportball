@@ -22,6 +22,8 @@ const SETTLE := 2.0
 const STEP_DOWN := 0.1
 const STEP_UP := 0.05
 
+static var preset := "balanced"
+var _ceiling := MAX_SCALE
 var scale := MAX_SCALE
 var _fixed := false
 var _samples := PackedFloat32Array()
@@ -37,7 +39,15 @@ static func requested_scale() -> float:
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		var query := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('quality') || 'balanced'", true))
+		if query in ["performance", "balanced", "quality"]:
+			preset = query
 	var wanted := requested_scale()
+	if wanted == 0.0 and preset == "quality":
+		wanted = MAX_SCALE
+	if preset == "performance":
+		_ceiling = 0.8
 	_fixed = wanted > 0.0
 	var viewport := get_viewport()
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -48,7 +58,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		var window := DisplayServer.window_get_size()
 		pixels = float(window.x * window.y)
-	_apply(start_scale(pixels))
+	_apply(minf(_ceiling, start_scale(pixels)))
 
 
 func _process(delta: float) -> void:
@@ -58,6 +68,8 @@ func _process(delta: float) -> void:
 	if viewport.disable_3d or get_tree().paused:
 		_restart()
 		return
+	# A slow-motion highlight is not spare GPU capacity.
+	delta /= maxf(Engine.time_scale, 0.01)
 	var ms := delta * 1000.0
 	# A single long frame is loading or compiling, not a steady cost.
 	if ms > 250.0:
@@ -72,7 +84,7 @@ func _process(delta: float) -> void:
 		return
 	var sorted := _samples.duplicate()
 	sorted.sort()
-	_apply(next_scale(scale, sorted[sorted.size() / 2]))
+	_apply(minf(_ceiling, next_scale(scale, sorted[sorted.size() / 2])))
 	_samples.clear()
 	_since = 0.0
 

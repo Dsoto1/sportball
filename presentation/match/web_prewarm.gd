@@ -21,7 +21,7 @@ const PER_FRAME := 1024
 const STAND_IN_LAYER := 1 << 19
 
 ## Off-screen size: enough to rasterize every material the views show.
-const TOUR_SIZE := Vector2i(480, 270)
+const TOUR_SIZE := Vector2i(240, 135)
 
 var _views: Array[Transform3D] = []
 var _camera: Camera3D
@@ -52,7 +52,13 @@ func _build(view: Node3D, camera: Camera3D, extra: Array[Material]) -> void:
 		var mesh := _mesh_of(gi)
 		var batched := gi is MultiMeshInstance3D or gi is CPUParticles3D
 		for material in _materials_of(gi, mesh):
+			# Team colours and jersey numbers are uniforms. The same shader
+			# with the same mesh layout needs only one representative.
 			var key := "%d %s" % [material.get_instance_id(), batched]
+			if material is ShaderMaterial and mesh != null and mesh.get_surface_count() > 0 and not batched:
+				var shader := (material as ShaderMaterial).shader
+				if shader != null and mesh is ArrayMesh:
+					key = "shader %d %d" % [shader.get_instance_id(), (mesh as ArrayMesh).surface_get_format(0)]
 			if done.has(key):
 				continue
 			done[key] = true

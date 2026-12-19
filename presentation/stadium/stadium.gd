@@ -616,6 +616,8 @@ func _build_crowd(home: TeamDef, away: TeamDef) -> void:
 			# On the chair's pan (the shader steps standing fans forward).
 			var radius := p.x + k * ROW_DEPTH + (SEAT_FRONT + SEAT_BACK) * 0.5
 			var spacing := SEAT_SPACING * (1.35 if web_halo and radius > 50.0 else 1.0)
+			if web_halo and WebQuality.preset == "performance":
+				spacing *= 1.6
 			var step_deg := rad_to_deg(spacing / radius)
 			var s := a
 			while s < a + ANGLE_STEP:

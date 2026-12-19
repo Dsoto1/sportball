@@ -112,6 +112,8 @@ var _chest: Node3D
 var _shins: Array[Node3D] = []
 var _mitt: Node3D
 ## The team color the gear was last tinted with (alpha 0 before set_look).
+var _kit_trim := Color.TRANSPARENT
+var _hair_mat := StandardMaterial3D.new()
 var _kit_color := Color(0, 0, 0, 0)
 var _catcher := false
 ## The match's effects (dust when he slides or dives), if any.
@@ -258,8 +260,13 @@ func _limit_detail(skeleton: Skeleton3D) -> void:
 		far.material_override = near.material_override
 		skeleton.add_child(far)
 		far.skeleton = NodePath("..")
-		near.visibility_range_end = UniformLook.FAR_FROM
-		far.visibility_range_begin = UniformLook.FAR_FROM
+		var distance := UniformLook.FAR_FROM
+		if WebQuality.preset == "performance":
+			distance = 20.0
+		elif WebQuality.preset == "quality":
+			distance = 45.0
+		near.visibility_range_end = distance
+		far.visibility_range_begin = distance
 		_far.append(far)
 
 
@@ -372,8 +379,10 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 	_kit.set_shader_parameter("pants", Color(0.94, 0.93, 0.89) if home else Color(0.66, 0.67, 0.7))
 	for key in ["jersey", "trim", "pants"]:
 		_cloth_mat.set_shader_parameter(key, _kit.get_shader_parameter(key))
-	_kit_color = color
-	_tint_gear(color)
+	if _kit_color != color or _kit_trim != second:
+		_kit_color = color
+		_kit_trim = second
+		_tint_gear(color)
 	_tag.text = tag
 
 
@@ -406,12 +415,11 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 	var machine := _faceplate != null and _faceplate.visible
 	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
 	_kit.set_shader_parameter("textured_skin", not machine)
-	var hair_mat := StandardMaterial3D.new()
-	hair_mat.albedo_color = UniformLook.hair_for(id)
-	hair_mat.roughness = 0.8
+	_hair_mat.albedo_color = UniformLook.hair_for(id)
+	_hair_mat.roughness = 0.8
 	for mi in [_hair, _beard]:
 		if mi != null:
-			mi.material_override = hair_mat
+			mi.material_override = _hair_mat
 	if _beard != null:
 		_beard.visible = _body == &"" and not machine and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
 	_cloth_mat.set_shader_parameter("jersey_number", number)

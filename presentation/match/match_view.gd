@@ -26,6 +26,7 @@ const CAMERA_SPOTS := {
 }
 
 var tuning: BaseballTuning
+var _debug_bip: BallInPlay
 var debug_visible := true
 
 var _field: GrayboxField
@@ -564,6 +565,8 @@ func set_field_focus(point: Vector3) -> void:
 func set_debug_visible(value: bool) -> void:
 	debug_visible = value
 	_debug_root.visible = value
+	if value and _debug_bip != null and _trajectory_line.mesh == null:
+		show_debug_play(_debug_bip)
 
 
 ## Places everyone for the next pitch from the authoritative state.
@@ -591,7 +594,12 @@ func reset_for_pitch(state: MatchState) -> void:
 		_fielders[i].face(Vector3.ZERO)
 		_fielders[i].set_crouch(tuning.fielder_ids[i] == &"c")
 		_fielders[i].set_catcher(tuning.fielder_ids[i] == &"c")
-	_clear_runners()
+	# Retain the same batter and occupied bases between pitches. Retire
+	# players who left the field or changed roles (batter to runner).
+	for id in _runners.keys():
+		if (id == _batter_id and id != state.current_batter()) or (id != state.current_batter() and not state.bases.has(id)):
+			_runners[id].queue_free()
+			_runners.erase(id)
 	_batting_home = state.batting_team() == MatchState.HOME
 	var batter := _runner_actor(state.current_batter(), batting_color, batting_trim)
 	if state.current_batter() != _batter_id and BaseballMoves.has_mocap():
@@ -1432,6 +1440,10 @@ func _actor_for_cover(cover: int, fielding: FieldingResult, covers: Dictionary, 
 
 
 func show_debug_play(bip: BallInPlay) -> void:
+	_debug_bip = bip
+	if not debug_visible:
+		_trajectory_line.mesh = null
+		return
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 	var stride := 4
@@ -1448,6 +1460,7 @@ func show_debug_play(bip: BallInPlay) -> void:
 
 
 func clear_debug_play() -> void:
+	_debug_bip = null
 	_trajectory_line.mesh = null
 	_landing_marker.visible = false
 	_intercept_marker.visible = false
@@ -2033,6 +2046,10 @@ func set_throw_target(base: int) -> void:
 
 
 func set_roster(roster: MatchRoster) -> void:
+	if _roster != roster:
+		for old in _runners.values():
+			old.queue_free()
+		_runners.clear()
 	_roster = roster
 
 
@@ -2091,6 +2108,13 @@ func _batter_spot() -> Vector3:
 
 
 func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)) -> ActorView:
+	if _runners.has(id):
+		var same: ActorView = _runners[id]
+		same.visible = true
+		same.grip_bat(null)
+		same.carry_bat(false)
+		same.reset_pose()
+		return same
 	var actor := ActorView.new()
 	add_child(actor)
 	actor.fx = fx
@@ -2104,12 +2128,6 @@ func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)
 	actor.set_player(String(id), p.number if p != null else -1, p.body if p != null else &"")
 	_runners[id] = actor
 	return actor
-
-
-func _clear_runners() -> void:
-	for actor in _runners.values():
-		actor.queue_free()
-	_runners.clear()
 
 
 func _update_shadow() -> void:
