@@ -1,5 +1,7 @@
 # MVP ROADMAP
 
+Track current work in the [playtest master list](../HANDOFF.md#open-work). The phases below describe longer-term scope.
+
 ## Baseline
 
 Prototype in Godot 4.7.2 stable + GDScript. Use primitive/CC0 placeholders aggressively. Art acquisition must not block proof of baseball.

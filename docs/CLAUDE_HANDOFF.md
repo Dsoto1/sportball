@@ -1,6 +1,72 @@
-# Claude handoff: browser performance
+# Sportball handoff for Claude
 
-The session on `claude/new-session-c2j0fm` owns browser rendering performance (`presentation/` and its rendering tests). It started from `origin/main` at 8460863, the first browser build. Round 1 through `1afca9a` is integrated in `04fdf91`. Start follow-up work from the current main branch. The actor conflict is resolved. Keep the jersey number on the cloth material shared with the far mesh, and read trim from the kit when creating catcher gear on demand.
+Start from current `origin/main`. Read [the active list and owner rules](../HANDOFF.md#open-work).
+Own the next playtest pass in Sportball. Coordinate a separate ToshiroPlay
+update once the game build is ready. Historical lane assignments below have
+expired. If splitting work, give one lane startup and another the matchup
+card. Have one person integrate changes to `app/match_director.gd`.
+
+## First session · Play Now feels frozen
+
+The player reports a long silent wait **after pressing Play Now inside the
+game**. Reproduce through the site player. Separate the site's Start game →
+menu delay from Play Now → first painted feedback → interactive matchup →
+first playable pitch. Log elapsed times and the longest frame gap for each.
+The [8e2ae64 site report](https://github.com/Dsoto1/toshiroplay/blob/main/docs/performance/sportball-8e2ae64/README.md#cold-and-repeat-startup)
+measured a 25.35 s Chromium Balanced entry gap on its **local** route.
+That is a lead for profiling. Measure the current live build separately.
+
+1. Trace `app/main.gd::_play` → `app/match_director.gd::start_match` →
+   scene setup and shader warm-up. Check when the browser actually paints.
+2. Draw a lightweight “Loading matchup…” panel before starting heavy work.
+   Use real stage names or an indeterminate indicator. Allow the frame to
+   present, split measured blocking work across frames and keep input gated
+   until ready. Avoid fake percentages and fixed waits. Check failure recovery.
+3. Test fresh and repeat launches at 960×540 and fullscreen. Record before
+   and after on the same device, seed and preset. Capture proof that feedback
+   paints immediately and stays alive. Check repeated clicks, held confirm,
+   wall drill, return to menu and a second match.
+
+## Second session · Make team changes discoverable
+
+The tiny arrows are easy to miss. In `ui/hud/match_hud.gd`, inspect the
+nested `MatchupCard` and its mouse filter. Give Away and Home visible
+“Change team” controls with high-contrast arrows, generous hit areas,
+clear focus and a short input hint. Keep “Play as Away / Home” distinct.
+
+- Preserve ↑/↓ to select a row and ←/→ to cycle, plus controller equivalents.
+  Test mouse and touch. A click currently maps to contact and can select
+  Away in `_process_pregame`. Consume selector input before confirmation
+  and test that one tap changes exactly one club without starting play.
+- `_change_card_row` calls `start_match(_seed)` for every club change.
+  Measure rapid cycling and avoid redundant heavy rebuilds. Preserve
+  distinct teams, correct uniforms and lineups, desktop venue behavior
+  and the single web park. Capture the result at small and full sizes.
+
+## Build and playtest handoff
+
+- The [arcade browser artifact](https://github.com/Dsoto1/sportball/actions/runs/50494350484/artifacts/17313205230)
+  is for `ba6ccdff1beb1988bd2551ab4e6b69b95497ce45`. CI tests and export passed.
+  Check the site's pin first. A newer docs commit does not change this build.
+- Run `godot --headless --path . -s res://tests/run_tests.gd`, then
+  `bash tools/build_web.sh`. Follow the [browser guide](web/README.md)
+  for the benchmark. Keep Balanced as default. Record device, browser,
+  viewport, preset, timings and remaining issues.
+- After tested game changes reach main, dispatch `gh workflow run web.yml --ref main`
+  in Sportball. Only a manual run uploads the ZIP. Pass its run link,
+  artifact ID and full game SHA to the site session. Verify the deployed
+  version before closing the master list item.
+- Fielding controls are in the [README](../README.md). Same 120 seeds
+  starting at 3575, previous tuning → arcade tuning, AI vs AI, gave
+  2.83 → 2.22 runs/team/game, 117 → 191 double plays and 93 → 11 triples.
+  Human timing still needs a playtest. Keep steals and pickoffs on their
+  separate arm speed. Check deep hits before further defensive buffs.
+
+---
+
+## Historical browser performance notes
+
+The session on `claude/new-session-c2j0fm` owned browser rendering performance (`presentation/` and its rendering tests). It started from `origin/main` at 8460863, the first browser build. Round 1 through `1afca9a` is integrated in `04fdf91`. Start follow-up work from the current main branch. The actor conflict is resolved. Keep the jersey number on the cloth material shared with the far mesh, and read trim from the kit when creating catcher gear on demand.
 
 ## Completed (round 1)
 
