@@ -619,11 +619,6 @@ func _refresh_batting() -> void:
 	_lefty = b.bats_left()
 	var card: Panel = _hitter["box"]
 	card.position = Vector2(size.x - 24 - 12 - card.size.x, 470) if _lefty else Vector2(LEFT + 12, 470)
-	# The swing controls and options swap too (mirror of the righty layout).
-	_swing_box.reset_size()
-	_bat_box.reset_size()
-	_swing_box.position = Vector2(LEFT, size.y - 20 - _swing_box.size.y) if _lefty else Vector2(size.x - 24 - _swing_box.size.x, size.y - 20 - _swing_box.size.y)
-	_bat_box.position = Vector2(LEFT, 262) if _lefty else Vector2(LEFT, size.y - 20 - _bat_box.size.y)
 	(_banner["badge"] as Badge).set_letter(str(b.number), team)
 	_banner["title"].text = "#%d  %s" % [b.number, b.display_name.to_upper()]
 	_banner["pos"].text = String(position)
@@ -649,6 +644,16 @@ func _refresh_batting() -> void:
 		PromptIcons.icons(&"swing_bunt", pad, 28), PromptIcons.icons(&"move", pad, 28)]
 	_bat_options.text = "%s  PINCH HIT / ROSTERS\n%s %s  STEAL / CALL IT OFF" % [
 		PromptIcons.icons(&"open_subs", pad, 28), PromptIcons.icons(&"runner_advance", pad, 28), PromptIcons.icons(&"runner_retreat", pad, 28)]
+	# Rich text computes its minimum size after the icons are laid out.
+	# Preserve the bottom edge when the first frame grows the controls.
+	_swing_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_swing_box.grow_horizontal = Control.GROW_DIRECTION_END if _lefty else Control.GROW_DIRECTION_BEGIN
+	_bat_box.grow_vertical = Control.GROW_DIRECTION_END if _lefty else Control.GROW_DIRECTION_BEGIN
+	# The swing controls and options swap too (mirror of the righty layout).
+	_swing_box.reset_size()
+	_bat_box.reset_size()
+	_swing_box.position = Vector2(LEFT, size.y - 20 - _swing_box.size.y) if _lefty else Vector2(size.x - 24 - _swing_box.size.x, size.y - 20 - _swing_box.size.y)
+	_bat_box.position = Vector2(LEFT, 262) if _lefty else Vector2(LEFT, size.y - 20 - _bat_box.size.y)
 	var on_base := _state.bases.any(func(r: StringName) -> bool: return r != &"")
 	_steal_hint.visible = on_base
 	_steal_hint.text = "STEAL %s" % PromptIcons.icons(&"runner_advance", pad, 26)

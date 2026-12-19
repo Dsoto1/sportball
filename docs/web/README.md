@@ -14,7 +14,7 @@ Append a quality option to the game URL. The default is balanced. Reload to swit
 | `?quality=balanced` | Adaptive 60–100% | 30 m | Normal |
 | `?quality=quality` | Fixed 100% | 45 m | Normal |
 
-An explicit `scale` parameter overrides adaptive resolution. Keep the HUD at native size. All modes retain the impact effects, lights, ankle shadows and full-rate motion. Use F1 to see the rolling frame statistics, 3D scale, draw calls, engine memory, objects and recent frames over 50 ms. GPU time can be unavailable. Close F1 for benchmarks because the overlay adds work.
+An explicit `scale` parameter overrides adaptive resolution. Keep the HUD at native size. All modes retain impact effects, lights, ankle shadows and full-rate live play. Performance samples the seven background defenders' idle clips during setup at roughly 20 Hz or less. The pitcher, catcher, batter, runners and live actions use the normal animation clock. Use F1 to see the rolling frame statistics, 3D scale, draw calls, engine memory, objects and recent frames over 50 ms. GPU time can be unavailable. Close F1 for benchmarks because the overlay adds work.
 
 See the [contact benchmark and performance report](perf/contact/README.md) for the measured changes, limitations and reproduction commands.
 
@@ -58,6 +58,21 @@ The script downloads and verifies Godot 4.7.2 stable and its templates. Allow sp
 The export uses GL Compatibility, a single thread and WebGL 2. Staging happens in a temporary directory. Desktop imports, project settings and source models stay untouched. The script bakes the rig, both batting hands and reduced catcher equipment before export, generates `licenses.txt`, checks the pack for excluded assets and verifies the ten files in `build/web/`. A pre-created WebGL context avoids WebKit errors when the final frame is copied into a preserved canvas.
 
 To inspect the presentation in a native checkout after import, run `godot --headless --path . -s res://tools/bake_web_actors.gd`, then `godot --path . --rendering-method gl_compatibility -- --web-playtest`. The cache in `web_generated/` is ignored. The browser build always creates its own fresh cache.
+
+## Sustained benchmark and attribution
+
+Run each command separately, with no build or test job competing for the same CPU. The harness defaults to adaptive resolution, leaves F1 closed and appends the selected preset to the game URL. An explicit positive scale pins resolution.
+
+```sh
+python3 tools/web/benchmark.py build/web --mesa --width 960 --seed 3575 --quality balanced --innings 3
+python3 tools/web/benchmark.py build/web --mesa --width 960 --seed 3575 --quality performance
+python3 tools/web/benchmark.py build/web --mesa --width 960 --seed 3575 --quality performance --wall-catch
+python3 tools/web/benchmark.py build/web --mesa --width 960 --seed 3575 --quality balanced --contact --profile
+```
+
+Use `--webkit` in place of `--mesa` for WebKit. The innings route uses the existing contact driver, changes sides at three outs and orders advances after the first hitter. Compare play logs for parity. For each contact, `impact_windows` contains five preceding intervals, the interval containing the marker and 24 following intervals in ms. `heap_bytes` is an approximate browser JS heap reading where available. It excludes some engine, GPU and audio allocations. The wall catch option taps jump on the first legal simulation step and checks the catch log on both attempts. This tests presentation with successful catches and does not measure human timing.
+
+Use the profile option only for attribution. WebGL events record link and allocation calls with page timestamps. Each Godot profile row gives phase, director µs, HUD and scoreboard µs, live simulation µs, contact feedback µs, engine physics seconds, viewport CPU and GPU ms, total draws, primitives, canvas draws, live view update µs and contact audio µs. The smaller timers overlap the larger ones. Viewport results can lag by a frame, and zero GPU readings mean unavailable. Browser callbacks include driver waits. Keep screenshots and profiles separate from scoring runs.
 
 ## Browser benchmark
 
