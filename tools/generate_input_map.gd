@@ -31,6 +31,7 @@ const BINDINGS := {
 	&"throw_ball": [["key", KEY_SPACE], ["key", KEY_J], ["mouse", MOUSE_BUTTON_LEFT], ["button", JOY_BUTTON_RIGHT_SHOULDER]],
 	&"slide_step": [["key", KEY_SHIFT], ["axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
 	&"pickoff": [["key", KEY_F], ["axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
+	&"sprint": [["key", KEY_E], ["key", KEY_K], ["button", JOY_BUTTON_RIGHT_STICK]],
 	&"dive": [["key", KEY_SHIFT], ["key", KEY_L], ["axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
 	&"show_play": [["key", KEY_Q], ["button", JOY_BUTTON_LEFT_SHOULDER]],
 	&"switch_fielder": [["key", KEY_F], ["axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],

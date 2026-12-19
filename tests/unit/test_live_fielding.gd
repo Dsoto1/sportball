@@ -125,12 +125,12 @@ func test_dive_intercepts_incoming_liner_only_with_good_timing_and_direction() -
 	check(good.is_secured() and good.result.manual_dive and good.result.caught_in_air, "aimed into the path")
 	var wrong := _dive_at_liner(Vector2.RIGHT, 4.0, 1.5)
 	check(not wrong.is_secured() and wrong.dives_missed == 1, "diving away misses even at the same distance")
-	var early := _dive_at_liner(Vector2.LEFT, 8.0, 1.5)
+	var early := _dive_at_liner(Vector2.LEFT, 14.0, 1.5)
 	check(not early.is_secured() and early.dives_missed == 1, "no lingering glove after full extension")
 
 
 func test_assist_adds_reach_to_dives() -> void:
-	var beyond := tuning().dive_reach + tuning().catch_reach + tuning().assist_reach_bonus * 0.5
+	var beyond := tuning().dive_reach + tuning().manual_dive_bonus + tuning().catch_reach + tuning().assist_reach_bonus * 0.5
 	check(not _dive_at_liner(Vector2.LEFT, 4.0, beyond).is_secured(), "outside the ordinary glove")
 	check(_dive_at_liner(Vector2.LEFT, 4.0, beyond, true).is_secured(), "Rookie glove reaches farther")
 

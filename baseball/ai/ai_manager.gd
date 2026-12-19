@@ -103,7 +103,7 @@ static func success_chance(base: int, speed: float, arm: float, tuning: Baseball
 	var head := LivePlay.steal_head_start(speed, 0.48, jump if jump >= 0.0 else tuning.steal_jump_delay, tuning, -1.0, slide_step)
 	var runner := (FieldLayout.BASE_DISTANCE - head) / speed
 	var throw := tuning.catcher_transfer_time + tuning.catcher_release_time \
-		+ ThrowModel.flight_time(Vector3(0, 0, 0.9), FieldLayout.base_position(base + 1), tuning, arm) + tuning.tag_reach / speed
+		+ ThrowModel.flight_time(Vector3(0, 0, 0.9), FieldLayout.base_position(base + 1), tuning, arm, true) + tuning.tag_reach / speed
 	var margin := throw - runner
 	return 1.0 / (1.0 + exp(-1.7 * margin / tuning.steal_jump_sigma))
 

@@ -63,6 +63,7 @@ var _tag_at := -INF
 var _stretch_at := -INF
 var _now := 0.0
 var _throw_release := -INF
+var _arm_time := ARM_TIME
 var _caught_at := -INF
 var _caught_cover := -2
 var _last_holder_pos := Vector3.ZERO
@@ -144,6 +145,7 @@ func update(play: LivePlay, view_time: float = 0.0) -> void:
 				stretch_cover = -1
 				thrower_cover = holder_cover
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
+				_arm_time = minf(ARM_TIME, play.flight.get("windup", ARM_TIME))
 				thrower_pose = ActorView.Pose.THROW
 				if thrower_cover == -1 and play.fielding != null and play.fielding.is_wall_jump:
 					# The landing ends with both hands together at the chest.
@@ -211,7 +213,7 @@ func update(play: LivePlay, view_time: float = 0.0) -> void:
 	if thrower_relay:
 		thrower_progress = relay_progress(_now - _throw_release, _throw_release - _caught_at)
 	else:
-		thrower_progress = throw_progress(_now - _throw_release)
+		thrower_progress = throw_progress(_now - _throw_release, _arm_time)
 	if _now - _throw_release > FOLLOW_TIME:
 		thrower_cover = -2
 
@@ -307,10 +309,10 @@ static func catch_pose(time: float, fielding: FieldingResult) -> int:
 ## THROW_RELEASE) `since` seconds after the ball leaves the hand (< 0 =
 ## before): cocked while he sets, the arm through on the release, then the
 ## follow-through.
-static func throw_progress(since: float) -> float:
+static func throw_progress(since: float, arm_time: float = ARM_TIME) -> float:
 	var release := BaseballMoves.THROW_RELEASE
 	if since < 0.0:
-		return release * clampf(1.0 + since / ARM_TIME, 0.0, 1.0)
+		return release * clampf(1.0 + since / maxf(0.01, arm_time), 0.0, 1.0)
 	return lerpf(release, 1.0, clampf(since / FOLLOW_TIME, 0.0, 1.0))
 
 

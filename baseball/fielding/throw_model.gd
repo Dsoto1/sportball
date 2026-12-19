@@ -4,9 +4,10 @@ extends RefCounted
 
 
 ## arm: the thrower's throw-speed multiplier (1 = average).
-static func flight_time(from: Vector3, to: Vector3, tuning: BaseballTuning, arm: float = 1.0) -> float:
+static func flight_time(from: Vector3, to: Vector3, tuning: BaseballTuning, arm: float = 1.0, between_pitches: bool = false) -> float:
 	var flat := Vector2(to.x - from.x, to.z - from.z).length()
-	return flat / (tuning.throw_speed * arm) + flat * flat * tuning.throw_long_penalty / arm
+	var speed := tuning.between_pitch_throw_speed if between_pitches else tuning.throw_speed
+	return flat / (speed * arm) + flat * flat * tuning.throw_long_penalty / arm
 
 
 ## Contact-relative time a throw from the fielding play reaches a base.

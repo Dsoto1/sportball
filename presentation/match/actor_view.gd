@@ -767,7 +767,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_play(BaseballMoves.clip("Lead", _lefty), 1.0)
 		Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE, Pose.CATCH:
 			if fresh:
-				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), 1.0, BLEND, true)
+				# Get through extension and onto a knee before a quick throw.
+				var rate := 1.55 if pose == Pose.DIVE else 1.0
+				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), rate, BLEND, true)
 		Pose.DOWN:
 			if fresh:
 				_play(&"Death01", 1.2, BLEND, true)

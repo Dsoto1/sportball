@@ -62,6 +62,7 @@ fast runners beat out grounders, good gloves bobble less.
 | Pick pitch | Q / E | LB / RB |
 | Start meter, then release | Space, J or left click | A |
 | Run with the fielder (yellow ring) | WASD or arrows | Left stick |
+| Sprint while chasing the ball | Hold E or K | Hold R3 |
 | Dive | Shift or L | RT |
 | Jump at the wall on gold | Hold Q and tap Shift or L | Hold LB and tap RT |
 | Practice a wall catch on the matchup card | Q | LB |
@@ -75,7 +76,7 @@ fast runners beat out grounders, good gloves bobble less.
 | ...only the runner on (or heading to) a base: hold that base | 1 / 2 / 3 / 4 | B / Y / X / A |
 | Skip the close-play replay or move on after a play | J | A |
 | Switch team | Tab | Back |
-| Debug overlay | ` (backtick) or F1 | R-stick click |
+| Debug overlay | ` (backtick) or F1 | R-stick click outside a chase |
 | Pause menu (resume, settings, restart, quit to menu) | Esc | Start |
 | New match | R or F5 | (pause menu) |
 | Rookie assist on/off | T | L-stick click |
@@ -193,11 +194,23 @@ more than 0.6 s, the AI takes over. Once you have the ball, the stick
 moves the fielder holding it: run a runner down in a rundown, or step on
 a bag yourself.
 
-**Diving** takes timing and direction. Aim across the ball’s path and
-press Shift, L or RT just before it reaches you. With the stick centered,
-you dive toward the ball. A clean manual catch sticks. Dive too soon or
-the wrong way and you have to recover, even if you switch fielders.
-AI divers can still drop a fly. Grounders can bobble and throws can sail.
+**Sprint** while moving to turn the ring cyan. You get 35% more speed
+for 0.8 seconds, then 14% more while held. A sharp turn ends the burst.
+Ease off for 1.2 seconds to get another burst. Switching players won’t
+refill it.
+
+**Dive** with Shift, L or RT. Center the stick to lead a crossing ball,
+or aim across its path for a manual stop. Sprint into the dive for another
+0.65 m of reach. Once you leave your feet, you’re committed. A miss costs
+0.7 seconds of recovery, even if you switch fielders. A clean catch takes
+0.4 seconds to recover. AI divers can still drop a fly.
+
+**Quick throws** reward picking a base before the catch. Aim and throw
+or press a base button early for a 0.22-second transfer. Time it within
+the last 0.16 seconds before a clean catch for **PERFECT RELEASE**,
+a 0.15-second transfer with half the usual wild throw risk. Tapping the
+same base again won’t improve the timing. A bobble cancels the bonus
+but keeps the throw queued.
 Rookie assist halves your fielders’ error chances.
 
 When you are batting, runners decide for themselves until you give them

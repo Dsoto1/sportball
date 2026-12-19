@@ -123,6 +123,7 @@ var _runner_requests: Array[Dictionary] = []
 var _dive_requested := false
 var _jump_requested := false
 var _dive_direction := Vector2.ZERO
+var _sprint_at_dive := false
 var _replay_start := -1.0
 var _play: LivePlay
 var _play_event_cursor := 0
@@ -480,7 +481,9 @@ func _process(delta: float) -> void:
 
 
 func _handle_global_input() -> void:
-	if Input.is_action_just_pressed(&"toggle_debug"):
+	# R3 doubles as sprint while chasing. Keyboard debug stays available.
+	var chasing := _live != null and not _live.is_secured() and _phase == Phase.BALL_IN_PLAY
+	if Input.is_action_just_pressed(&"toggle_debug") and not (chasing and Input.is_action_just_pressed(&"sprint")):
 		_debug.visible = not _debug.visible
 		_view.set_debug_visible(_debug.visible)
 	if Input.is_action_just_pressed(&"restart_match"):
@@ -998,6 +1001,7 @@ func _sample_play_input(move: Vector2) -> void:
 				_jump_requested = _live.jump_available() and Input.is_action_pressed(&"show_play")
 				_dive_requested = not _jump_requested
 				_dive_direction = move
+				_sprint_at_dive = Input.is_action_pressed(&"sprint")
 
 
 func _advance_play(t: float, move: Vector2) -> void:
@@ -1008,13 +1012,14 @@ func _advance_play(t: float, move: Vector2) -> void:
 			defense["throw"] = _throw_requested
 			defense["no_look"] = _no_look_requested
 	var dt := tuning.sim_step
+	var sprint := _live != null and Input.is_action_pressed(&"sprint")
 	while _play.time + dt <= t and not _play.is_done():
 		if _live != null and not _live.is_secured():
 			if _bench_wall and _before_drill != null and _live.jump_ready():
 				_jump_requested = true
 				_dive_direction = move
 			var tap := _dive_requested or _jump_requested
-			_live.step(dt, _dive_direction if tap else move, _dive_requested, _jump_requested)
+			_live.step(dt, _dive_direction if tap else move, _dive_requested, _jump_requested, _sprint_at_dive if _dive_requested else sprint)
 			_dive_requested = false
 			_jump_requested = false
 			if _live.wall_missed:
@@ -1075,6 +1080,11 @@ func _drain_play_events() -> void:
 					_hud.show_callout("TOO EARLY", "Out at second · Slow transfer", 1.1)
 				_log({"no_look": e["timing"], "time": snappedf(_play.time, 0.01)})
 			"throw":
+				match e.get("transfer", ""):
+					"perfect":
+						_hud.show_callout("PERFECT RELEASE", "Clean transfer", 0.75)
+					"quick":
+						_hud.show_callout("QUICK THROW", "", 0.55)
 				_log({"throw": e["base"], "time": snappedf(_play.time, 0.01)})
 			"catch":
 				_view.sfx.play(&"glove_big")
@@ -1294,7 +1304,7 @@ func _field_prompt() -> String:
 		return "{throw_base_1} Relay to first    Hold {show_play} + tap {throw_base_1} on gold for a no-look"
 	if _live == null or _live.is_secured():
 		return "{move} Aim    {throw_ball} Throw (center for best play)    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
-	return "{move} Move    {dive} Dive    {switch_fielder} Switch    {throw_ball} Throw    {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
+	return "{move} Move   {sprint} Sprint   {dive} Dive   {switch_fielder} Switch   {throw_ball} Throw   {throw_base_1}{throw_base_2}{throw_base_3}{throw_base_4} Base"
 
 
 func _hud_prompt_suffix() -> String:

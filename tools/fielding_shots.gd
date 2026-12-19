@@ -105,8 +105,8 @@ func _process(delta: float) -> bool:
 	else:
 		_shot("double_approach", 0.55)
 		_shot("double_queued", 0.91)
-		_shot("double_feed", 1.90)
-		_shot("double_turn", 2.35)
+		_shot("double_feed", 2.35)
+		_shot("double_turn", 2.65)
 		_shot("double_close", 3.51)
 		_shot("double_out", 3.59)
 	if _director._outcome == null:
@@ -206,12 +206,12 @@ func _setup() -> void:
 
 func _contact() -> void:
 	# Grounders off Otis Hollerith's sinker to Vandermeer (seeds 25 and
-	# 64). Fix just the contact so pitch or AI tuning won't move the shots.
+	# 64). Use a slower chopper for the race at first with the faster arms.
 	var c := ContactResult.new()
 	c.outcome = ContactResult.Outcome.IN_PLAY
 	c.swing_type = SwingIntent.Type.CONTACT
-	c.exit_velocity = 42.357809 if _home else 37.537375
-	c.launch_angle = -4.388516 if _home else -17.246520
+	c.exit_velocity = 42.357809 if _home else 20.0
+	c.launch_angle = -4.388516 if _home else -23.0
 	c.spray_angle = -8.233000 if _home else -19.487094
 	_director._contact = c
 	_director.rng = MatchRng.new(42)

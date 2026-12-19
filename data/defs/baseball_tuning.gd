@@ -154,24 +154,34 @@ extends Resource
 @export var fielder_speed: float = 6.2
 @export var fielder_reaction: float = 0.5
 @export var catch_reach: float = 0.75
+## The first burst is shared across switches until the defense resets.
+@export var sprint_burst_time: float = 0.8
+@export var sprint_burst_scale: float = 1.35
+@export var sprint_hold_scale: float = 1.14
+@export var sprint_reset_time: float = 1.2
+## Manual extension rewards aiming. AI interception projections keep their normal range.
+@export var manual_dive_bonus: float = 1.0
+@export var dive_miss_recovery: float = 0.7
 ## Extra horizontal reach available by diving.
 @export var dive_reach: float = 1.4
 ## How long a manual dive can intercept the ball, from push-off to full stretch.
-@export var dive_lunge_time: float = 0.12
-@export var dive_recovery: float = 0.7
+@export var dive_lunge_time: float = 0.28
+@export var dive_recovery: float = 0.4
 @export var catch_max_height: float = 2.6
 ## Control passes to a teammate on a ball on the ground once the human's
 ## fielder is this far from it and the teammate is within this share of that.
 @export var auto_switch_min_gap: float = 8.0
 @export var auto_switch_ratio: float = 0.5
-@export var throw_release_time: float = 0.6
-@export var throw_speed: float = 31.0
+@export var throw_release_time: float = 0.29
+@export var throw_speed: float = 39.0
+## Steals and pickoffs are timed against a lead, jump and pitch delivery.
+@export var between_pitch_throw_speed: float = 31.0
 ## Extra seconds per meter squared: long throws lose carry and need an arc.
 @export var throw_long_penalty: float = 0.00012
 @export var throw_arc_height: float = 2.0
 ## Catch-to-release time for a fielder receiving a throw and throwing on
 ## (the double-play pivot).
-@export var relay_release_time: float = 0.45
+@export var relay_release_time: float = 0.23
 ## No-look turn at second. All three values are seconds. The throw still
 ## uses the receiver's arm and the normal throwing error check.
 @export var no_look_window: float = 0.15
@@ -182,7 +192,7 @@ extends Resource
 ## Where the cutoff lines up: this far from the target base (at most halfway).
 @export var cutoff_distance_from_base: float = 30.0
 ## Cutoff man's catch-and-relay time (quicker than a full pivot).
-@export var cutoff_release_time: float = 0.3
+@export var cutoff_release_time: float = 0.2
 ## A fielder this close to the target base runs it there instead of throwing.
 @export var unassisted_distance: float = 5.0
 

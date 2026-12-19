@@ -96,7 +96,9 @@ func test_sac_fly_and_trail_runner_moves_up_on_a_direct_throw() -> void:
 	var no_cutoff := tuning().duplicate() as BaseballTuning
 	no_cutoff.cutoff_min_throw = 1000.0  # a direct throw home, nobody cutting it off
 	var traj := BallTrajectory.simulate(40.0, 35.0, 0.0, no_cutoff)
-	var play := LivePlay.new(_bases(&"r1", &"", &"r3"), &"bat", 0, 35.0, traj, _fielded(Vector3(0, 0, -95), 4.0, true), no_cutoff, true)
+	# The faster arm now holds a tag at 95 m. Use deep center so the
+	# runner on third still has a legitimate chance to score.
+	var play := LivePlay.new(_bases(&"r1", &"", &"r3"), &"bat", 0, 35.0, traj, _fielded(Vector3(0, 0, -110), 4.0, true), no_cutoff, true)
 	play.human_defense = true
 	while play.runner(&"r1").state != LivePlay.State.ON_BASE and play.time < 8.0:
 		play.step(tuning().sim_play_step)

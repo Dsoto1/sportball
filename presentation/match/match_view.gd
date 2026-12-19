@@ -81,6 +81,7 @@ var _landing_marker: MeshInstance3D
 var _intercept_marker: MeshInstance3D
 var _pitch_marker: MeshInstance3D
 var _control_ring: MeshInstance3D
+var _ring_speed := 0
 var _landing_hint: MeshInstance3D
 var _field_focus := Vector3(0.0, 0.0, -42.0)
 ## What the field camera actually aims at: the focus eased in with a
@@ -1082,6 +1083,15 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 	_update_shadow()
 	var over_wall := live != null and live.wall_missed
 	_control_ring.visible = live != null and not live.is_secured() and not over_wall and live.controlled >= 0
+	# Keep the same mesh and material across changes of speed and possession.
+	var pace := 0
+	if _control_ring.visible and live.sprinting(live.controlled):
+		pace = 2 if live.bursting(live.controlled) else 1
+	if pace != _ring_speed:
+		_ring_speed = pace
+		var paint := _control_ring.material_override as StandardMaterial3D
+		paint.albedo_color = Color(1.0, 0.85, 0.2) if pace == 0 else Color(0.15, 1.0, 0.95)
+		_control_ring.scale = Vector3.ONE * (1.35 if pace == 2 else 1.1)
 	# Gameplay aid for the human fielder: where a fly ball will come down.
 	_landing_hint.visible = live != null and not live.is_secured() and not wall and bip.trajectory.is_airborne_at(t)
 	_landing_hint.position = bip.trajectory.landing_point + Vector3.UP * 0.06
@@ -1286,7 +1296,10 @@ static func _crow_hop(play: LivePlay) -> Vector3:
 	if along.length() < CROW_HOP_THROW:
 		return Vector3.ZERO
 	var since := play.time - float(play.flight["release"])
-	return along.normalized() * CROW_HOP * smoothstep(-CROW_HOP_TIME - PlayAnimator.ARM_TIME, -PlayAnimator.ARM_TIME, since)
+	var gather := maxf(0.0, float(play.flight.get("windup", CROW_HOP_TIME + PlayAnimator.ARM_TIME)) - PlayAnimator.ARM_TIME)
+	if gather <= 0.0:
+		return Vector3.ZERO
+	return along.normalized() * CROW_HOP * minf(1.0, gather / CROW_HOP_TIME) * smoothstep(-gather - PlayAnimator.ARM_TIME, -PlayAnimator.ARM_TIME, since)
 
 
 ## Where the fielder making an AI play is: running flat out at the spot he
@@ -1374,6 +1387,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.turn_toward(_animator.tag_target, delta, ActorView.TURN_RATE * 3.0)
 		elif i == stretching:
 			actor.turn_toward(_animator.stretch_target, delta, ActorView.TURN_RATE * 2.0)
+		elif live != null and live.is_diving(i):
+			actor.face(actor.position + live.dive_direction(i))
 		elif moved > FACE_RUN_SPEED:
 			actor.turn_toward(actor.position + step.normalized(), delta, ActorView.TURN_RATE * 1.6)
 		elif i != holder:

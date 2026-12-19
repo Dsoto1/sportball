@@ -40,6 +40,7 @@ const ACTIONS := {
 	&"open_subs": [[&"keyboard_p"], [&"xbox_button_y"]],
 	&"runner_advance": [[&"keyboard_e"], [&"xbox_rb"]],
 	&"runner_retreat": [[&"keyboard_q"], [&"xbox_lb"]],
+	&"sprint": [[&"keyboard_e"], [&"xbox_stick_r"]],
 	&"dive": [[&"keyboard_shift"], [&"xbox_rt"]],
 	&"show_play": [[&"keyboard_q"], [&"xbox_lb"]],
 	&"switch_fielder": [[&"keyboard_f"], [&"xbox_lt"]],

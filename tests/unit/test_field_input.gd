@@ -142,3 +142,52 @@ func test_impact_pause_uses_real_time_and_preserves_partial_ticks() -> void:
 		check_near(d._after_impact(0.06 * scale_now, scale_now), 0.03 * scale_now, 0.00001, "remaining tick advances play")
 		check_near(d._hit_stop, 0.0, 0.00001, "50 ms total at either speed")
 		d.free()
+
+
+func test_sprint_burst_and_reset_use_the_play_clock() -> void:
+	var d := _director(MatchState.HOME)
+	var live := d._live
+	var i := live.controlled
+	var start := live.positions[i]
+	var speed := live.fielders[i].speed
+	Input.action_press(&"sprint")
+	d._advance_play(0.4, Vector2.RIGHT)
+	check(live.bursting(i), "sprint reaches the controlled defender")
+	check_near(live.positions[i].x - start.x, speed * 1.35 * live.time, 0.002, "first step burst")
+	d._advance_play(1.0, Vector2.RIGHT)
+	check(live.sprinting(i) and not live.bursting(i), "settles to sustained sprint")
+	var p := live.positions[i]
+	d._advance_play(1.1, Vector2.LEFT)
+	check_near(p.x - live.positions[i].x, speed * 1.14 * 0.1, 0.002, "still faster than normal")
+	Input.action_release(&"sprint")
+	d._advance_play(1.2, Vector2.ZERO)
+	Input.action_press(&"sprint")
+	d._advance_play(1.3, Vector2.LEFT)
+	check(not live.bursting(i), "tapping sprint cannot refresh it")
+	Input.action_release(&"sprint")
+	d._advance_play(2.6, Vector2.ZERO)
+	Input.action_press(&"sprint")
+	d._advance_play(2.7, Vector2.LEFT)
+	check(live.bursting(i), "rest restores burst")
+	d._advance_play(2.8, Vector2.RIGHT)
+	check(not live.bursting(i), "hard reversal spends burst")
+	Input.action_release(&"sprint")
+	d.free()
+
+
+func test_sprint_dive_keeps_its_modifier_during_hit_stop() -> void:
+	var d := _director(MatchState.HOME)
+	var i := d._live.controlled
+	var start := d._live.positions[i]
+	Input.action_press(&"sprint")
+	Input.action_press(&"dive")
+	d._sample_play_input(Vector2.LEFT)
+	d._advance_play(0.0, Vector2.ZERO)
+	Input.action_release(&"sprint")
+	Input.action_release(&"dive")
+	d._advance_play(0.32, Vector2.RIGHT)
+	check_near(start.x - d._live.positions[i].x, 3.05, 0.002, "full extension follows the original input")
+	check_eq(d._live.dives_missed, 1, "too early")
+	d._advance_play(0.52, Vector2.RIGHT)
+	check(d._live.is_diving(i), "a miss keeps the longer recovery")
+	d.free()

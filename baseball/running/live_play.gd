@@ -30,6 +30,11 @@ const ON_BAG := 0.8
 const CUTOFF := 0
 ## A human throw with no base picked: throw where the AI would.
 const AUTO_THROW := 0
+## Commit to a base before the pickup. A late read earns a faster,
+## more accurate release. The pivot has its own no-look mechanic.
+const PERFECT_TRANSFER_WINDOW := 0.16
+const QUICK_TRANSFER_BONUS := 0.07
+const PERFECT_TRANSFER_BONUS := 0.14
 
 
 class Runner:
@@ -107,6 +112,7 @@ var _went := false
 var _ground_targets := {}
 var _ground_forced := {}
 var _pending_throw := -1
+var _transfer_tap := INF
 var _pending_no_look := ""
 var _pivot_artist := false
 var _last_human_input := -INF
@@ -675,11 +681,23 @@ func _resolve_arrivals() -> void:
 ## A different order redirects the throw. Repeated taps of the same
 ## trick can't turn a mistimed first attempt into a clean transfer.
 func _queue_throw(base: int, no_look: bool) -> void:
+	# Same-base repeats keep the original tap. Grade against the actual
+	# catch, including a manual interception on this very simulation step.
+	if _pending_throw != base:
+		_transfer_tap = time if base > AUTO_THROW and legs.is_empty() else INF
 	_pending_throw = base
 	if not no_look or base != FieldLayout.FIRST:
 		_pending_no_look = ""
 	elif _pending_no_look == "" and no_look_available() and time >= flight["release"]:
 		_pending_no_look = "clean" if no_look_ready() else "early"
+
+
+func _transfer_grade() -> String:
+	if fielding == null or is_pickoff or is_steal or not legs.is_empty() or not errors.is_empty():
+		return ""
+	if _transfer_tap >= fielding.secure_time:
+		return ""
+	return "perfect" if _transfer_tap >= fielding.secure_time - PERFECT_TRANSFER_WINDOW else "quick"
 
 
 func _apply_defense(dt: float, defense: Dictionary) -> void:
@@ -693,14 +711,16 @@ func _apply_defense(dt: float, defense: Dictionary) -> void:
 			action = {"kind": "move", "dir": move}
 		if _pending_throw >= AUTO_THROW and time >= busy_until:
 			action = {"kind": "throw", "base": _pending_throw if _pending_throw > 0 else _best_throw_base()}
+			action["transfer"] = _transfer_grade()
 			_pending_throw = -1
+			_transfer_tap = INF
 		elif action.is_empty() and time >= maxf(busy_until, _last_human_input) + tuning.human_throw_decision_window:
 			action = ai_defense_action()
 	elif time >= busy_until:
 		action = ai_defense_action()
 	match action.get("kind", ""):
 		"throw":
-			_throw(action["base"])
+			_throw(action["base"], action.get("transfer", ""))
 		"run":
 			_move_holder(FieldLayout.base_position(action["base"]), dt)
 		"chase":
@@ -790,7 +810,7 @@ func _hold_base() -> int:
 	return clampi(lead.target + 1, FieldLayout.FIRST, HOME_PLATE)
 
 
-func _throw(base: int) -> void:
+func _throw(base: int, grade: String = "") -> void:
 	if _holder_on_bag() == base or base < 1 or base > HOME_PLATE:
 		return
 	var route := _route(base)
@@ -810,8 +830,12 @@ func _throw(base: int) -> void:
 		transfer = maxf(0.0, transfer - tuning.no_look_bonus)
 	elif turn == "early":
 		transfer += tuning.no_look_penalty
+	elif grade != "":
+		# Shorten the arm action only, never the dive recovery or pickup.
+		var bonus := PERFECT_TRANSFER_BONUS if grade == "perfect" else QUICK_TRANSFER_BONUS
+		transfer = maxf(0.0, transfer - bonus)
 	var release := maxf(time, busy_until) + transfer
-	var arrival := release + ThrowModel.flight_time(holder_pos, to, tuning, _holder_arm(to))
+	var arrival := release + _holder_flight_time(to)
 	if human_defense and base == FieldLayout.SECOND and holder_cover == -1 and not route["cutoff"]:
 		var assignments := FieldLayout.cover_assignments(tuning, fielding.fielder_index)
 		var receiver: int = assignments.get(FieldLayout.SECOND, -1)
@@ -822,7 +846,8 @@ func _throw(base: int) -> void:
 		cutoff_active = true
 		relay_target = base
 	var flat := Vector2(to.x - holder_pos.x, to.z - holder_pos.z).length()
-	var wild := _roll((tuning.throw_error_chance + tuning.throw_error_per_meter * flat) * _holder_fielder_scale(true))
+	var error := (tuning.throw_error_chance + tuning.throw_error_per_meter * flat) * _holder_fielder_scale(true)
+	var wild := _roll(error * (0.5 if grade == "perfect" else 1.0))
 	if wild:
 		# It sails: off to one side and past the target.
 		var along := Vector3(to.x - holder_pos.x, 0.0, to.z - holder_pos.z).normalized()
@@ -833,9 +858,12 @@ func _throw(base: int) -> void:
 		flight = {"from": holder_pos, "to": to, "base": aim, "release": release, "arrival": arrival}
 	if turn != "":
 		flight["no_look"] = turn
+	flight["windup"] = transfer
+	if grade != "":
+		flight["transfer"] = grade
 	legs.append(flight.duplicate())
 	ball = Ball.FLIGHT
-	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1})
+	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1, "transfer": grade})
 	if turn != "":
 		events.append({"type": "no_look", "timing": turn})
 
@@ -900,14 +928,19 @@ func _run_time(base: int) -> float:
 	return 0.0 if d <= ON_BAG else d / tuning.fielder_speed
 
 
+func _holder_flight_time(target: Vector3) -> float:
+	var initial := legs.is_empty() and (is_steal or is_pickoff)
+	return ThrowModel.flight_time(holder_pos, target, tuning, _holder_arm(target), initial)
+
+
 func _throw_time(base: int) -> float:
 	if _holder_on_bag() == base:
 		return 0.0
 	var route := _route(base)
 	if not route["cutoff"]:
-		return windup + ThrowModel.flight_time(holder_pos, covers[base], tuning, _holder_arm(covers[base]))
+		return windup + _holder_flight_time(covers[base])
 	var cut: Vector3 = route["to"]
-	return windup + ThrowModel.flight_time(holder_pos, cut, tuning, _holder_arm(cut)) + tuning.cutoff_release_time + ThrowModel.flight_time(cut, covers[base], tuning, _team_arm())
+	return windup + _holder_flight_time(cut) + tuning.cutoff_release_time + ThrowModel.flight_time(cut, covers[base], tuning, _team_arm())
 
 
 ## Arm of whoever holds the ball: the fielder who made the play, else a

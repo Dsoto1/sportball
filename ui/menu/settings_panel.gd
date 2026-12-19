@@ -23,6 +23,7 @@ const CONTROLS := [
 	["Bunt", "B", "B"],
 	["Pick a pitch", "1-5, Q / E", "LB / RB"],
 	["Throw to base 1-4", "1-4", "B, Y, X, A"],
+	["Sprint while fielding", "Hold E or K", "Hold right stick click"],
 	["Dive / slide step", "Shift", "RT"],
 	["Pickoff / switch fielder", "F", "LT"],
 	["Runners advance / retreat", "E / Q", "RB / LB"],
@@ -131,7 +132,7 @@ func _controls_table() -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 40)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
 	for header: String in ["ACTION", "KEYBOARD / MOUSE", "GAMEPAD"]:
 		grid.add_child(_cell(header, MenuStyle.HEAD_FONT, 28, MenuStyle.GOLD))
 	for row: Array in CONTROLS:

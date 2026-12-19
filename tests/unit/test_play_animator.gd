@@ -141,7 +141,7 @@ func test_runner_slides_into_a_close_play() -> void:
 	var traj := BallTrajectory.simulate(30.0, -6.0, -15.0, tuning())
 	var bases: Array[StringName] = [&"r1", &"", &""]
 	# Shortstop gets to it late in the hole: a bang-bang force at second.
-	var play := LivePlay.new(bases, &"bat", 0, -6.0, traj, _fielded(Vector3(-14, 0, -40), 1.75), tuning(), true)
+	var play := LivePlay.new(bases, &"bat", 0, -6.0, traj, _fielded(Vector3(-14, 0, -40), 2.20), tuning(), true)
 	var anim := PlayAnimator.new()
 	var slid := false
 	while not play.is_done():
@@ -393,3 +393,10 @@ func test_fielder_keeps_stepping_until_stopped() -> void:
 	check_eq(PlayAnimator.stride_pose(0.6, false), ActorView.Pose.RUN, "short adjustment steps")
 	check_eq(PlayAnimator.stride_pose(3.0, true), ActorView.Pose.CHASE, "holder catching up")
 	check_eq(PlayAnimator.stride_pose(0.0, true), ActorView.Pose.IDLE)
+
+
+func test_quick_throw_starts_at_gather_and_meets_release() -> void:
+	for bonus: float in [LivePlay.QUICK_TRANSFER_BONUS, LivePlay.PERFECT_TRANSFER_BONUS]:
+		var arm := tuning().throw_release_time - bonus
+		check_near(PlayAnimator.throw_progress(-arm, arm), 0.0, 0.001, "windup starts at gather")
+		check_near(PlayAnimator.throw_progress(0.0, arm), BaseballMoves.THROW_RELEASE, 0.001, "ball leaves with hand")
