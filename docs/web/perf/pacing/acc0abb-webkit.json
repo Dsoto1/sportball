@@ -1,0 +1,227 @@
+{
+  "bytes": 49133446,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "scale": "adaptive",
+  "seed": 3575,
+  "wall": false,
+  "wall_catches": 0,
+  "profile": false,
+  "quality": "balanced",
+  "innings": null,
+  "scales": [
+    0.9,
+    0.8
+  ],
+  "plays": [],
+  "contact_run": true,
+  "phases_ms": [
+    [
+      "menu",
+      3914
+    ],
+    [
+      "pregame",
+      8419
+    ],
+    [
+      "pre_pitch",
+      32817
+    ],
+    [
+      "pitch_flight",
+      45915
+    ],
+    [
+      "impact",
+      46434
+    ],
+    [
+      "ball_in_play",
+      46437
+    ],
+    [
+      "follow_through",
+      47781
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "webkit 26.5",
+  "renderer": "Apple GPU",
+  "menu_frame_ms": 4470,
+  "menu": {
+    "intervals": 95,
+    "elapsed_ms": 3060,
+    "mean_fps": 31.0,
+    "median_ms": 28,
+    "p95_ms": 46,
+    "max_ms": 172,
+    "p99_ms": 172,
+    "low_1pct_fps": 5.8,
+    "over_33ms": 16,
+    "over_100ms": 2,
+    "over_50ms": 3
+  },
+  "entry_ms": 24399,
+  "play_setup_us": 5000,
+  "setup_samples_us": [
+    5000
+  ],
+  "windup": {
+    "intervals": 60,
+    "elapsed_ms": 13110,
+    "mean_fps": 4.6,
+    "median_ms": 61.5,
+    "p95_ms": 100,
+    "max_ms": 8843,
+    "p99_ms": 8843,
+    "low_1pct_fps": 0.1,
+    "over_33ms": 60,
+    "over_100ms": 3,
+    "over_50ms": 59,
+    "main_thread_mean_ms": 210.2,
+    "main_thread_p95_ms": 93,
+    "main_thread_max_ms": 8823
+  },
+  "release": {
+    "intervals": 8,
+    "elapsed_ms": 521,
+    "mean_fps": 15.4,
+    "median_ms": 61.0,
+    "p95_ms": 93,
+    "max_ms": 93,
+    "p99_ms": 93,
+    "low_1pct_fps": 10.8,
+    "over_33ms": 8,
+    "over_100ms": 0,
+    "over_50ms": 8,
+    "main_thread_mean_ms": 60.2,
+    "main_thread_p95_ms": 85,
+    "main_thread_max_ms": 85
+  },
+  "contact": {
+    "intervals": 24,
+    "elapsed_ms": 1348,
+    "mean_fps": 17.8,
+    "median_ms": 55.5,
+    "p95_ms": 68,
+    "max_ms": 155,
+    "p99_ms": 155,
+    "low_1pct_fps": 6.5,
+    "over_33ms": 24,
+    "over_100ms": 1,
+    "over_50ms": 13,
+    "main_thread_mean_ms": 50.7,
+    "main_thread_p95_ms": 66,
+    "main_thread_max_ms": 144
+  },
+  "pre_contact_frames": [
+    81,
+    59,
+    54,
+    52,
+    63
+  ],
+  "impact_frames": [
+    [
+      -3.3,
+      68
+    ],
+    [
+      64.7,
+      63
+    ],
+    [
+      127.7,
+      50
+    ],
+    [
+      177.7,
+      64
+    ],
+    [
+      241.7,
+      62
+    ],
+    [
+      303.7,
+      59
+    ],
+    [
+      362.7,
+      58
+    ],
+    [
+      420.7,
+      67
+    ],
+    [
+      487.7,
+      56
+    ],
+    [
+      543.7,
+      57
+    ],
+    [
+      600.7,
+      55
+    ],
+    [
+      655.7,
+      64
+    ],
+    [
+      719.7,
+      56
+    ],
+    [
+      775.7,
+      155
+    ],
+    [
+      930.7,
+      47
+    ],
+    [
+      977.7,
+      44
+    ],
+    [
+      1021.7,
+      43
+    ],
+    [
+      1064.7,
+      40
+    ],
+    [
+      1104.7,
+      39
+    ],
+    [
+      1143.7,
+      40
+    ],
+    [
+      1183.7,
+      47
+    ],
+    [
+      1230.7,
+      39
+    ],
+    [
+      1269.7,
+      40
+    ],
+    [
+      1309.7,
+      35
+    ]
+  ],
+  "heap_bytes": null
+}

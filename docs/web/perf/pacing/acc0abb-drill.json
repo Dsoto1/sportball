@@ -1,0 +1,130 @@
+{
+  "bytes": 49133446,
+  "viewport": {
+    "width": 960,
+    "height": 540
+  },
+  "scale": "adaptive",
+  "seed": 3575,
+  "wall": false,
+  "wall_catches": 0,
+  "profile": false,
+  "quality": "performance",
+  "innings": null,
+  "scales": [
+    0.8,
+    0.7,
+    0.6
+  ],
+  "plays": [
+    "[play] { \"outcome\": &\"home_run\", \"throws\": [], \"runs\": 1, \"outs\": 0 }",
+    "[play] { \"outcome\": &\"home_run\", \"throws\": [], \"runs\": 1, \"outs\": 0 }"
+  ],
+  "contact_run": false,
+  "phases_ms": [
+    [
+      "menu",
+      3337
+    ],
+    [
+      "pregame",
+      8052
+    ],
+    [
+      "ball_in_play",
+      32496
+    ],
+    [
+      "pregame",
+      56681
+    ],
+    [
+      "ball_in_play",
+      57071
+    ],
+    [
+      "pregame",
+      72853
+    ],
+    [
+      "pre_pitch",
+      73232
+    ],
+    [
+      "pitch_flight",
+      77132
+    ],
+    [
+      "call",
+      77843
+    ]
+  ],
+  "errors": [],
+  "warnings": [],
+  "browser": "chromium 156.0.8078.79",
+  "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)",
+  "menu_frame_ms": 4032,
+  "menu": {
+    "intervals": 82,
+    "elapsed_ms": 3032,
+    "mean_fps": 27.0,
+    "median_ms": 31.8,
+    "p95_ms": 46.6,
+    "max_ms": 281.5,
+    "p99_ms": 281.5,
+    "low_1pct_fps": 3.6,
+    "over_33ms": 28,
+    "over_100ms": 1,
+    "over_50ms": 3
+  },
+  "entry_ms": 24444,
+  "drill": {
+    "intervals": 263,
+    "elapsed_ms": 16238,
+    "mean_fps": 16.2,
+    "median_ms": 51.9,
+    "p95_ms": 97.0,
+    "max_ms": 497.9,
+    "p99_ms": 182.9,
+    "low_1pct_fps": 2.8,
+    "over_33ms": 262,
+    "over_100ms": 10,
+    "over_50ms": 139,
+    "main_thread_mean_ms": 60.3,
+    "main_thread_p95_ms": 94,
+    "main_thread_max_ms": 470.9
+  },
+  "repeat_drill": {
+    "intervals": 261,
+    "elapsed_ms": 15724,
+    "mean_fps": 16.6,
+    "median_ms": 50.2,
+    "p95_ms": 102.5,
+    "max_ms": 259.7,
+    "p99_ms": 143.8,
+    "low_1pct_fps": 5.2,
+    "over_33ms": 260,
+    "over_100ms": 18,
+    "over_50ms": 131,
+    "main_thread_mean_ms": 58.6,
+    "main_thread_p95_ms": 100.2,
+    "main_thread_max_ms": 246.5
+  },
+  "first_pitch": {
+    "intervals": 66,
+    "elapsed_ms": 4525,
+    "mean_fps": 14.6,
+    "median_ms": 63.4,
+    "p95_ms": 97.5,
+    "max_ms": 196.8,
+    "p99_ms": 196.8,
+    "low_1pct_fps": 5.1,
+    "over_33ms": 66,
+    "over_100ms": 3,
+    "over_50ms": 66,
+    "main_thread_mean_ms": 66.8,
+    "main_thread_p95_ms": 96.4,
+    "main_thread_max_ms": 192.7
+  },
+  "heap_bytes": 47294070
+}
