@@ -50,6 +50,7 @@ var _clock: Label
 var _card: VBoxContainer
 var _card_box: PanelContainer
 var _matchup: MatchupCard
+var _poster: Control
 var _final: FinalCard
 var _callout: Label
 var _detail: Label
@@ -162,6 +163,9 @@ func _ready() -> void:
 	var look := Theme.new()
 	look.default_font = MenuStyle.body(600)
 	theme = look
+	_poster = preload("res://ui/menu/web_cover.gd").new()
+	_poster.visible = false
+	add_child(_poster)
 	_bug = ScoreBug.new()
 	_bug.position = Vector2(LEFT, 18)
 	_bug.size = Vector2(CARD_W, 84)
@@ -939,6 +943,7 @@ func show_card(lines: Array) -> void:
 	_card_box.visible = not lines.is_empty()
 	if lines.is_empty():
 		_matchup.visible = false
+		_poster.visible = false
 		_final.visible = false
 	_title_up(not lines.is_empty())
 	for line in lines:
@@ -955,10 +960,22 @@ func show_card(lines: Array) -> void:
 		_hide_callout()
 
 
+func loading_stage(stage: int) -> void:
+	_matchup.stage = stage
+	_matchup.queue_redraw()
+	if OS.has_feature("web"):
+		print("[entry] stage ", stage)
+
+
+func matchup_hit(position_on_screen: Vector2) -> Vector2i:
+	return _matchup.hit(_matchup.get_global_transform_with_canvas().affine_inverse() * position_on_screen)
+
+
 ## The pregame matchup card: `info` holds away, home (TeamDef), venue,
 ## venue_color, blurb, dims, rules, fine_print and row (the selected line:
 ## 0 away, 1 home, 2 venue). An empty dictionary hides it.
 func show_matchup(info: Dictionary) -> void:
+	_poster.visible = info.get("preview", false)
 	_matchup.visible = not info.is_empty()
 	if _matchup.visible:
 		_card_box.visible = false
@@ -1284,8 +1301,41 @@ class ScoreBug extends Control:
 ## the foot. The selected line (club or venue) is rimmed in gold with
 ## arrows: left and right change it.
 class MatchupCard extends Control:
-	const SIZE := Vector2(1040, 470)
+	const SIZE := Vector2(1040, 628)
+	var stage := 0
 	var info := {}
+
+	## x identifies the club, y is the cycle direction or zero to play.
+	static func button(side: int, turn: int) -> Rect2:
+		var x := 46 + side * 508
+		if turn == 0:
+			return Rect2(x, 390, 440, 62)
+		return Rect2(x if turn < 0 else x + 352, 308, 88, 72)
+
+	func hit(point: Vector2) -> Vector2i:
+		for side in 2:
+			for turn: int in [-1, 1, 0]:
+				if button(side, turn).has_point(point):
+					return Vector2i(side, turn)
+		return Vector2i(-1, 0)
+
+	func _center(box: Rect2, title: String, font: Font, fs: int, ink: Color) -> void:
+		var at := box.get_center() - Vector2(MenuStyle.text_width(title, font, fs), font.get_height(fs)) * 0.5
+		MenuStyle.draw_text(self, at, title, font, fs, ink, false)
+
+	func _selectors(side: int, active: bool) -> void:
+		var focus := MatchHud.GOLD if active else Color.WHITE
+		var left := button(side, -1)
+		_center(Rect2(left.end.x, left.position.y, 264, 72), "CHANGE TEAM", MenuStyle.HEAD_FONT, 32, focus)
+		for turn: int in [-1, 1]:
+			var box := button(side, turn)
+			MenuStyle.draw_panel(self, box.grow(-4), focus, MenuStyle.NAVY, 2, 0.12, false)
+			var c := box.get_center()
+			var tip := Vector2(10 * turn, 0)
+			draw_polyline(PackedVector2Array([c - tip + Vector2.UP * 16, c + tip, c - tip + Vector2.DOWN * 16]), MenuStyle.NAVY, 7, true)
+		var play := button(side, 0)
+		MenuStyle.draw_panel(self, play, MenuStyle.BLUE, MenuStyle.HIGHLIGHT, 2, 0.12, false)
+		_center(play, "PLAY AS AWAY" if side == 0 else "PLAY AS HOME", MenuStyle.HEAD_FONT, 32, Color.WHITE)
 
 	func _draw() -> void:
 		if info.is_empty():
@@ -1298,10 +1348,18 @@ class MatchupCard extends Control:
 		MenuStyle.draw_text(self, Vector2(42, 4), "EXHIBITION", head, 36, MatchHud.NAVY, false)
 		var rules: String = info.get("rules", "")
 		MenuStyle.draw_text(self, Vector2(size.x - 52 - MenuStyle.text_width(rules, head, 28), 9), rules, head, 28, MatchHud.NAVY, false)
+		if stage > 0:
+			_center(Rect2(0, 170, size.x, 90), "LOADING MATCHUP", head, 78, Color.WHITE)
+			var label := "Preparing the ballpark" if stage == 1 else "Warming up the field"
+			_center(Rect2(0, 278, size.x, 52), label, body, 26, MatchHud.GOLD)
+			for i in 2:
+				MenuStyle.draw_stripe(self, Vector2(255 + i * 272, 374), 248, 12, MatchHud.GOLD if stage > i else MenuStyle.BLUE)
+			_center(Rect2(0, 438, size.x, 60), "%s  vs  %s" % [info.away.team_name, info.home.team_name], head, 38, Color.WHITE)
+			return
 		var row: int = info.get("row", -1)
 		for i in 2:
 			var team: TeamDef = info["away" if i == 0 else "home"]
-			var block := Rect2(Vector2(46 + i * 560, 66), Vector2(440, 236))
+			var block := Rect2(Vector2(46 + i * 508, 66), Vector2(440, 236))
 			var on := row == i
 			MatchHud.draw_hud_panel(self, block, Color(MenuStyle.DEEP, 0.92), MatchHud.GOLD if on else MatchHud.RIM, 0.0, false, 16.0)
 			MenuStyle.draw_text(self, block.position + Vector2(28, 12), ["AWAY  ·  BATS FIRST", "HOME  ·  FIELDS FIRST"][i], body, 13, MatchHud.GOLD, false)
@@ -1316,15 +1374,14 @@ class MatchupCard extends Control:
 			MenuStyle.draw_text(self, Vector2(tx, block.position.y + 72), name, head, fs, MatchHud.text_color(team))
 			var identity := team.identity.get_slice(".", 0)
 			draw_multiline_string(light, Vector2(tx, block.position.y + 160 + light.get_ascent(14)), identity, HORIZONTAL_ALIGNMENT_LEFT, tw, 14, 3, MatchHud.DIM)
-			if on:
-				_arrows(block)
+			_selectors(i, on)
 		# VS between the clubs.
 		var vs := Vector2(size.x * 0.5, 184)
-		draw_circle(vs, 44, Color(MenuStyle.DEEP, 0.95))
-		draw_arc(vs, 44, 0, TAU, 40, MatchHud.GOLD, 3.0, true)
+		draw_circle(vs, 32, Color(MenuStyle.DEEP, 0.95))
+		draw_arc(vs, 32, 0, TAU, 40, MatchHud.GOLD, 3.0, true)
 		MenuStyle.draw_text(self, vs - Vector2(MenuStyle.text_width("VS", head, 46) * 0.5, 26), "VS", head, 46, MatchHud.GOLD, false)
 		# The venue.
-		var venue := Rect2(Vector2(46, 318), Vector2(size.x - 92, 92))
+		var venue := Rect2(Vector2(46, 474), Vector2(size.x - 92, 92))
 		MatchHud.draw_hud_panel(self, venue, Color(MenuStyle.DEEP, 0.92), MatchHud.GOLD if row == 2 else MatchHud.RIM, 0.0, false, 14.0)
 		MenuStyle.draw_text(self, venue.position + Vector2(30, 10), "VENUE", body, 13, MatchHud.GOLD, false)
 		MenuStyle.draw_text(self, venue.position + Vector2(30, 26), String(info.get("venue", "")).to_upper(), head, 44, info.get("venue_color", Color.WHITE))

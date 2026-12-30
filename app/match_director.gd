@@ -59,6 +59,10 @@ var _park_index := -1
 var _away_index := 0
 var _home_index := 1
 var _card_row := 0
+var _preview := false
+var loading := false
+const NO_CLICK := Vector2i(-2, 0)
+var _card_click := NO_CLICK
 var _venue_follows_home := true
 var _seed := 0
 ## Practice owns a temporary state. Preserve the untouched matchup for
@@ -174,7 +178,9 @@ func setup(p_content: ContentLibrary, view: MatchView, hud: MatchHud, debug: Deb
 
 ## A 6-inning exhibition between the clubs picked on the matchup card
 ## (the first two in the library to begin with), away at home.
-func start_match(seed_value: int) -> void:
+func start_match(seed_value: int, preview: bool = false) -> void:
+	_preview = preview
+	_card_click = NO_CLICK
 	_slowmo_left = 0.0
 	_streak_batter = &""
 	Engine.time_scale = 1.0
@@ -196,9 +202,16 @@ func start_match(seed_value: int) -> void:
 	_hud.tuning = tuning
 	if _park_index < 0 or _venue_follows_home:
 		_park_index = maxi(content.parks.find(roster.teams[1].stadium_def), 0)
-	_apply_park()
-	_view.reset_for_pitch(state)
-	_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	# In the web menu, cycle clubs against the poster. Build the actual park
+	# and dress its players only once the user settles on a matchup.
+	if _preview:
+		park = content.parks[_park_index]
+		get_viewport().disable_3d = true
+		_view.visible = false
+	else:
+		_apply_park()
+		_view.reset_for_pitch(state)
+		_view.set_camera_mode(MatchView.CameraMode.FIELD)
 	_set_phase(Phase.PREGAME)
 	_show_pregame_card()
 
@@ -223,7 +236,7 @@ func _show_pregame_card() -> void:
 		dims = "LF %d · CF %d · RF %d ft" % [roundi(shape.distance_at(-45) * 3.2808), roundi(shape.distance_at(0) * 3.2808), roundi(shape.distance_at(45) * 3.2808)]
 	_hud.show_matchup({
 		"away": away, "home": home, "row": _card_row,
-		"venue": venue,
+		"venue": venue, "preview": _preview,
 		"venue_color": MatchHud.text_color(home) if park == home.stadium_def else Color(0.95, 0.95, 0.85),
 		"blurb": park.blurb if park != null else "",
 		"dims": dims,
@@ -236,6 +249,17 @@ func _show_pregame_card() -> void:
 
 
 func _process_pregame() -> void:
+	var click := _card_click
+	_card_click = NO_CLICK
+	# A left click also maps to swing_contact. Only an explicit Play button
+	# can confirm a side with the mouse, even on a near miss.
+	if click != NO_CLICK and click.x < 0:
+		return
+	if click.x >= 0 and click.y != 0:
+		_card_row = click.x
+		_change_card_row(click.y)
+		_view.sfx.play(&"ui_tick")
+		return
 	if Input.is_action_just_pressed(&"show_play"):
 		start_wall_drill()
 		return
@@ -249,13 +273,15 @@ func _process_pregame() -> void:
 		_change_card_row(turn)
 		_view.sfx.play(&"ui_tick")
 		return
-	var pick := -1
-	if Input.is_action_just_pressed(&"swing_contact"):
+	var pick := click.x
+	if pick < 0 and Input.is_action_just_pressed(&"swing_contact"):
 		pick = MatchState.AWAY
-	elif Input.is_action_just_pressed(&"swing_power"):
+	elif pick < 0 and Input.is_action_just_pressed(&"swing_power"):
 		pick = MatchState.HOME
 	if pick < 0:
 		return
+	if _preview:
+		await _load_preview()
 	user_team = pick
 	_hud.show_card([])
 	_view.sfx.play(&"ui_confirm")
@@ -265,9 +291,36 @@ func _process_pregame() -> void:
 	_enter_pre_pitch()
 
 
+## Render the status before doing synchronous work on the single web thread.
+## Keep game time and input stopped through the first 3D render.
+func _load_preview() -> void:
+	loading = true
+	_hud.show_prompt("")
+	_hud.loading_stage(1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_apply_park()
+	_view.reset_for_pitch(state)
+	_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	_view.visible = true
+	_hud.loading_stage(2)
+	await get_tree().process_frame
+	get_viewport().disable_3d = false
+	await get_tree().process_frame
+	# The remaining camera previews can run offscreen during play.
+	_hud.loading_stage(0)
+	_view.update_scoreboard(state)
+	_preview = false
+	loading = false
+
+
 ## One attempt with the visiting center fielder, the current park and
 ## the player's usual assist setting. Jump timing and scoring are live.
 func start_wall_drill() -> void:
+	if loading:
+		return
+	if _preview:
+		await _load_preview()
 	_before_drill = state
 	state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
 	state.is_top = false
@@ -317,7 +370,7 @@ func _change_card_row(turn: int) -> void:
 				_away_index = index
 			else:
 				_home_index = index
-			start_match(_seed)
+			start_match(_seed, WebProfile.enabled())
 		2:
 			if content.parks.size() < 2:
 				return
@@ -368,6 +421,10 @@ func debug_set_cursor(at: Vector2) -> void:
 
 ## Swings are stamped here, as the event arrives, not when _process polls.
 func _input(event: InputEvent) -> void:
+	if loading:
+		return
+	if state != null and _phase == Phase.PREGAME and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_card_click = _hud.matchup_hit(event.position)
 	# Prompts follow whichever device the player is using.
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
 		_hud.set_gamepad(true)
@@ -398,6 +455,8 @@ func _after_impact(delta: float, scale_now: float) -> float:
 
 
 func _process(delta: float) -> void:
+	if loading:
+		return
 	var started := Time.get_ticks_usec() if _profile else 0
 	if _profile:
 		_sim_us = 0
@@ -461,7 +520,7 @@ func _process(delta: float) -> void:
 	_drain_events()
 	var hud_start := Time.get_ticks_usec() if _profile else 0
 	_hud.show_state(state, user_team)
-	if _last_board_state != state or _last_board_event != state.events.size():
+	if not _preview and (_last_board_state != state or _last_board_event != state.events.size()):
 		_last_board_state = state
 		_last_board_event = state.events.size()
 		_view.update_scoreboard(state)
@@ -487,7 +546,7 @@ func _handle_global_input() -> void:
 		_debug.visible = not _debug.visible
 		_view.set_debug_visible(_debug.visible)
 	if Input.is_action_just_pressed(&"restart_match"):
-		start_match(int(Time.get_ticks_usec() % 1000000))
+		start_match(int(Time.get_ticks_usec() % 1000000), WebProfile.enabled())
 	if Input.is_action_just_pressed(&"toggle_assist"):
 		tuning.rookie_assist = not tuning.rookie_assist
 		_hud.show_callout("ROOKIE ASSIST %s" % ("ON" if tuning.rookie_assist else "OFF"), "batting: slower pitches, wider window · fielding: quicker, longer reach, auto-runs to the ball")

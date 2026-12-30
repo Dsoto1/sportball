@@ -1,10 +1,14 @@
 # Sportball handoff for Claude
 
-Start from current `origin/main`. Read [the active list and owner rules](../HANDOFF.md#open-work).
-Own the next playtest pass in Sportball. Coordinate a separate ToshiroPlay
-update once the game build is ready. Historical lane assignments below have
-expired. If splitting work, give one lane startup and another the matchup
-card. Have one person integrate changes to `app/match_director.gd`.
+Start from current `origin/main`. Check the [master list](../HANDOFF.md#open-work)
+and [roadmap audit](09_MVP_ROADMAP.md). The original handoff below describes
+the December 19 baseline. The December 30 pass implemented the loading card,
+deferred browser park setup and both team selectors. Follow the
+[browser checks](web/README.md#matchup-and-loading-checks) for the current route.
+Measure cold shader stalls on hardware and confirm the ToshiroPlay pin before
+closing the performance item. The previous arcade artifact predates these changes.
+
+## Original brief · 2026-12-19
 
 ## First session · Play Now feels frozen
 

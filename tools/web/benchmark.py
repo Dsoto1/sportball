@@ -83,6 +83,7 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     # Playwright timestamps console messages at the source. Python receipt times
     # would include the delay of a busy main thread or screenshot capture.
     phases = asyncio.Queue()
+    clubs = []
 
     def error(message):
         errors = report["errors"]
@@ -91,6 +92,12 @@ async def play(page, url, shots, report, verbose, scale=0.0):
 
     def console(msg):
         text = msg.text.strip()
+        if text.startswith("[match] seed="):
+            clubs.append(text.split("  ", 1)[-1])
+        if text.startswith("[entry] stage "):
+            report.setdefault("loading_ms", []).append([int(text.split()[-1]), round(msg.timestamp - origin)])
+        if text.startswith("[play]") and '"park":' in text:
+            report["park_builds"] = report.get("park_builds", 0) + 1
         if text.startswith("[bench] frame "):
             report.setdefault("profile_frames", []).append(json.loads(text.removeprefix("[bench] frame ")))
         if text.startswith("[bench] diving true"):
@@ -214,9 +221,32 @@ async def play(page, url, shots, report, verbose, scale=0.0):
 
     # Enter activates the focused Play Now button. A center-field drive missed
     # over the wall always returns to the matchup with the score untouched.
+    click = await page.evaluate("performance.now()")
     await page.keyboard.press("Enter")
     matchup = await phase("pregame")
+    report["play_to_pregame_ms"] = round(matchup - click)
     await shot("matchup")
+    if report.get("selectors"):
+        # Cycle each club forward and back. The app maps a left click to
+        # contact too, so every click must return to pregame without loading.
+        canvas = page.locator("#canvas")
+        box = await canvas.bounding_box()
+        async def press(x, y):
+            await canvas.click(position={"x": x * box["width"] / 1600, "y": y * box["height"] / 900})
+        for x in (722, 370, 1230, 878):
+            await press(x, 464)
+            await phase("pregame")
+        report["club_changes"] = clubs.copy()
+        if (len(clubs) != 5 or clubs[0] != clubs[2] or clubs[2] != clubs[4]
+                or clubs[0] in (clubs[1], clubs[3]) or report.get("park_builds")):
+            raise RuntimeError("Club changes did not round trip without park setup")
+        await press(1054, 541)
+        await phase("pre_pitch")
+        await shot("home")
+        if report.get("park_builds") != 1 or [row[0] for row in report.get("loading_ms", [])] != [1, 2, 0]:
+            raise RuntimeError("Expected one staged load after confirming Home")
+        report.pop("waiting_for")
+        return
     if report["contact_run"]:
         await page.keyboard.press("j")
         first = await phase("pre_pitch")
@@ -356,6 +386,7 @@ def main():
     parser.add_argument("--innings", type=int, choices=range(1, 4), help="Drive consecutive innings with the contact bot")
     parser.add_argument("--wall-catch", action="store_true", help="Trigger a timed jump in each drill")
     parser.add_argument("--profile", action="store_true", help="Log diagnostic Godot frame costs separately")
+    parser.add_argument("--selectors", action="store_true", help="Click both team selectors, then play as Home")
     args = parser.parse_args()
     if args.innings:
         args.contact = True
@@ -376,7 +407,7 @@ def main():
         "seed": 3575 if (args.contact or args.wall_catch or args.profile) and args.seed is None else args.seed,
         "wall": args.wall_catch, "wall_catches": 0, "profile": args.profile,
         "quality": args.quality, "innings": args.innings, "scales": [], "plays": [],
-        "contact_run": args.contact,
+        "contact_run": args.contact, "selectors": args.selectors,
         "phases_ms": [],
         "errors": [],
         "warnings": [],

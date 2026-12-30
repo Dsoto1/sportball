@@ -1,23 +1,22 @@
 # Handoff
 
 State of the project and how to keep working on it, for the next agent
-(or a later session of the same one). Last updated 2026-12-19.
+(or a later session of the same one). Last updated 2026-12-30.
 
 Read this first, then `docs/00_AGENT_START_HERE.md` for the vision and the
 full doc order. `docs/DECISIONS.md` is the running log of every decision,
 newest at the bottom: read its last few sections before touching a system.
 
-**Claude leads the next sessions.** Fetch current `origin/main` before resuming
-an older branch. Take the first unchecked item in the [master list](#open-work)
-and use the [implementation brief](docs/CLAUDE_HANDOFF.md). Mark progress here
-with commit, evidence and remaining work so the next session can resume.
+Fetch current `origin/main` before resuming an older branch. Check the
+[master list](#open-work) and [feature audit](docs/09_MVP_ROADMAP.md)
+before picking work. Record commit, evidence and remaining work here.
 
 ## What this is
 
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 344 headless tests at `ba6ccdf`.
+(`presentation/`, `ui/`, `app/`). 346 headless tests.
 
 ### Browser playtest
 
@@ -27,7 +26,7 @@ the editor project. Browser presentation lives behind `WebProfile` and
 uses the Halo Dome with all 18 clubs. Keep the original desktop assets.
 Check the browser export with `tools/web/benchmark.py` as well as the
 native tests. ToshiroPlay has a player. Verify its pinned game revision
-before comparing results. See the brief for the latest tested game artifact.
+before comparing results. Use the latest tested manual browser export for site updates.
 
 ## Owner's standing rules (do not break these)
 
@@ -266,14 +265,16 @@ More tools added 2026-11-02..04:
 
 ### Master list for the next playtest
 
-- [ ] **P0 · Play Now loading screen.** Show feedback on the first visible
-  frame and keep it responsive until the matchup is usable. Cover the wall
-  drill too. Prevent repeat starts and accidental team confirmation.
-- [ ] **P0 · Reduce the wait.** Profile and shorten the longest blocking step
-  on entry. Record cold and repeat times through first playable pitch.
-- [ ] **P1 · Make changing teams obvious.** Label both team selectors, enlarge
-  the arrows and click areas, and separate changing clubs from choosing sides.
-  Verify rapid changes stay responsive and never start the game.
+- [x] **Matchup entry.** Web Play Now opens a 2D matchup before building
+  the park. Choosing a side or the drill shows loading stages during setup
+  and shader warm-up. Repeated starts and pause are gated during loading.
+- [x] **Team selection.** Both sides have large change arrows and separate
+  Play buttons. The [browser check](docs/web/README.md#matchup-and-loading-checks)
+  exercises all four arrows and checks for a single park build.
+- [ ] **P0 · Shorten cold 3D startup.** Compare cold and repeat loads through
+  the first playable pitch on real GPUs. The loading card communicates the
+  wait, but WebGL can still block on the first render. Trace the long frame
+  before changing shader warm-up. Verify fullscreen, touch and gamepad.
 - [ ] **P1 · ToshiroPlay verification.** Give the site session the tested artifact
   and commit. Confirm the live revision and compare Balanced and Performance
   on hardware, including fullscreen, startup, contact, fouls and the wall drill.
@@ -283,6 +284,10 @@ More tools added 2026-11-02..04:
 - [x] **Arcade defense** shipped to game main at `ba6ccdf`. All 344 tests passed,
   including steals and pickoffs. Browser export and wall drill passed locally.
   Live deployment of this revision remains unconfirmed.
+
+- [ ] **Next gameplay feature · Show.** See the [roadmap audit](docs/09_MVP_ROADMAP.md).
+  Award a crowd bonus for completing the no-look double play. Keep score
+  and simulation outcomes independent of crowd response.
 
 ### Earlier gameplay and art follow-ups
 

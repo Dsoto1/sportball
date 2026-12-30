@@ -77,7 +77,7 @@ func _build_menus(ui: CanvasLayer) -> void:
 	_pause.resumed.connect(_resume)
 	_pause.restart_requested.connect(func() -> void:
 		_resume()
-		_director.start_match(int(Time.get_ticks_usec() % 1000000)))
+		_director.start_match(int(Time.get_ticks_usec() % 1000000), WebProfile.enabled()))
 	_pause.quit_requested.connect(func() -> void:
 		_resume()
 		_director.stop_match()
@@ -101,14 +101,13 @@ func _open_menu() -> void:
 
 
 func _play(drill: bool = false) -> void:
+	if not _menu.visible:
+		return
 	_menu.visible = false
-	if WebProfile.enabled():
-		get_viewport().disable_3d = false
-		_view.visible = true
-	else:
+	if not WebProfile.enabled():
 		_backdrop.stop()
 	_hud.visible = true
-	_director.start_match(_seed_from_args())
+	_director.start_match(_seed_from_args(), WebProfile.enabled())
 	if drill:
 		_director.start_wall_drill()
 
@@ -145,7 +144,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _pause == null:
 		return
-	if event.is_action_pressed(&"pause_menu") and not _pause.visible and not _menu.visible and _director.is_running():
+	if event.is_action_pressed(&"pause_menu") and not _pause.visible and not _menu.visible and not _director.loading and _director.is_running():
 		get_viewport().set_input_as_handled()
 		_pause_game()
 

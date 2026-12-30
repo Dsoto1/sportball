@@ -4,6 +4,47 @@ The first browser build includes six-inning exhibitions with any two of the 18 c
 
 ![The browser menu at dusk](menu.jpg)
 
+## Matchup and loading checks
+
+![Team selection at 960 × 540](team-selection.png)
+
+Play Now opens the matchup over the menu artwork. Pick a team before the
+game builds the park. The loading card covers park setup and shader warm-up,
+including entry from the wall drill shortcut. The first 3D frame can still
+block the browser. Measure that wait separately from opening the card.
+
+```sh
+python3 tools/web/benchmark.py build/web --width 960 --selectors --shots build/selectors
+```
+
+This route clicks both pairs of arrows and then Play as Home. It checks the
+original matchup returns and that the park builds just once after confirmation.
+`play_to_pregame_ms` ends at the game marker, before browser paint.
+`loading_ms` records stage 1 (park setup), 2 (warm-up) and 0 (ready) relative
+to navigation. With deferred setup, the drill route's `entry_ms` now includes
+park setup. Compare full paths when looking at older measurements.
+
+### Cold entry observation · 2026-12-30
+
+One run per version in Chromium 156 with Mesa llvmpipe (CPU rendering),
+Balanced, 960×540, seed 3575, no captures. Use `--mesa --wall-catch` in
+place of `--selectors --shots build/selectors` above. Host load varied.
+These are diagnostic observations, not timings for the live player.
+
+| From matchup marker | [Previous](perf/entry/before.json) | [Deferred setup](perf/entry/tour.json) |
+| --- | ---: | ---: |
+| First drill begins | 53.25 s | 59.22 s |
+| First drill returns to matchup | 75.08 s | 72.97 s |
+| Successful wall catches in two attempts | 2 | 2 |
+
+Play Now reached the new pregame marker in 165 ms. After choosing the
+drill, setup took 2.38 s before the warm-up stage, then 56.56 s to the
+ready marker. Waiting for the entire offscreen camera tour also held
+input until 66.91 s after matchup in a separate trial. The game now
+waits for the first 3D render and lets the tour finish during play.
+The first render is still the main problem. Measure on a GPU before
+attributing delays to individual shaders or drawing conclusions about FPS.
+
 ## Frame pacing and quality
 
 Append a quality option to the game URL. The default is balanced. Reload to switch presets.

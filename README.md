@@ -3,15 +3,12 @@
 Stylized retro-futurist arcade baseball. **Godot 4.7.2 stable + GDScript.**
 The design brief lives in [`docs/`](docs/00_AGENT_START_HERE.md); start there.
 
-Current state: **Phase 1 — Baseball Vertical Slice**, with a first art pass
-(rigged players with the game's own baseball animations, 18 ballparks
-with their own walls, air and turf, a reactive crowd and live scoreboard,
-field surfaces, fonts, button icons and sound;
-every third-party asset is in `docs/13_ASSET_MANIFEST.md`). A 6-inning
-exhibition between any two of 18 clubs, each at home in its own park
-(the **Rustwater Gearheads** and **Neon Heights Glitterati**, yes, Who's on
-first, plus 16 more), under arcade rules. See [`docs/PHASE1_REPORT.md`](docs/PHASE1_REPORT.md)
-and the earlier [`docs/PHASE0_REPORT.md`](docs/PHASE0_REPORT.md).
+Play a **six-inning exhibition** between any two of 18 original clubs.
+Each home park has its own walls, air and turf on desktop. The browser
+uses the Halo Dome. See the [roadmap audit](docs/09_MVP_ROADMAP.md)
+for playable features and open work, the [asset manifest](docs/13_ASSET_MANIFEST.md)
+for third-party credits and the [Phase 1 report](docs/PHASE1_REPORT.md)
+for the original vertical slice.
 
 ## Browser playtest
 
@@ -37,8 +34,9 @@ where a game can't go full screen (it would take the editor's window
 instead). For full screen, turn off "Embed Game on Next Play" in the Game
 tab's ⋮ menu, or run `godot --path .` from a terminal. **Play Now** goes to the matchup card. On the matchup card, ↑ / ↓ chooses a row and ← / → changes it: the away
 club, the home club, and the venue (the home club's park unless you change
-it). Pick the visitors with J / click / A to bat first, or the home team
-with K / right-click / X to field first. Press Q / LB on this card to try
+it). Click the large arrows under either club to change teams. Choose
+**Play as Away** (J / A) to bat first or **Play as Home** (K / right-click / X)
+to field first. In the browser you can cycle clubs before the stadium loads. Press Q / LB on this card to try
 the [wall catch drill](#wall-catches-and-home-run-robberies). Tab /
 Back switches sides mid-game.
 
