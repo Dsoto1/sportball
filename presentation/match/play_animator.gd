@@ -49,7 +49,7 @@ var thrower_pose := ActorView.Pose.THROW
 ## Every pivot uses the relay clock, including a rushed transfer.
 var thrower_relay: bool:
 	get:
-		return thrower_pose != ActorView.Pose.THROW
+		return thrower_pose not in [ActorView.Pose.THROW, ActorView.Pose.KNEE_THROW]
 ## Runner the rundown is about, or &"" when none is on.
 var rundown_runner: StringName = &""
 
@@ -147,7 +147,9 @@ func update(play: LivePlay, view_time: float = 0.0) -> void:
 				_throw_release = play.flight.get("release", play.time) if play.ball == LivePlay.Ball.FLIGHT else play.time
 				_arm_time = minf(ARM_TIME, play.flight.get("windup", ARM_TIME))
 				thrower_pose = ActorView.Pose.THROW
-				if thrower_cover == -1 and play.fielding != null and play.fielding.is_wall_jump:
+				if e.get("transfer", "") == "knee":
+					thrower_pose = ActorView.Pose.KNEE_THROW
+				elif thrower_cover == -1 and play.fielding != null and play.fielding.is_wall_jump:
 					# The landing ends with both hands together at the chest.
 					_caught_at = play.time
 					thrower_pose = ActorView.Pose.WALL_RETURN
@@ -303,6 +305,22 @@ static func catch_pose(time: float, fielding: FieldingResult) -> int:
 	if fielding.catch_height < LOW_CATCH and not fielding.caught_in_air:
 		return ActorView.Pose.SCOOP
 	return ActorView.Pose.CATCH
+
+
+## Sample the authored extension on contact, even when the simulation
+## advances several ticks at once. A miss stays down through its penalty.
+static func dive_clock(now: float, start: float, meet: float, ready: float, knee: bool) -> float:
+	if now < meet:
+		return 0.32 * clampf((now - start) / maxf(0.001, meet - start), 0.0, 1.0)
+	var u := clampf((now - meet) / maxf(0.001, ready - meet), 0.0, 1.0)
+	if u < 0.26:
+		return lerpf(0.32, 0.70, u / 0.26)
+	return lerpf(0.70, 0.95 if knee else 1.20, (u - 0.26) / 0.74)
+
+
+static func glove_clock(pose: int, since: float) -> float:
+	var meet := 0.22 if pose == ActorView.Pose.CATCH else 0.25
+	return clampf(meet + since, 0.0, 0.55)
 
 
 ## The throw clip's progress (0..1, the ball out at BaseballMoves'

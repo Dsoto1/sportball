@@ -1110,6 +1110,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 				holder = covers.get(play.holder_cover, -1)
 	var backup := _backup_fielder(fielding)
 	var frame := get_process_delta_time()
+	var now := maxf(t, play.time) if play != null and play.is_done() else t
 	for i in _fielders.size():
 		var start := FieldLayout.fielder_spot(i, tuning)
 		var actor := _fielders[i]
@@ -1121,6 +1122,10 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 			# Quick, but no jump: a human's diving catch or a cover taking a
 			# throw a step off where the play holds the ball.
 			actor.position = actor.position.move_toward(play.holder_pos + _crow_hop(play), HOLDER_CATCH_UP * frame)
+			continue
+		if live != null and secured and i != fielding.fielder_index and now < live.dive_end(i):
+			# A teammate picking up the ball cannot pull a fallen diver to a bag.
+			actor.position = live.positions[i]
 			continue
 		if live != null and not secured:
 			actor.position = live.positions[i]
@@ -1343,6 +1348,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			_track_fielder(actor, step, delta)
 		return
 	_animator.update(play, t)
+	var now := maxf(t, play.time) if play.is_done() else play.time
+	var knee := play.knee_throw_pending() and not play.is_done()
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
 	var stretching: int = covers.get(_animator.stretch_cover, -1)
 	# Whoever a throw is coming to gives a target with his glove as it
@@ -1379,6 +1386,10 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 				_ball.position += to_glove * (1.0 - smoothstep(0.0, WALL_MEET_TIME, projection.secure_time - play.time))
 				_update_shadow()
 			continue
+		var diver := live != null and now < live.dive_end(i)
+		var scooped := fielding != null and i == fielding.fielder_index and fielding.is_dive and now >= fielding.secure_time
+		if scooped:
+			diver = now < fielding.ready_time
 		# Facing: a thrower squares to his target, a runner looks where he
 		# runs, anyone else watches the ball.
 		if i == thrower and play.ball == LivePlay.Ball.FLIGHT:
@@ -1387,7 +1398,9 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.turn_toward(_animator.tag_target, delta, ActorView.TURN_RATE * 3.0)
 		elif i == stretching:
 			actor.turn_toward(_animator.stretch_target, delta, ActorView.TURN_RATE * 2.0)
-		elif live != null and live.is_diving(i):
+		elif diver and knee and scooped and now > play.knee_start() - 0.14:
+			actor.turn_toward(play.covers[play.queued_throw_base()], delta, ActorView.TURN_RATE * 2.0)
+		elif diver and live != null:
 			actor.face(actor.position + live.dive_direction(i))
 		elif moved > FACE_RUN_SPEED:
 			actor.turn_toward(actor.position + step.normalized(), delta, ActorView.TURN_RATE * 1.6)
@@ -1396,11 +1409,21 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		# A human can change course, miss a dive or let a teammate take it.
 		# Don't act out the projected catch while the ball is still loose.
 		var catch_pose := -1
-		if live != null and not live.is_secured():
-			if live.is_diving(i):
-				catch_pose = ActorView.Pose.DIVE
-		elif i == fielding.fielder_index:
-			catch_pose = PlayAnimator.catch_pose(play.time, fielding)
+		var clip_time := -1.0
+		if live == null or live.is_secured():
+			if fielding != null and i == fielding.fielder_index:
+				catch_pose = PlayAnimator.catch_pose(now, fielding)
+				if catch_pose >= 0 and catch_pose != ActorView.Pose.DIVE:
+					clip_time = PlayAnimator.glove_clock(catch_pose, now - fielding.secure_time)
+		if diver or catch_pose == ActorView.Pose.DIVE:
+			catch_pose = ActorView.Pose.DIVE
+			var manual := live != null and (not scooped or fielding.manual_dive)
+			var push := live.dive_start(i) if manual else fielding.secure_time - DIVE_LUNGE_TIME
+			var meet := push + tuning.dive_lunge_time if manual and not scooped else fielding.secure_time
+			var up := live.dive_end(i) if manual and not scooped else fielding.ready_time
+			if knee and scooped:
+				up = play.knee_start()
+			clip_time = PlayAnimator.dive_clock(now, push, meet, up, knee and scooped)
 		if i == thrower:
 			actor.animate(_animator.thrower_pose, delta, 0.0, false, _animator.thrower_progress)
 		elif i == tagging:
@@ -1408,9 +1431,9 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		elif i == stretching:
 			actor.animate(ActorView.Pose.STRETCH, delta, 0.0, false, _animator.stretch_progress)
 		elif i == receiver and moved <= FACE_RUN_SPEED:
-			actor.animate(ActorView.Pose.CATCH, delta)
-		elif catch_pose >= 0:
-			actor.animate(catch_pose, delta)
+			actor.animate(ActorView.Pose.CATCH, delta, 0.0, false, 0.0, PlayAnimator.glove_clock(ActorView.Pose.CATCH, now - float(play.flight.arrival)))
+		elif catch_pose >= 0 and (catch_pose == ActorView.Pose.DIVE or moved < FACE_RUN_SPEED or now <= fielding.secure_time + 0.06):
+			actor.animate(catch_pose, delta, 0.0, false, 0.0, clip_time)
 		elif i == holder and _animator.holder_pose not in [ActorView.Pose.IDLE, ActorView.Pose.CHASE]:
 			actor.animate(_animator.holder_pose, delta, _animator.holder_speed)
 		else:

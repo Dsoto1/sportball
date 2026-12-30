@@ -59,3 +59,13 @@ func test_swept_glove_catches_a_liner_between_steps_and_respects_short_hops() ->
 		check(live.is_secured(), "crossing cannot tunnel through the glove")
 		if live.is_secured():
 			check_eq(live.result.caught_in_air, not hop, "short hop remains a pickup")
+
+
+func test_centered_dive_keeps_only_recent_forward_momentum() -> void:
+	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT]:
+		var live := _liner(3.50)
+		live.step(tuning().sim_step, direction, false, false, true)
+		live.step(tuning().sim_step, Vector2.ZERO)
+		live.step(tuning().sim_step, Vector2.ZERO, true)
+		_finish_lunge(live)
+		check_eq(live.is_secured(), direction == Vector2.LEFT, "last stride must be toward the play")

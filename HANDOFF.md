@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 347 headless tests.
+(`presentation/`, `ui/`, `app/`). 351 headless tests.
 
 ### Browser playtest
 
@@ -279,6 +279,11 @@ More tools added 2026-11-02..04:
 - [ ] **P1 · ToshiroPlay verification.** Give the site session the tested artifact
   and commit. Confirm the live revision and compare Balanced and Performance
   on hardware, including fullscreen, startup, contact, fouls and the wall drill.
+- [x] **Shortstop drill and one-knee throws.** F / LT from the card.
+  [Controls and timing](README.md#deep-in-the-hole). Run
+  `godot --headless --fixed-fps 60 -s res://tools/dive_check.gd -- --web-playtest --seed=3575`.
+  Rebuild local web actors after changing clips with
+  `godot --headless -s res://tools/bake_web_actors.gd`. An old cache lacks KneeThrow.
 - [ ] **P2 · Fielding feel.** Playtest sprint → dive → timed throw, missed dives,
   relays and deep hits with keyboard and controller. Check whether triples
   and scoring are now too scarce before changing any speeds.

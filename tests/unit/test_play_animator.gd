@@ -400,3 +400,11 @@ func test_quick_throw_starts_at_gather_and_meets_release() -> void:
 		var arm := tuning().throw_release_time - bonus
 		check_near(PlayAnimator.throw_progress(-arm, arm), 0.0, 0.001, "windup starts at gather")
 		check_near(PlayAnimator.throw_progress(0.0, arm), BaseballMoves.THROW_RELEASE, 0.001, "ball leaves with hand")
+
+
+func test_dive_extension_and_recovery_use_contact_time() -> void:
+	for lead in [0.0, 0.08, 0.28]:
+		check_near(PlayAnimator.dive_clock(lead, 0, lead, lead + 0.4, false), 0.32, 0.001, "extension when caught")
+		check_near(PlayAnimator.dive_clock(lead + 0.3, 0, lead, lead + 0.3, true), 0.95, 0.001, "knee plant")
+		check_near(PlayAnimator.dive_clock(lead + 0.4, 0, lead, lead + 0.4, false), 1.2, 0.001, "standing")
+	check_near(PlayAnimator.glove_clock(ActorView.Pose.SCOOP, 0), 0.25, 0.001, "scoop at ball")

@@ -8,7 +8,7 @@ var _heading := 0.0
 var _running := false
 
 
-func step(heading: float, delta: float, running: bool, ready: float, phase: float, scan: bool) -> void:
+func step(heading: float, delta: float, running: bool, ready: float, phase: float, scan: bool, speed: float = 0.0) -> void:
 	var target := Vector3.ZERO
 	if running:
 		# Lean into the turn, including across the +/- PI seam. Filter the
@@ -16,7 +16,10 @@ func step(heading: float, delta: float, running: bool, ready: float, phase: floa
 		if _running and delta > 0.0:
 			var rate := angle_difference(_heading, heading) / delta
 			target.z = clampf(-rate * 0.14, -MAX_BANK, MAX_BANK)
-		target.x = 0.095
+		# Push out of the first step and drive the chest lower at full speed.
+		target.x = lerpf(0.052, 0.18, smoothstep(2.0, 8.0, speed))
+		if not _running:
+			target.x += 0.075
 	elif ready > 0.0:
 		target.x = ready * (0.036 + 0.035 * sin(phase))
 		target.z = ready * 0.046 * cos(phase * 0.5)

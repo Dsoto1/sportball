@@ -9,7 +9,7 @@ extends Node3D
 
 enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH,
 	SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY,
-	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN }
+	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN, KNEE_THROW }
 
 const SOURCE_BODY := "res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb"
 const WEB_BODY := "res://web_generated/player_rig.scn"
@@ -665,9 +665,10 @@ func watch_plate(delta: float, windup: float) -> void:
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds
 ## a side-to-side feint; progress scrubs the timed moves from 0 to 1,
 ## except PITCH which continues through BaseballMoves.PITCH_LENGTH.
-func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, progress: float = 0.0) -> void:
+func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, progress: float = 0.0, field_clock: float = -1.0) -> void:
 	_resume_animation()
 	_clock += delta
+	var landing := pose == Pose.DIVE and field_clock >= 0.29 and (_pose != Pose.DIVE or _player.current_animation_position < 0.29)
 	var fresh := pose != _pose
 	_pose = pose
 	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
@@ -675,8 +676,8 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
 	var ready := 1.0 if pose in [Pose.IDLE, Pose.LEAD] else _ready_grip
 	_posture.step(rotation.y, delta, pose in [Pose.RUN, Pose.CHASE], ready,
-			_clock * 3.4 + TAU * _idle_phase, pose == Pose.IDLE)
-	if fresh and fx != null and pose in [Pose.SLIDE, Pose.DIVE]:
+			_clock * 3.4 + TAU * _idle_phase, pose == Pose.IDLE, speed)
+	if fx != null and (landing or (fresh and (pose == Pose.SLIDE or (pose == Pose.DIVE and field_clock < 0.0)))):
 		# Dirt kicked up where he hits the ground, a stride ahead.
 		var ahead := -global_transform.basis.z * 0.8
 		fx.dust(global_position + ahead + Vector3.UP * 0.05, 1.0 if pose == Pose.SLIDE else 0.8)
@@ -685,10 +686,17 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		Pose.IDLE, Pose.TURN:
 			_play(_idle_clip(), 1.0)
 		Pose.RUN, Pose.CHASE:
-			if speed > (JOG_SPEED + SPRINT_SPEED) * 0.5:
-				_play(&"Sprint", speed / SPRINT_SPEED, 0.055)
-			else:
-				_play(&"Jog_Fwd", maxf(speed / JOG_SPEED, 0.22), 0.055)
+			# Keep the same foot leading when crossing the jog/sprint threshold.
+			var sprint := speed > (5.0 if _clip == &"Sprint" else 5.6)
+			var next := &"Sprint" if sprint else &"Jog_Fwd"
+			var phase := -1.0
+			if next != _clip and _clip in [&"Sprint", &"Jog_Fwd"]:
+				phase = _player.current_animation_position / maxf(0.001, _player.current_animation_length)
+			_play(next, clampf(speed / (SPRINT_SPEED if sprint else JOG_SPEED), 0.10, 1.7), 0.045)
+			if phase >= 0.0:
+				_player.seek(phase * _player.current_animation_length, true)
+		Pose.KNEE_THROW:
+			_scrub("KneeThrow", progress, 1.0)
 		Pose.THROW:
 			_scrub("Throw", progress, 1.0)
 		Pose.RELAY:
@@ -766,7 +774,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		Pose.LEAD:
 			_play(BaseballMoves.clip("Lead", _lefty), 1.0)
 		Pose.SCOOP, Pose.CATCH_HIGH, Pose.DIVE, Pose.CATCH:
-			if fresh:
+			if field_clock >= 0.0:
+				_scrub(ONE_SHOTS[pose], field_clock, 1.2)
+			elif fresh or is_zero_approx(_player.speed_scale):
 				# Get through extension and onto a knee before a quick throw.
 				var rate := 1.55 if pose == Pose.DIVE else 1.0
 				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), rate, BLEND, true)

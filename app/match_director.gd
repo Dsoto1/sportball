@@ -68,6 +68,9 @@ var _seed := 0
 ## Practice owns a temporary state. Preserve the untouched matchup for
 ## returning to the card after the play or its replay.
 var _before_drill: MatchState
+var _dive_drill := false
+var _waiting_for_break := false
+var _dive_cue := false
 const WallDrill := preload("res://app/wall_drill.gd")
 
 var _view: MatchView
@@ -187,6 +190,8 @@ func start_match(seed_value: int, preview: bool = false) -> void:
 	_streak_batter = &""
 	Engine.time_scale = 1.0
 	_before_drill = null
+	_dive_drill = false
+	_waiting_for_break = false
 	_steals.clear()
 	_seed = seed_value
 	rng = MatchRng.new(seed_value)
@@ -246,8 +251,7 @@ func _show_pregame_card() -> void:
 		"fine_print": "Mercy rule at %d runs after %d  ·  runner on second in extras  ·  %ds pitch clock" % [content.rules.mercy_runs, content.rules.mercy_after_inning, roundi(content.rules.pitch_clock)],
 	})
 	var selection := "Teams & venue" if content.parks.size() > 1 else "Choose teams"
-	_hud.show_prompt("{swing_contact} %s bat first      {swing_power} %s field first      {move} %s      {show_play} Wall catch drill · %s" % [
-		away.team_name, home.team_name, selection, away.abbreviation])
+	_hud.show_prompt("{swing_contact} Bat first    {swing_power} Field first    {move} %s    {switch_fielder} Dive drill    {show_play} Wall catch" % selection)
 
 
 func _process_pregame() -> void:
@@ -264,6 +268,9 @@ func _process_pregame() -> void:
 		_card_row = click.x
 		_change_card_row(click.y)
 		_view.sfx.play(&"ui_tick")
+		return
+	if Input.is_action_just_pressed(&"switch_fielder"):
+		_start_drill(true)
 		return
 	if Input.is_action_just_pressed(&"show_play"):
 		start_wall_drill()
@@ -322,7 +329,11 @@ func _load_preview() -> void:
 ## One attempt with the visiting center fielder, the current park and
 ## the player's usual assist setting. Jump timing and scoring are live.
 func start_wall_drill() -> void:
-	if loading:
+	_start_drill(false)
+
+
+func _start_drill(dive: bool) -> void:
+	if loading or _before_drill != null:
 		return
 	if _preview:
 		await _load_preview()
@@ -330,21 +341,49 @@ func start_wall_drill() -> void:
 	state = MatchState.from_teams(roster.teams[0], roster.teams[1], content.rules)
 	state.is_top = false
 	user_team = MatchState.AWAY
-	_contact = WallDrill.practice_contact(tuning)
+	_dive_drill = dive
+	_waiting_for_break = dive
+	_dive_cue = false
+	if dive:
+		_contact = ContactResult.new()
+		_contact.outcome = ContactResult.Outcome.IN_PLAY
+		_contact.swing_type = SwingIntent.Type.CONTACT
+		_contact.exit_velocity = 36.0
+		_contact.launch_angle = -9.0
+		_contact.spray_angle = -32.0
+	else:
+		_contact = WallDrill.practice_contact(tuning)
 	_hud.show_card([])
 	_view.reset_for_pitch(state)
 	_start_ball_in_play()
+	if dive and _live != null:
+		_hud.show_callout("DEEP IN THE HOLE", "Sprint left to start", 60.0)
+		return
 	if _live == null or not _live.jump_available() or _bip.trajectory.result != BallTrajectory.Result.HOME_RUN:
-		_finish_wall_drill()
+		_finish_drill()
 		_hud.show_callout("NO WALL PLAY", "Try a different ballpark.")
 		return
 	var cf := _live.fielders[_live.controlled]
 	_hud.show_callout("WALL CATCH DRILL", _name(cf.player_id), 1.8)
 
 
-func _finish_wall_drill() -> void:
+func _finish_drill() -> void:
+	var feedback := ""
+	if _dive_drill and not _waiting_for_break and _play != null:
+		var knee: bool = not _play.legs.is_empty() and _play.legs[0].get("transfer", "") == "knee"
+		var out := _outcome != null and not _outcome.outs.is_empty()
+		if knee:
+			feedback = "Knee throw · Out at first!" if out else "Knee throw · Safe"
+		elif _play.fielding != null and _play.fielding.manual_dive:
+			feedback = "Stop made · Queue first just before pickup"
+		elif _live.dives_missed > 0:
+			feedback = "Missed · Dive left as the ball reaches short"
+		else:
+			feedback = "Try a dive and queue first"
 	state = _before_drill
 	_before_drill = null
+	_dive_drill = false
+	_waiting_for_break = false
 	_bip = null
 	_live = null
 	_play = null
@@ -355,6 +394,8 @@ func _finish_wall_drill() -> void:
 	_view.reset_for_pitch(state)
 	_view.set_camera_mode(MatchView.CameraMode.FIELD)
 	_show_pregame_card()
+	if feedback != "":
+		_hud.show_prompt("%s    {switch_fielder} Retry    {swing_contact} Bat    {swing_power} Field    {move} Teams    {show_play} Wall catch" % feedback)
 
 
 func _pick_club(index: int) -> void:
@@ -929,6 +970,9 @@ func _start_ball_in_play() -> void:
 			# The human steers whoever the projection says gets there first.
 			_live = LiveFielding.new(_bip.trajectory, _bip.fielders, _bip.fielding, tuning, _bip.fielding.fielder_index)
 			_live.assist = tuning.rookie_assist
+			if _dive_drill:
+				_live.controlled = tuning.fielder_ids.find(&"ss")
+				_live.switch_after = 1.7
 		_play = _bip.start_live(not human_fields, rng if _before_drill == null else MatchRng.new(_seed))
 		# A deep fly the AI is chasing gets the long-ball camera until it
 		# comes down; a human fielder keeps the field camera to play it.
@@ -967,6 +1011,22 @@ func _award_home_run() -> void:
 
 
 func _process_ball_in_play() -> void:
+	if _waiting_for_break:
+		_phase_time = 0.0
+		if Input.is_action_just_pressed(&"switch_fielder"):
+			_finish_drill()
+			return
+		if Input.is_action_pressed(&"sprint") and Input.get_axis(&"aim_left", &"aim_right") < -0.5:
+			_waiting_for_break = false
+			_hud.show_callout("SPRINT", "Watch for the dive cue", 0.85)
+			_hud.show_prompt(_field_prompt())
+		else:
+			_view.show_play(_bip, 0.0, _play, null, _live)
+			_view.set_field_focus(_field_focus(0.0))
+			return
+	if _dive_drill and not _dive_cue and _phase_time >= 1.04 and not _live.is_secured():
+		_dive_cue = true
+		_hud.show_callout("DIVE LEFT!", "Queue first", 0.55)
 	var t := _phase_time
 	var skip := Input.is_action_just_pressed(&"swing_contact") or Input.is_action_just_pressed(&"pitch_primary")
 	if _replay_start >= 0.0:
@@ -1022,7 +1082,7 @@ func _process_ball_in_play() -> void:
 ## original result exactly once. No replay frame ever advances LivePlay.
 func _commit_play() -> void:
 	if _before_drill != null:
-		_finish_wall_drill()
+		_finish_drill()
 		return
 	if _bip.is_pickoff():
 		state.apply_pickoff(_outcome)
@@ -1160,6 +1220,8 @@ func _drain_play_events() -> void:
 				_log({"no_look": e["timing"], "time": snappedf(_play.time, 0.01)})
 			"throw":
 				match e.get("transfer", ""):
+					"knee":
+						_hud.show_callout("FROM ONE KNEE!", "Perfect release", 0.85)
 					"perfect":
 						_hud.show_callout("PERFECT RELEASE", "Clean transfer", 0.75)
 					"quick":
@@ -1375,6 +1437,10 @@ func _timing_detail() -> String:
 ## Prompt text with {action} tokens; the HUD draws them as the player's own
 ## key or button icons.
 func _field_prompt() -> String:
+	if _waiting_for_break:
+		return "Hold {sprint} and move left to start    {switch_fielder} Back"
+	if _dive_drill and _live != null and not _live.is_secured():
+		return "Keep sprinting left    {dive} Dive    {throw_base_1} Queue first just before the catch"
 	if _live != null and not _live.is_secured() and (_live.wall_missed or _live.is_jumping(_live.controlled)):
 		return ""
 	if _live != null and _live.jump_available():
@@ -1665,6 +1731,8 @@ func add_pause(seconds: float) -> void:
 func stop_match() -> void:
 	_end_field()
 	_before_drill = null
+	_dive_drill = false
+	_waiting_for_break = false
 	state = null
 	_hud.show_card([])
 	_hud.show_prompt("")

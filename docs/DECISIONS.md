@@ -3065,3 +3065,18 @@ sheet is keyed by team ID in `MenuStyle.CLUB_IDS`. Keep that order stable
 when editing league data. The matchup poster, roster header, scorebug, final
 score and direct selection strip use the same artwork. The game still displays
 player numbers and fielding positions on their own badges.
+
+## Shortstop recovery and throws from one knee
+
+A clean manual dive and a specific base called in the existing perfect
+transfer window let the fielder throw from one knee. Only the last 100 ms
+of the rise are skipped. Ball flight, arm strength, bobbles and miss
+penalties retain their existing values. This rewards the input sequence
+without making routine throws faster. Holding a direction cannot move
+the grounded defender during recovery.
+
+The simulation owns push-off, contact, recovery and release. The view
+samples the dive, glove and mirrored throwing clips against those times.
+Use the F / LT practice play to compare changes before adjusting reach
+or ball speed. Seed 3575 with the opening teams produced a force at first
+in 3.22–3.23 seconds across 30, 60 and 120 FPS in the scripted test.

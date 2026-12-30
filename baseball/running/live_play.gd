@@ -32,6 +32,9 @@ const CUTOFF := 0
 const AUTO_THROW := 0
 ## Commit to a base before the pickup. A late read earns a faster,
 ## more accurate release. The pivot has its own no-look mechanic.
+## A planted knee saves only the last part of standing up. Terrain pickup
+## delay and Bad Knees are still paid, even on a perfect read.
+const KNEE_SAVE := 0.10
 const PERFECT_TRANSFER_WINDOW := 0.16
 const QUICK_TRANSFER_BONUS := 0.07
 const PERFECT_TRANSFER_BONUS := 0.14
@@ -700,18 +703,31 @@ func _transfer_grade() -> String:
 	return "perfect" if _transfer_tap >= fielding.secure_time - PERFECT_TRANSFER_WINDOW else "quick"
 
 
+func knee_throw_pending() -> bool:
+	return human_defense and ball == Ball.HELD and fielding != null and fielding.manual_dive \
+			and fielding.is_dive and _pending_throw > AUTO_THROW and _transfer_grade() == "perfect" \
+			and _holder_on_bag() != _pending_throw
+
+
+func knee_start() -> float:
+	return busy_until - minf(KNEE_SAVE, tuning.dive_recovery * 0.25)
+
+
 func _apply_defense(dt: float, defense: Dictionary) -> void:
 	if ball != Ball.HELD:
 		return
 	var action := {}
 	if human_defense:
 		var move: Vector2 = defense.get("move", Vector2.ZERO)
-		if move.length() > 0.2:
+		if time >= busy_until and move.length() > 0.2:
 			_last_human_input = time
 			action = {"kind": "move", "dir": move}
-		if _pending_throw >= AUTO_THROW and time >= busy_until:
+		var knee := knee_throw_pending()
+		if _pending_throw >= AUTO_THROW and time >= (knee_start() if knee else busy_until):
+			if knee:
+				busy_until = time
 			action = {"kind": "throw", "base": _pending_throw if _pending_throw > 0 else _best_throw_base()}
-			action["transfer"] = _transfer_grade()
+			action["transfer"] = "knee" if knee else _transfer_grade()
 			_pending_throw = -1
 			_transfer_tap = INF
 		elif action.is_empty() and time >= maxf(busy_until, _last_human_input) + tuning.human_throw_decision_window:
@@ -831,8 +847,8 @@ func _throw(base: int, grade: String = "") -> void:
 	elif turn == "early":
 		transfer += tuning.no_look_penalty
 	elif grade != "":
-		# Shorten the arm action only, never the dive recovery or pickup.
-		var bonus := PERFECT_TRANSFER_BONUS if grade == "perfect" else QUICK_TRANSFER_BONUS
+		# The knee move starts earlier, with the same arm speed as a perfect throw.
+		var bonus := PERFECT_TRANSFER_BONUS if grade in ["perfect", "knee"] else QUICK_TRANSFER_BONUS
 		transfer = maxf(0.0, transfer - bonus)
 	var release := maxf(time, busy_until) + transfer
 	var arrival := release + _holder_flight_time(to)
@@ -847,7 +863,7 @@ func _throw(base: int, grade: String = "") -> void:
 		relay_target = base
 	var flat := Vector2(to.x - holder_pos.x, to.z - holder_pos.z).length()
 	var error := (tuning.throw_error_chance + tuning.throw_error_per_meter * flat) * _holder_fielder_scale(true)
-	var wild := _roll(error * (0.5 if grade == "perfect" else 1.0))
+	var wild := _roll(error * (0.5 if grade in ["perfect", "knee"] else 1.0))
 	if wild:
 		# It sails: off to one side and past the target.
 		var along := Vector3(to.x - holder_pos.x, 0.0, to.z - holder_pos.z).normalized()

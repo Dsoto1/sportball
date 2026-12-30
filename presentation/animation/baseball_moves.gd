@@ -457,6 +457,22 @@ static var DIVE_KNEE := {
 	"hand_l": P(-0.25, 0.75, 0.3), "elbow_l": P(-1, 0, 0),
 	"hand_r": P(0.2, 0.85, 0.2), "elbow_r": P(1, 0, 0),
 }
+# One knee stays down through release. The lead leg drives the rise
+# during follow-through. Hand and gaze targets mirror with the whole rig.
+static var KNEE_COCK := _with(DIVE_KNEE, {
+	"hips": Vector3(6, -26, 0), "chest": Vector3(-6, -22, 0), "head": Vector3(0, 44, 0),
+	"hand_l": P(-0.21, 1.03, 0.44), "elbow_l": P(-1, -0.3, 0),
+	"hand_r": P(0.42, 1.25, -0.36), "elbow_r": P(1, -0.35, -0.4),
+})
+static var KNEE_RELEASE := _with(DIVE_KNEE, {
+	"hips": Vector3(8, 8, 0), "chest": Vector3(17, 20, 0), "head": Vector3(-20, -26, 0),
+	"hand_l": P(-0.26, 0.77, 0.18), "elbow_l": P(-1, -0.4, 0),
+	"hand_r": P(0.10, 1.23, 0.55), "elbow_r": P(1, 0.2, 0),
+})
+static var KNEE_FOLLOW := _with(KNEE_RELEASE, {
+	"drop": 0.35, "chest": Vector3(32, 28, 0),
+	"hand_r": P(-0.25, 0.66, 0.5), "elbow_r": P(0, -0.2, 1),
+})
 # The cover on a force play: right foot anchors the bag, left foot steps
 # out toward the throw. The hips go with it so the glove can reach.
 static var STRETCH_STEP := _with(CATCH_MID, {
@@ -531,6 +547,8 @@ static var MOVES := {
 	"Swing": {"keys": [[0.0, STANCE], [0.22, STRIDE], [SWING_CONTACT, CONTACT], [0.68, EXTEND], [1.0, FINISH]]},
 	"Bunt": {"keys": [[0.0, STANCE], [0.25, BUNT]]},
 	"Pitch": {"keys": [[0.0, SET], [0.4, KICK], [0.72, COCK], [PITCH_RELEASE, RELEASE], [PITCH_LENGTH, FOLLOW]]},
+	"KneeThrow": {"keys": [[0.0, DIVE_KNEE], [0.15, KNEE_COCK], [THROW_RELEASE, KNEE_RELEASE],
+		[0.55, KNEE_FOLLOW], [1.0, READY]]},
 	"Throw": {"keys": [[0.0, THROW_COCK], [THROW_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
 	"Ready": {"keys": [[0.0, READY], [0.7, READY_BOB], [1.4, READY]], "loop": true},
 	# Played from CATCH_LEAD (0.3 s) before he has it: down by then, up into
@@ -550,9 +568,7 @@ static var MOVES := {
 		[RELAY_RELEASE, NO_LOOK_RELEASE], [0.8, NO_LOOK_FOLLOW], [1.0, THROW_FOLLOW]]},
 	"FumbleRelay": {"keys": [[0.0, STRETCH], [0.12, FUMBLE_DIP], [0.2, FUMBLE_DIP],
 		[FUMBLE_TRANSFER, FUMBLE_GRAB], [0.47, THROW_COCK], [RELAY_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
-	# Played from CATCH_LEAD (0.3 s) before the ball is gloved: on the belly
-	# by then, up on a knee ~0.65 s later (dive_recovery is 0.7), ready by
-	# 1.2 if nothing else has taken over.
+	# PlayAnimator.dive_clock aligns extension, landing and rise to live play.
 	"Dive": {"keys": [[0.0, READY], [0.1, DIVE_LOAD], [0.22, DIVE_LAUNCH], [0.32, DIVE], [0.7, DIVE], [0.95, DIVE_KNEE], [1.2, READY]]},
 	"Stretch": {"keys": [[0.0, READY], [0.3, STRETCH_STEP], [STRETCH_CATCH, STRETCH], [0.7, STRETCH], [1.0, GATHER]]},
 	"Tag": {"keys": [[0.0, CATCH_MID], [TAG_TOUCH, TAG_DOWN], [0.65, TAG_SWEEP], [1.0, GATHER]]},

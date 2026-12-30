@@ -66,6 +66,7 @@ fast runners beat out grounders, good gloves bobble less.
 | Sprint while chasing the ball | Hold E or K | Hold R3 |
 | Dive | Shift or L | RT |
 | Jump at the wall on gold | Hold Q and tap Shift or L | Hold LB and tap RT |
+| Practice a diving stop on the matchup card | F | LT |
 | Practice a wall catch on the matchup card | Q | LB |
 | Switch to fielder nearest the ball | F | LT |
 | Throw: hold toward the base (→ 1st, ↑ 2nd, ← 3rd, ↓ home) and press throw | WASD + Space, J or left click | Left stick + RB |
@@ -230,6 +231,25 @@ early still gives the defense time to double you off.
 | [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
+
+#### Deep in the Hole
+
+Press **F / LT** on the matchup card for a repeatable shortstop play.
+Press it again while waiting to back out. The drill leaves the score alone.
+
+1. Hold left and sprint (**E, K / R3**) to start the grounder.
+2. Keep moving left. On **DIVE LEFT**, tap **Shift, L / RT**.
+3. Tap **1 / B** just before the ball reaches your glove. Press **F / LT**
+   on the result card to try again.
+
+In a game or the drill, a clean manual dive with a specific base queued
+in the last 160 ms earns a throw **from one knee**. You skip the last
+100 ms of standing up. An earlier throw stays queued for a standing
+release. Holding a direction during recovery won't slide you toward the bag.
+For a predictive dive, you can release sprint and center the stick up to
+85 ms before diving if you're still headed toward the interception.
+
+![Shortstop throwing from one knee, from gather to recovery](docs/fielding/knee-throw.png)
 
 #### Wall catches and home run robberies
 

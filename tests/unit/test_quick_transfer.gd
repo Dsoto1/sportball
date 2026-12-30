@@ -50,7 +50,7 @@ func test_prethrow_window_and_repeated_tap() -> void:
 	_check_throw(timed, "perfect", 1.0, LivePlay.PERFECT_TRANSFER_BONUS)
 
 
-func test_manual_catch_on_input_tick_respects_recovery() -> void:
+func test_manual_catch_on_input_tick_saves_only_the_rise() -> void:
 	var play := _grounder()
 	play.auto_secure = false
 	_until(play, 0.65)
@@ -65,8 +65,17 @@ func test_manual_catch_on_input_tick_respects_recovery() -> void:
 	play.secure(f)
 	play.step(play.tuning.sim_step, {"throw": 1})
 	check(play.legs.is_empty(), "still on the ground")
-	_until(play, f.ready_time)
-	_check_throw(play, "perfect", f.ready_time, LivePlay.PERFECT_TRANSFER_BONUS)
+	var start := f.ready_time - LivePlay.KNEE_SAVE
+	_until(play, start - play.tuning.sim_step)
+	check(play.legs.is_empty(), "still owes the pickup and knee plant")
+	_until(play, start)
+	_check_throw(play, "knee", start, LivePlay.PERFECT_TRANSFER_BONUS)
+	var view := PlayAnimator.new()
+	view.update(play)
+	check_eq(view.thrower_pose, ActorView.Pose.KNEE_THROW, "fielding arm uses the knee clip")
+	_until(play, play.flight.release)
+	view.update(play)
+	check_near(view.thrower_progress, BaseballMoves.THROW_RELEASE, 0.001, "hand meets release")
 
 
 func test_post_catch_and_auto_do_not_earn_a_bonus() -> void:
@@ -110,3 +119,29 @@ func test_perfect_transfer_reduces_wild_throw_risk_without_immunity() -> void:
 			play.step(play.tuning.sim_step, {"throw": 1})
 			_until(play, 1.0)
 			check_eq(play.flight.get("wild", false), not timed or seed_value == 9, "same roll, half risk on perfect")
+
+
+func test_holding_the_stick_cannot_drag_a_grounded_fielder() -> void:
+	var play := _grounder()
+	var f := play.projection
+	f.is_dive = true
+	f.manual_dive = true
+	f.ready_time = f.secure_time + play.tuning.dive_recovery
+	_until(play, f.secure_time)
+	for i in 20:
+		play.step(play.tuning.sim_step, {"move": Vector2.RIGHT})
+	check_eq(play.holder_pos, f.secure_point, "no translation before recovery")
+	play.step(play.tuning.sim_step, {"throw": 1})
+	_until(play, f.ready_time)
+	_check_throw(play, "", f.ready_time, 0.0)
+
+
+func test_early_queue_does_not_skip_dive_recovery() -> void:
+	var play := _grounder()
+	var f := play.projection
+	f.manual_dive = true
+	f.is_dive = true
+	f.ready_time = f.secure_time + play.tuning.dive_recovery
+	play.step(play.tuning.sim_step, {"throw": 1})
+	_until(play, f.ready_time)
+	_check_throw(play, "quick", f.ready_time, LivePlay.QUICK_TRANSFER_BONUS)

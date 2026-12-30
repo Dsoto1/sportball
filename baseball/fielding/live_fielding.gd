@@ -44,10 +44,14 @@ var wall_missed := false
 var assist := false
 ## Times control passed automatically to a better-placed fielder.
 var auto_switches: int = 0
+## In practice, give the assigned defender first chance at the ball.
+var switch_after := 0.0
 var _sprinter := -1
 var _burst_left := 0.0
 var _sprint_rest := INF
 var _heading := Vector2.ZERO
+var _last_sprinter := -1
+const PUSH_OFF_GRACE := 0.085
 
 var _targets: PackedVector3Array = PackedVector3Array()
 var _target_times: PackedFloat32Array = PackedFloat32Array()
@@ -169,6 +173,7 @@ func _sprint_step(dt: float, move: Vector2, held: bool) -> void:
 	else:
 		_burst_left = maxf(_burst_left - dt, 0.0)
 	_sprinter = controlled
+	_last_sprinter = controlled
 	_heading = heading
 	_sprint_rest = 0.0
 
@@ -276,13 +281,14 @@ func switch_to_nearest() -> void:
 			best = i
 			best_gap = gap
 	if best >= 0:
+		_last_sprinter = -1
 		controlled = best
 
 
 ## A ball on the ground that has got past the human's fielder hands control
 ## to a teammate who is much closer to it (a grounder through the infield).
 func _auto_switch(ball: Vector3) -> void:
-	if controlled < 0 or is_diving(controlled) or is_jumping(controlled):
+	if controlled < 0 or time < switch_after or is_diving(controlled) or is_jumping(controlled):
 		return
 	# A grounder crosses the catcher and pitcher on the way to the
 	# infielder. Give the projected fielder his chance before switching.
@@ -299,18 +305,27 @@ func _auto_switch(ball: Vector3) -> void:
 			best = i
 			best_gap = gap
 	if best != controlled:
+		_last_sprinter = -1
 		controlled = best
 		auto_switches += 1
 
 
 ## Includes recovery. The view uses this to show an actual dive, including a miss.
 func is_diving(i: int) -> bool:
-	if i < 0 or i >= _dives.size() or _dives[i] == null:
-		return false
+	return time < dive_end(i)
+
+
+func dive_start(i: int) -> float:
+	return _dives[i].started if i >= 0 and i < _dives.size() and _dives[i] != null else -INF
+
+
+func dive_end(i: int) -> float:
+	if dive_start(i) == -INF:
+		return -INF
 	var recovery := FieldingResolver.dive_recovery(fielders[i], tuning)
 	if _dives[i].missed:
 		recovery += maxf(0.0, tuning.dive_miss_recovery - tuning.dive_recovery)
-	return time < _dives[i].started + maxf(recovery, tuning.dive_lunge_time + tuning.sim_step)
+	return _dives[i].started + maxf(recovery, tuning.dive_lunge_time + tuning.sim_step)
 
 
 ## Holding the stick toward the fence plants the fielder there instead
@@ -324,7 +339,7 @@ func _inside_wall(p: Vector3) -> Vector3:
 
 ## The pose faces the same direction the glove committed to at push-off.
 func dive_direction(i: int) -> Vector3:
-	return _dives[i].direction if is_diving(i) else Vector3.ZERO
+	return _dives[i].direction if dive_start(i) != -INF else Vector3.ZERO
 
 
 func _begin_dive(i: int, ball: Vector3, move: Vector2) -> void:
@@ -333,7 +348,9 @@ func _begin_dive(i: int, ball: Vector3, move: Vector2) -> void:
 	d.started = time
 	d.previous = ball
 	d.previous_time = time
-	d.extension = fielders[i].dive_reach + tuning.manual_dive_bonus + (Dive.SPRINT_BONUS if sprinting(i) else 0.0)
+	d.extension = fielders[i].dive_reach + tuning.manual_dive_bonus
+	if sprinting(i):
+		d.extension += Dive.SPRINT_BONUS
 	# Read only the upcoming lunge. A crossing liner should be met on its
 	# path, not chased toward the spot it occupied when the button went down.
 	var target := Vector3(ball.x, 0.0, ball.z) - d.origin
@@ -365,6 +382,12 @@ func _begin_dive(i: int, ball: Vector3, move: Vector2) -> void:
 			var limit := deg_to_rad(Dive.AIM_CORRECTION)
 			dir = dir.rotated(Vector3.UP, clampf(angle, -limit, limit))
 	d.direction = dir.normalized()
+	# Releasing the stick to lead a liner should not kill a running leap.
+	# Carry the last stride only along the original line, never across a switch.
+	if not sprinting(i) and i == _last_sprinter and _sprint_rest <= PUSH_OFF_GRACE:
+		if d.direction.dot(Vector3(_heading.x, 0, -_heading.y)) >= 0.8:
+			d.extension += Dive.SPRINT_BONUS
+	_last_sprinter = -1
 	_dives[i] = d
 
 
