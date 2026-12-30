@@ -3080,3 +3080,17 @@ samples the dive, glove and mirrored throwing clips against those times.
 Use the F / LT practice play to compare changes before adjusting reach
 or ball speed. Seed 3575 with the opening teams produced a force at first
 in 3.22–3.23 seconds across 30, 60 and 120 FPS in the scripted test.
+
+## Contact and first-base reactions
+
+A small cyan burst marks solid contact. A gold star, orange sparks and
+a split ring mark a barrel. Project the contact point after the camera
+punch. Clear the ink on a cut or pitch reset, and honor Reduce flashes.
+The ring opens as the ball leaves. Keep light contact on the existing
+world effect. Bat trail samples expire after 140 ms of game time.
+
+Runners lean into their opening stride, with a dirt kick from the
+batter's box. Keep speeds and call timing in the rules layer. Past first,
+finish the run-through before the fist pump or slouch. A sliding runner
+keeps the slide and a close replay can cut away early. The mirrored clips
+replace the old generic fall. Rebuild web actors before local preview.

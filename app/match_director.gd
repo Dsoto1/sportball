@@ -877,8 +877,7 @@ func _show_contact_feedback(call_text: String) -> void:
 	if _phase == Phase.BALL_IN_PLAY:
 		_hit_stop = HIT_STOP.get(f["tier"], 0.0)
 		if f["tier"] == ContactFeedback.Tier.SWEET:
-			# The barrel: a white flash and a beat of slow motion off the bat.
-			_hud.screen_flash(Color(1.0, 0.96, 0.8), 0.22)
+			# The barrel: a beat of slow motion off the bat.
 			_slow_motion(SLOWMO_TIME, SLOWMO_SCALE)
 		return
 	# A timing stamp belongs to the hitter. Keep it out of the field

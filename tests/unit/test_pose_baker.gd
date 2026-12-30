@@ -301,3 +301,14 @@ func test_stances_match_statcast() -> void:
 	check_near(float(classic["width"]) / inch, 30.0, 2.0, "classic stands at the league's median width")
 	check_near(float(classic["stride"]) / inch, 12.0, 4.0, "and strides like the median hitter")
 	check(float(BattingStyles.FEET[&"open"]["open"]) >= 25.0, "the open stance is among the league's most open")
+
+
+func test_first_base_calls_read_in_silhouette() -> void:
+	var model := _rig()
+	for left in [false, true]:
+		var pump := _posed(model, PoseBaker.mirror(BaseballMoves.PUMP_UP) if left else BaseballMoves.PUMP_UP)
+		var slump := _posed(model, PoseBaker.mirror(BaseballMoves.SLOUCH) if left else BaseballMoves.SLOUCH)
+		var fist := "hand_l" if left else "hand_r"
+		check(pump[fist].origin.y > pump["Head"].origin.y, "fist clears the helmet")
+		check(slump["Head"].origin.y < pump["Head"].origin.y - 0.15, "head sinks on the out")
+	model.free()

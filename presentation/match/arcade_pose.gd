@@ -6,6 +6,7 @@ const MAX_BANK := 0.26
 var angles := Vector3.ZERO # chest pitch, head scan, bank
 var _heading := 0.0
 var _running := false
+var _stride_time := 0.0
 
 
 func step(heading: float, delta: float, running: bool, ready: float, phase: float, scan: bool, speed: float = 0.0) -> void:
@@ -18,8 +19,9 @@ func step(heading: float, delta: float, running: bool, ready: float, phase: floa
 			target.z = clampf(-rate * 0.14, -MAX_BANK, MAX_BANK)
 		# Push out of the first step and drive the chest lower at full speed.
 		target.x = lerpf(0.052, 0.18, smoothstep(2.0, 8.0, speed))
-		if not _running:
-			target.x += 0.075
+		# Sustain the drive for one stride, independent of render frequency.
+		_stride_time = _stride_time + delta if _running else 0.0
+		target.x += 0.17 * smoothstep(3.0, 6.0, speed) * (1.0 - smoothstep(0.08, 0.36, _stride_time))
 	elif ready > 0.0:
 		target.x = ready * (0.036 + 0.035 * sin(phase))
 		target.z = ready * 0.046 * cos(phase * 0.5)

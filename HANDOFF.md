@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 351 headless tests.
+(`presentation/`, `ui/`, `app/`). 353 headless tests.
 
 ### Browser playtest
 
@@ -208,7 +208,7 @@ More tools added 2026-11-02..04:
   - Pitcher holds the ball in his palm and releases it on the capture's
     release frame; your pitch winds up with the meter.
   - Arcade feedback: meter glow and release flash, release burst, EARLY /
-    PERFECT! / LATE, speed popup at the mitt, barrel flash + slow motion.
+    PERFECT! / LATE, speed popup at the mitt, localized impact burst + slow motion.
   - Helmet and cap fitted to the head (`HELMET_*`, `CAP_*` in
     `actor_view.gd`; helmet tilt is positive = front down, about the back
     of its rim).
@@ -279,6 +279,9 @@ More tools added 2026-11-02..04:
 - [ ] **P1 · ToshiroPlay verification.** Give the site session the tested artifact
   and commit. Confirm the live revision and compare Balanced and Performance
   on hardware, including fullscreen, startup, contact, fouls and the wall drill.
+- [x] **Contact and running animation.** [Bat impact and calls](README.md#reading-contact-and-the-call-at-first).
+  Spot-check a solid hit, a barrel and Reduce flashes. Check first-base
+  reactions on plays without a close replay. The replay takes priority.
 - [x] **Shortstop drill and one-knee throws.** F / LT from the card.
   [Controls and timing](README.md#deep-in-the-hole). Run
   `godot --headless --fixed-fps 60 -s res://tools/dive_check.gd -- --web-playtest --seed=3575`.

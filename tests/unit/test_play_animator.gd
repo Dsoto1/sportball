@@ -201,6 +201,11 @@ func test_batter_sprints_past_first_whether_safe_or_out() -> void:
 		var pos := play.runner_position(r) + (after["offset"] as Vector3)
 		check(pos.length() > LivePlay.BASE, "runs through first")
 		check(after["speed"] > 0.0 and after["speed"] < r.speed, "eases up beyond the bag")
+		while not play.is_done():
+			play.step(dt)
+		anim.update(play, called_at + 0.7)
+		var reaction := anim.runner_cue(play, r)
+		check_eq(reaction["pose"], ActorView.Pose.DOWN if margin > 0 else ActorView.Pose.BEAT_IT, "react after braking")
 
 
 func test_steal_synchronises_a_slide_and_swipe_on_both_sides_of_the_call() -> void:

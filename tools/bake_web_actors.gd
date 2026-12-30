@@ -3,7 +3,7 @@ extends SceneTree
 ## the retargeted motions, five generic clips and reduced catcher gear.
 ##   godot --headless --path . -s res://tools/bake_web_actors.gd
 
-const GENERIC := [&"Idle", &"Jog_Fwd", &"Sprint", &"Death01", &"Dance"]
+const GENERIC := [&"Idle", &"Jog_Fwd", &"Sprint", &"Dance"]
 
 
 func _initialize() -> void:

@@ -9,7 +9,7 @@ extends Node3D
 
 enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, CELEBRATE, BUNT, PITCH,
 	SCOOP, CATCH_HIGH, DIVE, LEAD, APPROACH, FINISH, WALK_UP, UMP_CALL, TAKE_STRIKE, CATCH, RELAY,
-	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN, KNEE_THROW }
+	STRETCH, NO_LOOK_RELAY, FUMBLE_RELAY, WALL_JUMP, WALL_RETURN, KNEE_THROW, BEAT_IT }
 
 const SOURCE_BODY := "res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb"
 const WEB_BODY := "res://web_generated/player_rig.scn"
@@ -780,9 +780,9 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				# Get through extension and onto a knee before a quick throw.
 				var rate := 1.55 if pose == Pose.DIVE else 1.0
 				_play(BaseballMoves.clip(ONE_SHOTS[pose], _lefty), rate, BLEND, true)
-		Pose.DOWN:
-			if fresh:
-				_play(&"Death01", 1.2, BLEND, true)
+		Pose.DOWN, Pose.BEAT_IT:
+			var reaction := "Retired" if pose == Pose.DOWN else "BeatIt"
+			_play(BaseballMoves.clip(reaction, _lefty), 1.0, 0.08, fresh)
 		Pose.CELEBRATE:
 			_play(&"Dance", 1.0)
 	var target := sin(_clock * 9.0) * 0.22 if juke else 0.0

@@ -151,7 +151,8 @@ signal home_run_landed(distance_ft: int)
 ## BattingStyles.CONTACT_AT into it (60 ms), the rest is follow-through.
 const SWING_TIME := 0.3
 ## Frames of the barrel's swoosh.
-const TRAIL_LENGTH := 10
+const TRAIL_SECONDS := 0.14
+const TRAIL_LENGTH := 20
 ## Hands apart on the handle (m): together to swing, spread to bunt.
 const SWING_GRIP := 0.09
 const BUNT_GRIP := 0.3
@@ -241,9 +242,7 @@ var _batting_home := false
 var _aim: Node3D
 var _aim_shaft: MeshInstance3D
 var _aim_head: MeshInstance3D
-var _flash: MeshInstance3D
-var _flash_start := -10.0
-var _flash_size := 0.0
+var _ink := preload("res://presentation/match/contact_ink.gd").new()
 var _contact_sound: ContactSound
 var bench_audio_us := 0
 var _bench_profile := OS.get_cmdline_user_args().has("--bench-profile")
@@ -264,6 +263,8 @@ var reduce_shake := false
 var reduce_flashes := false:
 	set(value):
 		reduce_flashes = value
+		if value:
+			_ink.clear()
 		if fx != null:
 			fx.reduce_flashes = value
 ## Particle effects (MatchFx): contact bursts, home-run fireworks, dust.
@@ -274,6 +275,11 @@ var _replay := preload("res://presentation/match/close_play_replay.gd").new()
 var _last_actor_pos := {}
 var _rundown_focus := Vector3.ZERO
 var _rundown_zoom := false
+
+
+func _init() -> void:
+	_ink.clear()
+	add_child(_ink)
 
 
 func setup(p_tuning: BaseballTuning) -> void:
@@ -318,7 +324,7 @@ func setup(p_tuning: BaseballTuning) -> void:
 	_build_umpire()
 	_build_zone()
 	_build_bat()
-	_build_aim_and_flash()
+	_build_aim_and_trails()
 	_build_debug()
 
 
@@ -328,6 +334,8 @@ const CAMERA_FOV := {CameraMode.BAT: 42.0, CameraMode.PITCH: 23.0, CameraMode.FI
 func set_camera_mode(mode: CameraMode) -> void:
 	if mode != CameraMode.FIELD:
 		clear_field_ball()
+	if mode != _camera_mode:
+		_ink.clear()
 	_camera_mode = mode
 	_field_cut_at = -1.0
 	if mode == CameraMode.FIELD or mode == CameraMode.FLIGHT:
@@ -574,6 +582,7 @@ func set_debug_visible(value: bool) -> void:
 
 ## Places everyone for the next pitch from the authoritative state.
 func reset_for_pitch(state: MatchState) -> void:
+	_ink.clear()
 	var fielding_color := HOME_COLOR if state.fielding_team() == MatchState.HOME else AWAY_COLOR
 	var batting_color := AWAY_COLOR if state.batting_team() == MatchState.AWAY else HOME_COLOR
 	var fielding_trim := Color(0, 0, 0, 0)
@@ -897,7 +906,8 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 		sfx.play(&"bat", -8.0 + 2.0 * tier, lerpf(0.85, 1.05, tier / 4.0))
 		if _bench_profile:
 			bench_audio_us = Time.get_ticks_usec() - audio_start
-		fx.contact(_contact_spot(location), tier, _batting_color)
+		if tier < ContactFeedback.Tier.SOLID or _camera_mode == CameraMode.FIELD:
+			fx.contact(_contact_spot(location), tier, _batting_color)
 	_contact_tier = tier
 	if tier < ContactFeedback.Tier.SOLID:
 		return
@@ -906,12 +916,8 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 	# Camera punch: a quick zoom-in kick and shake, bigger on the barrel.
 	_punch_start = _view_clock
 	_punch_strength = (1.0 if tier == ContactFeedback.Tier.SWEET else 0.5) * (0.25 if reduce_shake else 1.0)
-	_flash.position = _contact_spot(location)
-	# The contact burst (MatchFx) replaces the old white flash sphere.
-	_flash_size = 0.0
-	var color := Color(1.0, 0.9, 0.3, 0.9) if tier == ContactFeedback.Tier.SWEET else Color(1, 1, 1, 0.8)
-	(_flash.material_override as StandardMaterial3D).albedo_color = color
-	_flash_start = _view_clock
+	if not reduce_flashes and _camera_mode != CameraMode.FIELD:
+		_ink.strike(_contact_spot(location), tier == ContactFeedback.Tier.SWEET, _bats_left)
 
 
 ## Plays the swing (on contact and on a miss alike): from his stride, the
@@ -1463,6 +1469,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.position += cue["offset"]
 		if cue.has("direction"):
 			actor.face(actor.position + cue["direction"])
+		if r.is_batter and cue["pose"] == ActorView.Pose.RUN and actor._pose != ActorView.Pose.RUN and r.s < 1.5:
+			fx.dust(actor.position + Vector3.UP * 0.06, 0.42)
 		actor.animate(cue["pose"], delta, cue["speed"], cue["juke"], cue["progress"])
 	_rundown_zoom = _animator.rundown_active()
 	if _rundown_zoom:
@@ -1565,10 +1573,6 @@ func _process(delta: float) -> void:
 	_size_ball()
 	if _ball_flames.lit():
 		_ball_flames.position = _ball.position
-	var flash_age := _view_clock - _flash_start
-	_flash.visible = flash_age < 0.18
-	if _flash.visible:
-		_flash.scale = Vector3.ONE * _flash_size * (0.4 + flash_age / 0.18)
 	_camera.fov = lerpf(_camera.fov, CAMERA_FOV[_camera_mode], 1.0 - exp(-delta * 6.0))
 	var punch_age := _view_clock - _punch_start
 	var kick := 0.0
@@ -1584,6 +1588,7 @@ func _process(delta: float) -> void:
 		_cut_now = true
 	if _camera_mode == CameraMode.FLIGHT and _flight != null:
 		_flight_camera(delta, kick)
+		_ink.follow(_camera, delta)
 		return
 	if _camera_mode == CameraMode.FIELD and _wall_shot:
 		_cut_now = false
@@ -1623,6 +1628,7 @@ func _process(delta: float) -> void:
 	var wanted := (target - _camera.position).normalized()
 	var look := forward.slerp(wanted, weight)
 	_camera.look_at(_camera.position + look, Vector3.UP)
+	_ink.follow(_camera, delta)
 
 
 ## Moves the eased focus toward `goal` (a smooth-damp spring: no
@@ -1867,22 +1873,24 @@ func _update_trail() -> void:
 	var tip := _bat_pivot.global_transform * Vector3(0, 0, -BatMesh.LENGTH + 0.06)
 	var mid := _bat_pivot.global_transform * Vector3(0, 0, -0.45)
 	if swinging:
-		_trail_points.push_front([mid, tip])
-		if _trail_points.size() > TRAIL_LENGTH:
-			_trail_points.pop_back()
-	elif not _trail_points.is_empty():
+		_trail_points.push_front([mid, tip, _view_clock])
+	while not _trail_points.is_empty() and (_trail_points.size() > TRAIL_LENGTH or _view_clock - _trail_points.back()[2] > TRAIL_SECONDS):
 		_trail_points.pop_back()
 	_trail_mesh.clear_surfaces()
 	if _trail_points.size() < 2:
 		return
+	# A translucent brush stroke with a bright outer edge. Taper the last
+	# sample to a point even on a short swing or a slow browser frame.
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in _trail_points.size():
-		var fade := 1.0 - float(i) / _trail_points.size()
-		var c := Color(_trail_color, _trail_color.a * fade)
-		_trail_mesh.surface_set_color(Color(c, 0.0))
-		_trail_mesh.surface_add_vertex(_trail_points[i][0])
-		_trail_mesh.surface_set_color(c)
-		_trail_mesh.surface_add_vertex(_trail_points[i][1])
+		var sample: Array = _trail_points[i]
+		var fade := 1.0 - maxf(float(i) / (_trail_points.size() - 1), (_view_clock - sample[2]) / TRAIL_SECONDS)
+		var edge: Vector3 = sample[1]
+		var inner := edge.lerp(sample[0], fade * 0.85)
+		_trail_mesh.surface_set_color(Color(_trail_color, 0.0))
+		_trail_mesh.surface_add_vertex(inner)
+		_trail_mesh.surface_set_color(Color(_trail_color, _trail_color.a * fade * 0.62))
+		_trail_mesh.surface_add_vertex(edge)
 	_trail_mesh.surface_end()
 
 
@@ -1964,7 +1972,7 @@ func _update_windup(delta: float) -> void:
 	_update_shadow()
 
 
-func _build_aim_and_flash() -> void:
+func _build_aim_and_trails() -> void:
 	_aim = Node3D.new()
 	_aim.name = "AimPreview"
 	add_child(_aim)
@@ -1992,8 +2000,6 @@ func _build_aim_and_flash() -> void:
 	_pitch_trail = PitchTrail.new()
 	_pitch_trail.name = "PitchTrail"
 	add_child(_pitch_trail)
-	_flash = _sphere(1.0, Color(1, 1, 1, 0.8), false)
-	_flash.visible = false
 	_contact_sound = ContactSound.new()
 	_contact_sound.name = "ContactSound"
 	add_child(_contact_sound)

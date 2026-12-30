@@ -514,6 +514,25 @@ static var LEAD := {
 	"hand_l": P(-0.28, 0.82, 0.24), "hand_r": P(0.28, 0.82, 0.24),
 	"elbow_l": P(-1, 0, 0), "elbow_r": P(1, 0, 0),
 }
+# A checked stride beyond the bag. Keep both cleats planted as the
+# runner looks back, then punches the air or lets his shoulders fall.
+static var CHECK_CALL := _with(LEAD, {
+	"drop": 0.08, "hips": Vector3(10, 0, 0), "chest": Vector3(4, -18, 0), "head": Vector3(-12, -37, 0),
+	"foot_l": P(-0.19, 0.1, 0.19), "foot_r": P(0.19, 0.1, -0.15),
+	"hand_l": P(-0.34, 0.81, 0.27), "hand_r": P(0.27, 1.12, 0.33),
+})
+static var PUMP_UP := _with(CHECK_CALL, {
+	"drop": 0.03, "hips": Vector3(-5, 0, 0), "chest": Vector3(-8, 16, -9), "head": Vector3(4, -28, 6),
+	"hand_l": P(-0.47, 0.83, -0.06), "hand_r": P(0.42, 2.14, 0.14),
+})
+static var PUMP_IN := _with(CHECK_CALL, {
+	"drop": 0.16, "chest": Vector3(14, -23, 12), "head": Vector3(-11, -9, -4),
+	"hand_l": P(-0.41, 0.9, 0.18), "hand_r": P(0.14, 1.27, 0.48), "elbow_r": P(1, -1, -1),
+})
+static var SLOUCH := _with(CHECK_CALL, {
+	"drop": 0.13, "hips": Vector3(23, 0, 0), "chest": Vector3(19, 0, 4), "head": Vector3(17, 0, -5),
+	"hand_l": P(-0.23, 0.61, 0.37), "hand_r": P(0.26, 0.59, 0.31),
+})
 static var LEAD_SHUFFLE := _with(LEAD, {"drop": 0.2, "foot_l": P(-0.3, 0.12, 0.0), "foot_r": P(0.4, 0.1, 0.0)})
 # Feet first. The sim tracks the runner to the bag, so the hips fall
 # behind his spot and the front cleat reaches that spot, not beyond it.
@@ -547,6 +566,9 @@ static var MOVES := {
 	"Swing": {"keys": [[0.0, STANCE], [0.22, STRIDE], [SWING_CONTACT, CONTACT], [0.68, EXTEND], [1.0, FINISH]]},
 	"Bunt": {"keys": [[0.0, STANCE], [0.25, BUNT]]},
 	"Pitch": {"keys": [[0.0, SET], [0.4, KICK], [0.72, COCK], [PITCH_RELEASE, RELEASE], [PITCH_LENGTH, FOLLOW]]},
+	"BeatIt": {"keys": [[0.0, CHECK_CALL], [0.14, PUMP_UP], [0.22, PUMP_UP], [0.35, PUMP_IN], [0.59, CHECK_CALL]]},
+	"Retired": {"keys": [[0.0, CHECK_CALL], [0.19, SLOUCH], [0.32, SLOUCH],
+		[0.58, _with(SLOUCH, {"head": Vector3(-5, -24, 0)})]]},
 	"KneeThrow": {"keys": [[0.0, DIVE_KNEE], [0.15, KNEE_COCK], [THROW_RELEASE, KNEE_RELEASE],
 		[0.55, KNEE_FOLLOW], [1.0, READY]]},
 	"Throw": {"keys": [[0.0, THROW_COCK], [THROW_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},

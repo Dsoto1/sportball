@@ -149,6 +149,19 @@ the cards and timing readout step aside until the play ends. The result
 then shows exit speed, launch angle and distance. For a home run, try a
 power swing with the stick up and time it on a pitch over the middle.
 
+### Reading contact and the call at first
+
+A compact cyan burst marks solid contact. Gold rays and a brief slowdown
+mean you barreled it. The burst opens around the ball so you can track it
+off the bat. **Settings → Gameplay → Reduce flashes** turns off the burst.
+
+![A barreled swing at the Halo Dome](docs/motion/barrel.png)
+
+The batter drives out of the box, runs through first, then reacts after
+braking. [Watch the safe and out poses side by side](docs/motion/reactions.webp)
+in a slowed animation study. A close-play replay can cut in before the
+reaction. These poses have no effect on the umpire's call.
+
 ### Player traits and form
 
 Press **P** or **Y** before the windup. Use **← / →** to switch between

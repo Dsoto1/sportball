@@ -61,10 +61,6 @@ var _prompt: RichTextLabel
 var _prompt_text := ""
 var _callout_timer := 0.0
 var _meter: PitchMeter
-## The screen flash and the pitch-speed popup.
-var _flash_rect: ColorRect
-var _flash_left := 0.0
-var _flash_time := 0.0
 var _speed: Label
 var _speed_left := 0.0
 var _meter_hide_in := 0.0
@@ -73,8 +69,6 @@ var _timing: Label
 var _k_stamp: StrikeoutStamp
 var _timing_left := 0.0
 const SPEED_TIME := 1.1
-## No full-screen flashes (GameSettings "reduce_flashes").
-var reduce_flashes := false
 
 # Scorebug and cards.
 var _bug: ScoreBug
@@ -221,11 +215,6 @@ func _ready() -> void:
 	_prompt.offset_top = -90.0
 	_prompt.offset_bottom = -12.0
 
-	_flash_rect = ColorRect.new()
-	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash_rect.color = Color(1, 1, 1, 0)
-	add_child(_flash_rect)
 	_speed = _label(self, 46)
 	_speed.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_speed.position += Vector2(150, -40)
@@ -892,15 +881,6 @@ func meter_release(error: float) -> void:
 	_meter.release(error)
 
 
-## A whole-screen flash (the barrel), fading over `seconds`.
-func screen_flash(color: Color, seconds: float = 0.18) -> void:
-	if reduce_flashes:
-		return
-	_flash_rect.color = color
-	_flash_left = seconds
-	_flash_time = seconds
-
-
 ## The swing's timing word popping up by the zone: PERFECT (gold),
 ## EARLY or LATE.
 func show_timing(word: String, perfect: bool) -> void:
@@ -1060,9 +1040,6 @@ func _process(delta: float) -> void:
 		_meter_hide_in -= delta
 		if _meter_hide_in <= 0.0 and not _pitching:
 			_meter.visible = false
-	if _flash_left > 0.0:
-		_flash_left = maxf(_flash_left - delta, 0.0)
-		_flash_rect.color.a = 0.55 * _flash_left / maxf(_flash_time, 0.001)
 	if _timing_left > 0.0:
 		_timing_left = maxf(_timing_left - delta, 0.0)
 		var v := 1.0 - _timing_left / SPEED_TIME

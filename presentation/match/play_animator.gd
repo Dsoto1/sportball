@@ -85,6 +85,8 @@ func runner_cue(play: LivePlay, r: LivePlay.Runner) -> Dictionary:
 		var direction := FieldLayout.base_position(FieldLayout.FIRST).normalized()
 		cue["speed"] = r.speed * (1.0 - braking / BRAKE_TIME)
 		cue["pose"] = ActorView.Pose.RUN if cue["speed"] > 0.8 else ActorView.Pose.IDLE
+		if braking >= BRAKE_TIME:
+			cue["pose"] = ActorView.Pose.DOWN if r.state == LivePlay.State.OUT else ActorView.Pose.BEAT_IT
 		cue["direction"] = direction
 		cue["offset"] = direction * distance + direction.cross(Vector3.UP) * minf(0.25 * distance, 0.4)
 		return cue

@@ -7,7 +7,7 @@ extends SceneTree
 ## k:      the strikeout stamp swinging and looking, through its slam;
 ## flames: the batter's bat on fire (2 and 3 straight hits), from the
 ##         pitcher's view and the batter's, and mid-swing.
-## barrel:  a barreled ball: the swing, the white flash, the gold burst and
+## barrel:  a barreled ball: the swing, the impact burst and
 ##         the slow motion off the bat (frames, and the game speed each
 ##         frame printed as BARREL lines).
 ## With no kind given, trails, k and flames. `only:slider,curveball` limits the trails
@@ -19,6 +19,8 @@ var _director: Node
 var _frames := 0
 var _queue: Array = []  # [frames to wait after it, Callable]
 var _wait := 0
+var _waiting_on_bat := false
+var _closing := false
 var _ready_at := -1
 var _only: PackedStringArray = []
 
@@ -39,6 +41,8 @@ func _initialize() -> void:
 
 
 func _process(_d: float) -> bool:
+	if _closing:
+		return true
 	_frames += 1
 	if _director == null:
 		_director = root.get_node_or_null("Main/MatchDirector")
@@ -61,10 +65,19 @@ func _process(_d: float) -> bool:
 			_director._hud.show_prompt("")
 			_plan()
 		return false
+	if _waiting_on_bat:
+		if not _director._view.bat_reached_ball():
+			return false
+		_waiting_on_bat = false
 	if _wait > 0:
 		_wait -= 1
 		return false
 	if _queue.is_empty():
+		var main := root.get_node_or_null("Main")
+		if main != null:
+			_closing = true
+			main.queue_free()
+			return false
 		return true
 	var step: Array = _queue.pop_front()
 	_wait = step[0]
@@ -116,16 +129,15 @@ func _plan() -> void:
 		_then(12, func() -> void: hud.show_strikeout(true, Color(0.4, 0.75, 1.0), Color.WHITE))
 		_shot("k_looking")
 	if "barrel" in _kinds:
-		var to_contact := MatchView.SWING_TIME * BattingStyles.CONTACT_AT
 		_then(20, func() -> void: view.set_camera_mode(MatchView.CameraMode.BAT))
-		_then(0, func() -> void: view.swing_bat(true))
-		# Contact comes to_contact seconds after the press (30 fps here).
-		_then(maxi(roundi(to_contact * 30.0) - 1, 0), func() -> void: pass)
+		_then(0, func() -> void:
+			hud.set_live_field(true)
+			view.swing_bat(true, PitchResolver.zone_center(_director.tuning))
+			_waiting_on_bat = true)
 		_then(0, func() -> void:
 			# What the match loop does for a barrel (MatchDirector
-			# _show_contact_feedback): burst and punch, flash, slow motion.
+			# _show_contact_feedback): burst and punch, slow motion.
 			view.contact_feedback(PitchResolver.zone_center(_director.tuning), ContactFeedback.Tier.SWEET)
-			hud.screen_flash(Color(1.0, 0.96, 0.8), 0.22)
 			_director._slow_motion(MatchDirector.SLOWMO_TIME, MatchDirector.SLOWMO_SCALE)
 			_director.set_process(true))
 		for i in 24:
@@ -135,7 +147,9 @@ func _plan() -> void:
 			if n % 3 == 0:
 				_shot("barrel_%02d" % n)
 			_then(1, func() -> void: pass)
-		_then(0, func() -> void: _director.set_process(false))
+		_then(0, func() -> void:
+			_director.set_process(false)
+			hud.set_live_field(false))
 	if "flames" in _kinds:
 		for streak in [2, 3]:
 			var s: int = streak

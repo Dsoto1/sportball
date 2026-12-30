@@ -23,3 +23,14 @@ func test_ready_scan_leaves_hitter_focused() -> void:
 	layer.step(0, 0.2, false, 1, 2, true)
 	check(layer.angles.y > 0.0, "fielder scans")
 	layer.free()
+
+
+func test_first_stride_drives_low_then_settles_at_each_frame_rate() -> void:
+	for fps in [30, 60, 120]:
+		var layer := Posture.new()
+		for frame in fps:
+			layer.step(0, 1.0 / fps, true, 0, 0, false, 8.0)
+			if frame == roundi(fps * 0.15):
+				check(layer.angles.x > 0.26, "launch lean at %d FPS" % fps)
+		check_near(layer.angles.x, 0.18, 0.002, "settles at sprint speed")
+		layer.free()

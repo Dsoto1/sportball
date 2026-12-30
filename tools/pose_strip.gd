@@ -43,7 +43,7 @@ func _initialize() -> void:
 		world.add_child(a)
 		a.setup(Color(0.2, 0.25, 0.5), "")
 		a.set_player("strip_%d" % i, 7)
-		a.set_glove_visible(true)
+		a.set_glove_visible(_move not in ["BeatIt", "Retired"])
 		# The camera looks along +Z, so +X is screen left: first time on the left.
 		a.position = Vector3(((_times.size() - 1) * 0.5 - i) * spacing, 0, 0)
 		_actors.append(a)
