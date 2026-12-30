@@ -11,7 +11,7 @@ so a single phase number understates progress. The original targets follow this 
 | --- | --- | --- |
 | 0 · Foundation | Seeded headless simulation, pitch through runner resolution, debug overlay and tests | Keep testing feel with human players |
 | 1 · Exhibition | Six innings, extras, mercy rule, AI, steals, pickoffs, substitutions and full game results | Check arcade defense balance in live play |
-| 2 · Identity | Rigged players, swing styles, team uniforms, broadcast HUD, audio, crowd, replays and park-specific presentation | Polish animation transitions and verify commentary coverage |
+| 2 · Identity | Rigged players, swing styles, team uniforms, 18 club marks, matchup poster, broadcast HUD, audio, crowd, replays and park-specific presentation | Polish animation transitions and verify commentary coverage |
 | 3 · Show | No-look relay at second, wall robberies, predictive dives, timing feedback and brief crowd reactions | Persistent crowd state, Show rewards, Charisma and a risk/reward collision play |
 | 4 · Personality | Situational traits, in-game form, team tendencies and scouting | Persistent rivalries, player-specific AI personalities and signature solo, duo and team celebrations |
 | 5 · Franchise | Exhibition rosters, statistics and simulation can supply game results | Playable season, schedule, standings, saved history, training/rest, fame, sponsors, finances and progression |

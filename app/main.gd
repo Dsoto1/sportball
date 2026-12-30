@@ -95,6 +95,14 @@ func _open_menu() -> void:
 		_view.visible = false
 	else:
 		_backdrop.start(_view, _content)
+	var away := _content.teams[_director._away_index]
+	var home := _content.teams[_director._home_index]
+	var venue := home.stadium
+	if WebProfile.enabled():
+		venue = _content.parks[0].display_name
+	elif not _director._venue_follows_home and _director.park != null:
+		venue = _director.park.display_name
+	_menu.set_matchup(away, home, venue)
 	_menu.open()
 	if OS.has_feature("web"):
 		print("[sportball] menu")

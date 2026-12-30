@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 346 headless tests.
+(`presentation/`, `ui/`, `app/`). 347 headless tests.
 
 ### Browser playtest
 
@@ -269,8 +269,9 @@ More tools added 2026-11-02..04:
   the park. Choosing a side or the drill shows loading stages during setup
   and shader warm-up. Repeated starts and pause are gated during loading.
 - [x] **Team selection.** Both sides have large change arrows and separate
-  Play buttons. The [browser check](docs/web/README.md#matchup-and-loading-checks)
-  exercises all four arrows and checks for a single park build.
+  Play buttons. Select a crest to change the highlighted side directly.
+  The [browser check](docs/web/README.md#matchup-and-loading-checks)
+  exercises all four arrows, the crest strip and checks for a single park build.
 - [ ] **P0 · Shorten cold 3D startup.** Compare cold and repeat loads through
   the first playable pitch on real GPUs. The loading card communicates the
   wait, but WebGL can still block on the first render. Trace the long frame

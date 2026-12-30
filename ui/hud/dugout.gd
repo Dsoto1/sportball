@@ -127,7 +127,7 @@ func _draw() -> void:
 	MatchHud.draw_hud_panel(self, Rect2(Vector2.ZERO, PANEL_SIZE), MenuStyle.NAVY, GOLD)
 	var club := _roster.teams[_club()]
 	var pitching := _team == _state.fielding_team()
-	MatchHud.draw_badge(self, Rect2(48, 17, 54, 54), club.abbreviation.left(1), club.primary_color, club.secondary_color)
+	MenuStyle.club_mark(self, Rect2(46, 15, 58, 58), club)
 	_text(118, 21, club.full_name().to_upper(), 36, Color.WHITE, true, 430)
 	var tabs := ["PITCHING CHANGE" if pitching else "PINCH HITTER", _roster.teams[_team].abbreviation + " ROSTER", _roster.teams[1 - _team].abbreviation + " ROSTER"]
 	for i in tabs.size():

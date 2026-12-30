@@ -2,7 +2,7 @@
 
 The first browser build includes six-inning exhibitions with any two of the 18 clubs and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection and original models.
 
-![The browser menu at dusk](menu.jpg)
+![The browser menu at dusk](home-screen.png)
 
 ## Matchup and loading checks
 
@@ -17,7 +17,7 @@ block the browser. Measure that wait separately from opening the card.
 python3 tools/web/benchmark.py build/web --width 960 --selectors --shots build/selectors
 ```
 
-This route clicks both pairs of arrows and then Play as Home. It checks the
+This route clicks the matchup poster, both pairs of arrows, two crests and then Play as Home. It checks the
 original matchup returns and that the park builds just once after confirmation.
 `play_to_pregame_ms` ends at the game marker, before browser paint.
 `loading_ms` records stage 1 (park setup), 2 (warm-up) and 0 (ready) relative

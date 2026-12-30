@@ -10,6 +10,8 @@ for playable features and open work, the [asset manifest](docs/13_ASSET_MANIFEST
 for third-party credits and the [Phase 1 report](docs/PHASE1_REPORT.md)
 for the original vertical slice.
 
+![Sportball exhibition menu](docs/web/home-screen.png)
+
 ## Browser playtest
 
 [Run the browser build workflow](https://github.com/Dsoto1/sportball/actions/workflows/web.yml)
@@ -34,7 +36,8 @@ where a game can't go full screen (it would take the editor's window
 instead). For full screen, turn off "Embed Game on Next Play" in the Game
 tab's ⋮ menu, or run `godot --path .` from a terminal. **Play Now** goes to the matchup card. On the matchup card, ↑ / ↓ chooses a row and ← / → changes it: the away
 club, the home club, and the venue (the home club's park unless you change
-it). Click the large arrows under either club to change teams. Choose
+it). Click the arrows under either club or pick a crest in the strip to change
+the highlighted side. Click a club already in the matchup to focus its side. Choose
 **Play as Away** (J / A) to bat first or **Play as Home** (K / right-click / X)
 to field first. In the browser you can cycle clubs before the stadium loads. Press Q / LB on this card to try
 the [wall catch drill](#wall-catches-and-home-run-robberies). Tab /
@@ -275,6 +278,8 @@ the table in `tools/generate_input_map.gd` and run
 `godot --headless --path . -s res://tools/generate_input_map.gd`.
 
 ## Clubs
+
+![The eighteen club marks in table order, left to right](docs/web/club-marks.png)
 
 | Club | Home park | Style |
 |---|---|---|

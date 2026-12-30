@@ -3,7 +3,7 @@ extends Control
 ## The main menu, laid out as the owner's UI/UX reference: the big
 ## slanted buttons down the left (PLAY NOW, CAREER, CREATOR STUDIO,
 ## SETTINGS), the profile / sound / power icons top right, the game's
-## crest over a live stadium (MenuBackdrop flies the camera behind this),
+## matchup poster over the stadium (MenuBackdrop flies the camera behind this),
 ## gold flashes in the corners. CAREER and CREATOR STUDIO open their tile
 ## screens; their modes aren't built yet, so the tiles say "coming soon".
 ## Gamepad, keyboard and mouse all work (focus navigation).
@@ -19,7 +19,7 @@ var _home: Control
 var _career: Control
 var _creator: Control
 var _settings: SettingsPanel
-var _crest: MenuCrest
+var _poster: MatchPoster
 var _sound: MenuTile
 var _toast := ""
 var _toast_until := 0.0
@@ -40,10 +40,11 @@ func _ready() -> void:
 		cover.show_behind_parent = true
 		add_child(cover)
 	_home = _screen_root()
-	_crest = MenuCrest.new()
-	_crest.position = Vector2(900, 150)
-	_crest.size = Vector2(520, 520)
-	_home.add_child(_crest)
+	_poster = MatchPoster.new()
+	_poster.position = Vector2(650, 214)
+	_poster.size = Vector2(870, 460)
+	_poster.pressed.connect(_play)
+	_home.add_child(_poster)
 	var column := [
 		["PLAY NOW", &"play", "", false, _play],
 		["CAREER", &"cap", "My Player   |   My Franchise", false, _show.bind(Screen.CAREER)],
@@ -51,13 +52,14 @@ func _ready() -> void:
 		["SETTINGS", &"gear", "", false, _show.bind(Screen.SETTINGS)],
 	]
 	if WebProfile.enabled():
-		column[0][2] = "18 clubs  /  Halo Dome"
+		column[0][2] = "Choose from 18 clubs"
 		column[1] = ["WALL CATCH DRILL", &"cap", "Time a jump at the fence", false, func() -> void: drill_pressed.emit()]
-		column[2] = ["CONTROLS", &"diamond", "", false, _open_controls]
+		column[2] = ["CONTROLS", &"diamond", "Keyboard and controller", false, _open_controls]
+		column[3][2] = "Audio, display and gameplay"
 	for i in column.size():
 		var b := MenuTile.new(MenuTile.Kind.WIDE, column[i][0], column[i][1], column[i][2])
-		b.custom_minimum_size = Vector2(500 - i * 14, 104 if i == 0 else 92)
-		b.position = Vector2(60 - i * 10, 210 + i * 116)
+		b.custom_minimum_size = Vector2(516, 110 if i == 0 else 98)
+		b.position = Vector2(82, 214 + i * 120)
 		b.size = b.custom_minimum_size
 		b.pressed.connect(column[i][4])
 		b.focus_entered.connect(_tick)
@@ -89,6 +91,12 @@ func _ready() -> void:
 	_settings.closed.connect(_show.bind(Screen.HOME))
 	add_child(_settings)
 	_show(Screen.HOME)
+
+
+func set_matchup(away: TeamDef, home: TeamDef, venue: String) -> void:
+	_poster.clubs = [away, home]
+	_poster.venue = venue
+	_poster.queue_redraw()
 
 
 func open() -> void:
@@ -203,7 +211,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if _toast != "" and _clock > _toast_until:
 		_toast = ""
-	queue_redraw()
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -220,14 +228,21 @@ func _draw() -> void:
 	MenuStyle.draw_stripe(self, Vector2(s.x - 380, s.y - 22), 420, 22, MenuStyle.GOLD)
 	MenuStyle.draw_stripe(self, Vector2(s.x - 300, s.y - 40), 340, 6, Color(MenuStyle.GOLD, 0.6))
 	if _screen == Screen.HOME:
-		MenuStyle.draw_text(self, Vector2(64, 92), "SPORTBALL", MenuStyle.HEAD_FONT, 88, MenuStyle.NEUTRAL)
-		MenuStyle.draw_stripe(self, Vector2(66, 176), 300, 5, MenuStyle.GOLD)
+		var brand := Transform2D(Vector2.RIGHT, Vector2(-0.17, 1), Vector2(98, 54))
+		draw_set_transform_matrix(brand)
+		var split := MenuStyle.text_width("SPORT", MenuStyle.HEAD_FONT, 120)
+		MenuStyle.draw_text(self, Vector2.ZERO, "SPORT", MenuStyle.HEAD_FONT, 120, Color.WHITE)
+		MenuStyle.draw_text(self, Vector2(split, 0), "BALL", MenuStyle.HEAD_FONT, 120, MenuStyle.GOLD)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		MenuStyle.draw_stripe(self, Vector2(80, 177), 394, 6, MenuStyle.GOLD)
+		for i in 3:
+			MenuStyle.draw_stripe(self, Vector2(481 + i * 25, 177), 18, 6, Color(MenuStyle.GOLD, 0.8 - i * 0.2))
 	# Prompt line, bottom left.
 	var hint := "ENTER / A  select      ESC / B  back      F11  full screen" if _screen != Screen.HOME else "ENTER / A  select      F11  full screen"
 	if WebProfile.enabled():
 		hint = "ENTER / A   Select        ESC / B   Back" if _screen != Screen.HOME else "ENTER / A   Select         ↑ ↓   Navigate"
 		if _screen == Screen.HOME:
-			MenuStyle.draw_text(self, Vector2(418, 145), "WEB PLAYTEST", MenuStyle.body(700), 18, MenuStyle.GOLD)
+			MenuStyle.draw_text(self, Vector2(556, 135), "WEB PLAYTEST", MenuStyle.body(700), 18, MenuStyle.GOLD)
 	MenuStyle.draw_text(self, Vector2(64, s.y - 52), hint, MenuStyle.body(600), 17, Color(MenuStyle.NEUTRAL, 0.75))
 	if _toast != "":
 		var a := clampf((_toast_until - _clock) / 0.3, 0.0, 1.0)
@@ -237,71 +252,53 @@ func _draw() -> void:
 		MenuStyle.draw_text(self, r.position + Vector2(40, 12), _toast, MenuStyle.HEAD_FONT, 40, Color(MenuStyle.GOLD, a))
 
 
-## The game's crest (our own mark): a gold-rimmed navy shield, two crossed
-## bats behind a ball, a gold swoosh under it, bobbing gently.
-class MenuCrest:
-	extends Control
-	var _t := 0.0
+## A static matchup poster. The same two clubs open on the selection card.
+class MatchPoster extends BaseButton:
+	var clubs: Array[TeamDef] = []
+	var venue := ""
 
 	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
 
-	func _process(delta: float) -> void:
-		_t += delta
-		queue_redraw()
+	func _heading(text: String, center: Vector2, fs: int, color: Color, small: bool = false) -> void:
+		var font := MenuStyle.body(600) if small else MenuStyle.HEAD_FONT
+		MenuStyle.draw_text(self, center - Vector2(MenuStyle.text_width(text, font, fs) * 0.5, font.get_height(fs) * 0.5), text, font, fs, color)
 
 	func _draw() -> void:
-		var c := size * 0.5 + Vector2(0, sin(_t * 1.2) * 6.0)
-		var r := size.x * 0.36
-		# A soft glow behind it.
-		for i in 6:
-			draw_circle(c, r * (1.25 - i * 0.05), Color(MenuStyle.GOLD, 0.025))
-		# Bats, crossed behind the shield.
-		for side: float in [-1.0, 1.0]:
-			var a := c + Vector2(side * r * 1.05, -r * 1.0)
-			var b := c + Vector2(-side * r * 0.75, r * 0.85)
-			var d := (b - a).normalized()
-			var n := Vector2(-d.y, d.x)
-			var wood := Color(0.78, 0.55, 0.3)
-			draw_colored_polygon(PackedVector2Array([a + n * r * 0.13, a - n * r * 0.13, b - n * r * 0.04, b + n * r * 0.04]), wood)
-			draw_circle(a, r * 0.13, wood)
-			draw_line(a + n * r * 0.13, b + n * r * 0.04, wood.lightened(0.3), 3.0, true)
-			draw_circle(b, r * 0.07, wood.darkened(0.3))
-		# The shield: gold rim, navy face, an inner gold line.
-		var shield := _shield(c, r)
-		draw_colored_polygon(shield, MenuStyle.GOLD)
-		draw_colored_polygon(_shield(c, r * 0.9), MenuStyle.NAVY)
-		var inner := _shield(c, r * 0.8)
-		inner.append(inner[0])
-		draw_polyline(inner, Color(MenuStyle.GOLD, 0.7), 2.5, true)
-		# The ball with its red seams.
-		var bc := c + Vector2(0, -r * 0.08)
-		var br := r * 0.42
-		draw_circle(bc, br + 4.0, MenuStyle.GOLD.darkened(0.2))
-		draw_circle(bc, br, Color(0.97, 0.96, 0.93))
-		draw_circle(bc + Vector2(br * 0.25, br * 0.3), br * 0.75, Color(0.88, 0.86, 0.82, 0.5))
-		for side: float in [-1.0, 1.0]:
-			var seam := bc + Vector2(side * br * 1.35, 0)
-			draw_arc(seam, br * 0.95, PI * 0.5 + side * PI * 0.5 - 0.62, PI * 0.5 + side * PI * 0.5 + 0.62, 18, MenuStyle.DANGER, 2.5, true)
-			for k in 7:
-				var ang := PI * 0.5 + side * PI * 0.5 - 0.5 + k * 1.0 / 6.0
-				var p := seam + Vector2(cos(ang), sin(ang)) * br * 0.95
-				var t := Vector2(-sin(ang), cos(ang)) * 5.0
-				draw_line(p - t + Vector2(side * 4, 0), p + t + Vector2(side * 4, 0), MenuStyle.DANGER, 2.0)
-		# The swoosh under the ball.
-		var sw := PackedVector2Array()
-		for i in 25:
-			var u := i / 24.0
-			sw.append(c + Vector2(lerpf(-r * 0.95, r * 1.05, u), r * 0.42 - sin(u * PI) * r * 0.22 - u * r * 0.12))
-		for i in 24:
-			var u := 1.0 - i / 23.0
-			sw.append(c + Vector2(lerpf(-r * 0.95, r * 1.05, u), r * 0.42 - sin(u * PI) * r * 0.22 - u * r * 0.12 + r * 0.1 * sin(u * PI)))
-		draw_colored_polygon(sw, MenuStyle.GOLD)
-
-	static func _shield(c: Vector2, r: float) -> PackedVector2Array:
-		return PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.85, -r * 0.62), c + Vector2(r * 0.9, r * 0.05),
-			c + Vector2(r * 0.55, r * 0.62), c + Vector2(0, r * 1.02), c + Vector2(-r * 0.55, r * 0.62),
-			c + Vector2(-r * 0.9, r * 0.05), c + Vector2(-r * 0.85, -r * 0.62)])
+		if clubs.size() != 2:
+			return
+		var paper := Rect2(Vector2.ZERO, size)
+		draw_rect(Rect2(9, 11, size.x, size.y), Color(MenuStyle.DEEP, 0.6))
+		draw_rect(paper, MenuStyle.DEEP)
+		for i in 2:
+			var club := clubs[i]
+			var x := 212 + i * 446
+			var ink := club.primary_color
+			var poly := PackedVector2Array([Vector2(0, 54), Vector2(472, 54), Vector2(398, 398), Vector2(0, 398)]) if i == 0 else PackedVector2Array([Vector2(472, 54), Vector2(870, 54), Vector2(870, 398), Vector2(398, 398)])
+			var low := ink.lerp(MenuStyle.DEEP, 0.88)
+			draw_polygon(poly, PackedColorArray([ink, ink, low, low]))
+			for line in 7:
+				var start := Vector2(x - 168, 128 + 18 * line)
+				MenuStyle.draw_stripe(self, start, 336, 6, Color(1, 1, 1, 0.10))
+			MenuStyle.club_mark(self, Rect2(x - 110, 67, 220, 220), club)
+			_heading(club.city.to_upper(), Vector2(x, 308), 19, Color.WHITE, true)
+			var fs := 66
+			while MenuStyle.text_width(club.team_name.to_upper(), MenuStyle.HEAD_FONT, fs) > 362 and fs > 36:
+				fs -= 2
+			_heading(club.team_name.to_upper(), Vector2(x, 355), fs, Color.WHITE)
+		draw_line(Vector2(472, 54), Vector2(398, 398), MenuStyle.GOLD, 5, true)
+		draw_circle(Vector2(435, 226), 48, MenuStyle.GOLD, true, -1, true)
+		draw_circle(Vector2(435, 226), 43, MenuStyle.DEEP, true, -1, true)
+		_heading("VS", Vector2(435, 226), 54, MenuStyle.GOLD)
+		_heading("EXHIBITION", Vector2(435, 27), 32, Color.WHITE)
+		_heading("AWAY", Vector2(67, 27), 18, MenuStyle.GOLD, true)
+		_heading("HOME", Vector2(803, 27), 18, MenuStyle.GOLD, true)
+		_heading(venue.to_upper(), Vector2(435, 429), 32, MenuStyle.NEUTRAL)
+		draw_rect(paper, MenuStyle.GOLD if is_hovered() else Color("8ca9c6"), false, 3)
 
 
 ## A sub-menu's frame: a navy panel with a gold header band (icon, title).

@@ -182,3 +182,26 @@ static func _half_disc(c: Vector2, r: float, n: int) -> PackedVector2Array:
 		var a := PI + PI * i / n
 		pts.append(c + Vector2(cos(a), sin(a)) * r)
 	return pts
+
+
+## A single original vector sheet, six columns. Use IDs so team order and
+## translated display names never change the crest.
+const CLUB_MARKS := preload("res://ui/menu/club_marks.svg")
+const CLUB_IDS := [
+	&"gearheads", &"glitterati", &"bankers", &"gulls", &"comets", &"yetis",
+	&"neutrons", &"lamplighters", &"conductors", &"swans", &"safecrackers", &"kitsune",
+	&"krakens", &"aviators", &"legion", &"vulcans", &"sentinels", &"scorpions",
+]
+
+
+static func club_mark(ci: CanvasItem, box: Rect2, club: TeamDef) -> void:
+	var index := CLUB_IDS.find(club.id)
+	var width := minf(box.size.x, box.size.y)
+	var dst := Rect2(box.get_center() - Vector2.ONE * width * 0.5, Vector2.ONE * width)
+	if index < 0:
+		ci.draw_circle(dst.get_center(), width * 0.45, club.primary_color)
+		ci.draw_string(HEAD_FONT, dst.position + Vector2(0, width * 0.7), club.abbreviation.left(1), HORIZONTAL_ALIGNMENT_CENTER, width, int(width * 0.6))
+		return
+	var tile := CLUB_MARKS.get_width() / 6.0
+	var src := Rect2((index % 6) * tile, floorf(index / 6.0) * tile, tile, tile)
+	ci.draw_texture_rect_region(CLUB_MARKS, dst, src)

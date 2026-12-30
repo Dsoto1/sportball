@@ -180,7 +180,9 @@ func setup(p_content: ContentLibrary, view: MatchView, hud: MatchHud, debug: Deb
 ## (the first two in the library to begin with), away at home.
 func start_match(seed_value: int, preview: bool = false) -> void:
 	_preview = preview
-	_card_click = NO_CLICK
+	# A fast click (or gamepad A) can open the menu tile and count as
+	# swing_contact in the same frame. Consume it before polling the card.
+	_card_click = Vector2i(-1, 0) if Input.is_action_just_pressed(&"swing_contact") else NO_CLICK
 	_slowmo_left = 0.0
 	_streak_batter = &""
 	Engine.time_scale = 1.0
@@ -236,7 +238,7 @@ func _show_pregame_card() -> void:
 		dims = "LF %d · CF %d · RF %d ft" % [roundi(shape.distance_at(-45) * 3.2808), roundi(shape.distance_at(0) * 3.2808), roundi(shape.distance_at(45) * 3.2808)]
 	_hud.show_matchup({
 		"away": away, "home": home, "row": _card_row,
-		"venue": venue, "preview": _preview,
+		"venue": venue, "preview": _preview, "clubs": content.teams if _card_row < 2 else [],
 		"venue_color": MatchHud.text_color(home) if park == home.stadium_def else Color(0.95, 0.95, 0.85),
 		"blurb": park.blurb if park != null else "",
 		"dims": dims,
@@ -254,6 +256,9 @@ func _process_pregame() -> void:
 	# A left click also maps to swing_contact. Only an explicit Play button
 	# can confirm a side with the mouse, even on a near miss.
 	if click != NO_CLICK and click.x < 0:
+		return
+	if click.x == 2:
+		_pick_club(click.y)
 		return
 	if click.x >= 0 and click.y != 0:
 		_card_row = click.x
@@ -350,6 +355,21 @@ func _finish_wall_drill() -> void:
 	_view.reset_for_pitch(state)
 	_view.set_camera_mode(MatchView.CameraMode.FIELD)
 	_show_pregame_card()
+
+
+func _pick_club(index: int) -> void:
+	if index < 0 or index >= content.teams.size() or _card_row > 1:
+		return
+	if index == _away_index or index == _home_index:
+		_card_row = 0 if index == _away_index else 1
+		_show_pregame_card()
+	else:
+		if _card_row == 0:
+			_away_index = index
+		else:
+			_home_index = index
+		start_match(_seed, WebProfile.enabled())
+	_view.sfx.play(&"ui_tick")
 
 
 ## Steps the matchup card's selected row: the away club, the home club

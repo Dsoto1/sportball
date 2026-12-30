@@ -75,7 +75,7 @@ func _draw() -> void:
 	MenuStyle.draw_panel(self, r, fill, rim, 3.0 if on else 2.0, slant, not on)
 	if on and kind in [Kind.WIDE, Kind.BAR]:
 		# A white flash along the leading edge, as the reference's selected bar.
-		MenuStyle.draw_stripe(self, r.position + Vector2(r.size.y * slant + 6.0, 4.0), 5.0, r.size.y - 8.0, Color(1, 1, 1, 0.5))
+		draw_line(r.position + Vector2(r.size.y * slant + 9, 6), r.position + Vector2(11, r.size.y - 6), Color(1, 1, 1, 0.6), 4, true)
 	match kind:
 		Kind.WIDE:
 			var ic := r.position + Vector2(r.size.y * slant + 58.0, r.size.y * 0.5)

@@ -134,6 +134,8 @@ async def play(page, url, shots, report, verbose, scale=0.0):
                 raise RuntimeError("Required browser features unavailable")
             if name == "crash":
                 raise RuntimeError("Browser tab crashed")
+            if report.get("selectors") and target == "pregame" and name == "pre_pitch":
+                raise RuntimeError("A menu click selected a side before confirmation")
             if name == target:
                 at = timestamp - origin
                 report["phases_ms"].append([name, round(at)])
@@ -221,23 +223,32 @@ async def play(page, url, shots, report, verbose, scale=0.0):
 
     # Enter activates the focused Play Now button. A center-field drive missed
     # over the wall always returns to the matchup with the score untouched.
+    canvas = page.locator("#canvas")
+    box = await canvas.bounding_box()
+
+    async def press(x, y):
+        await canvas.click(position={"x": x * box["width"] / 1600, "y": y * box["height"] / 900})
+
     click = await page.evaluate("performance.now()")
-    await page.keyboard.press("Enter")
+    if report.get("selectors"):
+        await press(1085, 440)  # The matchup poster doubles as Play Now.
+    else:
+        await page.keyboard.press("Enter")
     matchup = await phase("pregame")
     report["play_to_pregame_ms"] = round(matchup - click)
     await shot("matchup")
     if report.get("selectors"):
         # Cycle each club forward and back. The app maps a left click to
         # contact too, so every click must return to pregame without loading.
-        canvas = page.locator("#canvas")
-        box = await canvas.bounding_box()
-        async def press(x, y):
-            await canvas.click(position={"x": x * box["width"] / 1600, "y": y * box["height"] / 900})
         for x in (722, 370, 1230, 878):
             await press(x, 464)
             await phase("pregame")
+        # Home is active. Pick the third and then second crest directly.
+        for x in (319, 245):
+            await press(x, 789)
+            await phase("pregame")
         report["club_changes"] = clubs.copy()
-        if (len(clubs) != 5 or clubs[0] != clubs[2] or clubs[2] != clubs[4]
+        if (len(clubs) != 7 or clubs[5:] != clubs[3:5] or clubs[0] != clubs[2] or clubs[2] != clubs[4]
                 or clubs[0] in (clubs[1], clubs[3]) or report.get("park_builds")):
             raise RuntimeError("Club changes did not round trip without park setup")
         await press(1054, 541)

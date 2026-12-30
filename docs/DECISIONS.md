@@ -3051,3 +3051,17 @@ The code in 885a31f passed all 330 tests, including the partial-frame and
 block-boundary regressions. The verified browser export is 49,133,462 bytes.
 Both Chromium and WebKit completed the wall drills and first pitch. Real
 GPU frame pacing, first-use stutters and the matchup delay remain open.
+
+## 2026-12-30 · Choose teams before web stadium setup
+
+On web, build the park when a side or the drill is confirmed. A static
+poster covers the selection and loading stages. The first 3D render still
+blocks on software WebGL. See [entry measurements](web/README.md#cold-entry-observation--2026-12-30).
+Keep team cycling independent of the park and check the direct drill shortcut
+when changing entry. Desktop retains the live venue preview.
+
+Club marks are original SVG paths in `ui/menu/club_marks.svg`. The six-column
+sheet is keyed by team ID in `MenuStyle.CLUB_IDS`. Keep that order stable
+when editing league data. The matchup poster, roster header, scorebug, final
+score and direct selection strip use the same artwork. The game still displays
+player numbers and fielding positions on their own badges.

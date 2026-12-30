@@ -167,6 +167,7 @@ func _ready() -> void:
 	_poster.visible = false
 	add_child(_poster)
 	_bug = ScoreBug.new()
+	_bug.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bug.position = Vector2(LEFT, 18)
 	_bug.size = Vector2(CARD_W, 84)
 	_bug.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -257,6 +258,7 @@ func _ready() -> void:
 	_card_box.visible = false
 	_matchup = MatchupCard.new()
 	_matchup.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_matchup.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_matchup.size = MatchupCard.SIZE
 	_matchup.position = Vector2(-MatchupCard.SIZE.x * 0.5, 120)
 	_matchup.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1258,7 +1260,7 @@ class ScoreBug extends Control:
 			var color := team.primary_color if team != null else Color.GRAY
 			draw_colored_polygon(MenuStyle.slanted(Rect2(Vector2(18.0, y + 4.0), Vector2(9.0, 26.0)), 0.25), color)
 			if team != null:
-				MatchHud.draw_badge(self, Rect2(Vector2(32.0, y + 3.0), Vector2(28.0, 28.0)), team.abbreviation.substr(0, 1), team.primary_color, team.secondary_color.lerp(Color.WHITE, 0.3))
+				MenuStyle.club_mark(self, Rect2(29, y, 34, 34), team)
 			var abbr: String = team.abbreviation if team != null else ["AWAY", "HOME"][i]
 			MenuStyle.draw_text(self, Vector2(68.0, y + 1.0), abbr, head, 32, Color.WHITE)
 			if i == user_team:
@@ -1312,7 +1314,16 @@ class MatchupCard extends Control:
 			return Rect2(x, 390, 440, 62)
 		return Rect2(x if turn < 0 else x + 352, 308, 88, 72)
 
+	## The strip sits immediately under the card, above the input prompts.
+	static func slot(index: int, count: int) -> Rect2:
+		var pitch := minf(74.0, 1430.0 / maxi(count, 1))
+		return Rect2(SIZE.x * 0.5 + (index - count * 0.5) * pitch, 634, pitch, 70)
+
 	func hit(point: Vector2) -> Vector2i:
+		var clubs: Array = info.get("clubs", [])
+		for i in clubs.size():
+			if slot(i, clubs.size()).has_point(point):
+				return Vector2i(2, i)
 		for side in 2:
 			for turn: int in [-1, 1, 0]:
 				if button(side, turn).has_point(point):
@@ -1363,7 +1374,7 @@ class MatchupCard extends Control:
 			var on := row == i
 			MatchHud.draw_hud_panel(self, block, Color(MenuStyle.DEEP, 0.92), MatchHud.GOLD if on else MatchHud.RIM, 0.0, false, 16.0)
 			MenuStyle.draw_text(self, block.position + Vector2(28, 12), ["AWAY  ·  BATS FIRST", "HOME  ·  FIELDS FIRST"][i], body, 13, MatchHud.GOLD, false)
-			MatchHud.draw_badge(self, Rect2(block.position + Vector2(20, 46), Vector2(120, 132)), team.abbreviation.substr(0, 1), team.primary_color, team.secondary_color.lerp(Color.WHITE, 0.3), true)
+			MenuStyle.club_mark(self, Rect2(block.position + Vector2(8, 46), Vector2(142, 142)), team)
 			var tx := block.position.x + 156
 			var tw := block.size.x - 156 - 22
 			MenuStyle.draw_text(self, Vector2(tx, block.position.y + 52), team.city.to_upper(), body, 16, MatchHud.DIM, false)
@@ -1375,6 +1386,16 @@ class MatchupCard extends Control:
 			var identity := team.identity.get_slice(".", 0)
 			draw_multiline_string(light, Vector2(tx, block.position.y + 160 + light.get_ascent(14)), identity, HORIZONTAL_ALIGNMENT_LEFT, tw, 14, 3, MatchHud.DIM)
 			_selectors(i, on)
+		var clubs: Array = info.get("clubs", [])
+		for i in clubs.size():
+			var club: TeamDef = clubs[i]
+			var cell := slot(i, clubs.size())
+			var selected: bool = club == info.away or club == info.home
+			draw_rect(cell.grow(-2), Color(MenuStyle.DEEP, 0.94))
+			if selected:
+				var active: bool = (row == 0 and club == info.away) or (row == 1 and club == info.home)
+				draw_rect(cell.grow(-2), MatchHud.GOLD if active else Color.WHITE, false, 3)
+			MenuStyle.club_mark(self, cell.grow(-7), club)
 		# VS between the clubs.
 		var vs := Vector2(size.x * 0.5, 184)
 		draw_circle(vs, 32, Color(MenuStyle.DEEP, 0.95))
@@ -1391,6 +1412,8 @@ class MatchupCard extends Control:
 		if row == 2:
 			_arrows(venue)
 		var fine: String = info.get("fine_print", "")
+		if not clubs.is_empty() and row in [0, 1]:
+			fine = "Pick a crest below to change the %s team" % ("away" if row == 0 else "home")
 		draw_string(light, Vector2(0, size.y - 22), fine, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, MatchHud.DIM)
 
 	## Gold arrows either side of the selected line (left/right change it).
@@ -1433,7 +1456,7 @@ class FinalCard extends Control:
 			var row := Rect2(Vector2(40, y), Vector2(size.x - 80, 64))
 			MatchHud.draw_hud_panel(self, row, Color(MenuStyle.DEEP, 0.92), MatchHud.GOLD if i == winner else MatchHud.RIM, 0.0, false, 12.0)
 			draw_colored_polygon(MenuStyle.slanted(Rect2(Vector2(58, y + 10), Vector2(10, 44)), 0.25), team.primary_color)
-			MatchHud.draw_badge(self, Rect2(Vector2(76, y + 8), Vector2(48, 48)), team.abbreviation.substr(0, 1), team.primary_color, team.secondary_color.lerp(Color.WHITE, 0.3))
+			MenuStyle.club_mark(self, Rect2(72, y + 4, 56, 56), team)
 			var name := team.full_name().to_upper()
 			var nfs := 40
 			while nfs > 24 and MenuStyle.text_width(name, head, nfs) > cols[0] - 30.0 - 138.0:
