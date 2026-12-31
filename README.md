@@ -84,6 +84,7 @@ fast runners beat out grounders, good gloves bobble less.
 | Switch team | Tab | Back |
 | Debug overlay | ` (backtick) or F1 | R-stick click outside a chase |
 | Pause menu (resume, settings, restart, quit to menu) | Esc | Start |
+| Rematch from the final screen | Q | LB |
 | New match | R or F5 | (pause menu) |
 | Rookie assist on/off | T | L-stick click |
 | Open or close substitutions and rosters between pitches | P | Y |
@@ -325,7 +326,7 @@ on the final card. Quick Hands and Power Throw awards keep play moving
 without a close-up. Glove Rush has selected celebrations with no Encore
 or changes to the run score.
 
-[![Junie Paskett after a no-look double play](docs/fielding/spotlight.jpg)](docs/fielding/spotlight.jpg)
+[![Junie Paskett and Tomas Brightwater after a no-look double play](docs/fielding/duo.jpg)](docs/fielding/duo.webp)
 
 **Read the opponent** on the matchup HUD and in the [dugout](docs/fielding/scout.jpg).
 The same tendencies follow a player into the next exhibition.
@@ -337,6 +338,42 @@ The same tendencies follow a player into the next exhibition.
 | Sparkplug | Attacks early strikes, tests your arm on the bases | Fist Pump |
 | Enforcer | Swings for power when ahead, favors close plays at the plate | Power Flex |
 | Showman | Jumps on the first pitch, likes breaking balls with two strikes | Wings Up |
+
+#### Rivalries and rematches
+
+**Q / LB on the final screen** plays the same clubs again. Keep your
+side, stay in the park and follow the series score across games. Each
+game starts with fresh lineups, form and Show. R / F5 returns to team
+selection and ends the series.
+
+Watch the **Rivals** strip above the plate. Its goal reflects the side
+you control. A successful reply earns that player **10 Show**.
+
+| Previous play | How to answer |
+| --- | --- |
+| Strikeout | Get a hit against that pitcher. |
+| Hit | Strike out that hitter. |
+| Home run robbed | Get an extra-base hit while the same defender is on the field. |
+| Tagged out at home | Score on a ball in play against that defender. |
+
+A runner can earn the plate bonus on a teammate's hit. A player who
+answers multiple challenges on one play earns one bonus. A walk or an
+ordinary out leaves the pitcher–hitter challenge open.
+
+| [Hitter's rematch](docs/fielding/rematch.jpg) | [Pitcher's reply](docs/fielding/duel.jpg) |
+| --- | --- |
+| ![Roxy faces the team that robbed her](docs/fielding/rematch.jpg) | ![Otis can answer with a strikeout](docs/fielding/duel.jpg) |
+
+**Double Play Duo.** Finish both forces on a clean throw to second and
+relay to first. The two defenders share a [fist bump](docs/fielding/duo.webp)
+and one Encore window. Tap Q / LB on gold for the usual 10 Show plus
+a partner bonus. The first turn together earns 5 extra, the second
+through fourth earn 8, and the fifth onward earn 10. They can swap
+positions and keep their count. J / A skips the cut.
+
+Rivalries and pair counts stay on this device across exhibitions where
+local saves are available. In a browser they belong to the site's storage.
+Practice and Glove Rush leave this history alone.
 
 #### Fielding Practice
 

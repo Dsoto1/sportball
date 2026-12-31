@@ -411,10 +411,10 @@ func _build_card(at: Vector2, tag: String) -> Dictionary:
 	var hand := _text(card, Vector2(CARD_W - 84, 4), 24, GOLD, true)
 	hand.size = Vector2(60, 28)
 	hand.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var line := _text(card, Vector2(66, 33), 14, DIM)
+	var line := _text(card, Vector2(153, 33), 14, DIM)
 	var form := _text(card, Vector2(66, 51), 21, Color.WHITE, true)
-	var identity := _text(card, Vector2(143, 51), 21, GOLD, true)
-	var traits := _text(card, Vector2(242, 54), 15)
+	var identity := _text(card, Vector2(66, 30), 18, GOLD, true)
+	var traits := _text(card, Vector2(143, 54), 15)
 	var bar := Bar.new()
 	bar.position = Vector2(64, 79)
 	bar.size = Vector2(CARD_W - 100, 4)
@@ -772,12 +772,12 @@ func show_field_replay(label: String) -> void:
 	_replay.position.x = size.x - 24.0 - _replay.size.x
 
 
-func show_spotlight(p: PlayerDef, club: TeamDef, meter: Arcade.Show) -> void:
+func show_spotlight(p: PlayerDef, club: TeamDef, meter: Arcade.Show, partner: PlayerDef = null, turns := 0) -> void:
 	_hide_callout()
 	_field.hide()
 	_bug.hide()
 	_replay.hide()
-	arcade.spotlight(p, club, meter)
+	arcade.spotlight(p, club, meter, partner, turns)
 
 
 func _show_traits(card: Dictionary, p: PlayerDef) -> void:
@@ -790,7 +790,7 @@ func _show_traits(card: Dictionary, p: PlayerDef) -> void:
 	if card.get("player") != p:
 		card["player"] = p
 		card.identity.text = PlayerIdentity.NAMES[PlayerIdentity.role(p)].to_upper()
-		card["traits"].text = Dugout.summary(p, 176.0 if card.has("tag") else 275.0)
+		card["traits"].text = Dugout.summary(p, 275.0)
 
 
 func _show_cards(state: MatchState) -> void:
@@ -806,7 +806,7 @@ func _show_cards(state: MatchState) -> void:
 		_pitcher_card["badge"].set_letter("P", fielding)
 		_pitcher_card["head"].text = "#%d  %s" % [pitcher.number, pitcher.display_name.to_upper()]
 		_pitcher_card["hand"].text = "%sHP" % pitcher.throws
-		_pitcher_card["line"].text = "PITCHING  ·  %s IP   %d H   %d R   %d BB   %d K" % [line["ip"], line["h"], line["r"], line["bb"], line["k"]]
+		_pitcher_card["line"].text = "%s IP   %d H   %d R   %d BB   %d K" % [line["ip"], line["h"], line["r"], line["bb"], line["k"]]
 		var bar: Bar = _pitcher_card["bar"]
 		bar.visible = tuning != null
 		if tuning != null:
@@ -821,7 +821,7 @@ func _show_cards(state: MatchState) -> void:
 		var nick := (" \"%s\"" % batter.nickname) if batter.nickname != "" else ""
 		_batter_card["head"].text = "#%d  %s%s" % [batter.number, batter.display_name.to_upper(), nick.to_upper()]
 		_batter_card["hand"].text = String(batter.bats)
-		_batter_card["line"].text = "AT BAT  ·  %s AVG   %d HR   %d RBI   %d-%d TODAY" % [SeasonLine.avg_text(season["avg"]), season["hr"], season["rbi"], today["h"], today["ab"]]
+		_batter_card["line"].text = "%s AVG  %d HR  %d RBI  %d-%d TODAY" % [SeasonLine.avg_text(season["avg"]), season["hr"], season["rbi"], today["h"], today["ab"]]
 
 
 # --- Pitching -------------------------------------------------------------------
@@ -1003,11 +1003,12 @@ func show_matchup(info: Dictionary) -> void:
 
 ## The final card: `title` (FINAL, FINAL · MERCY RULE), the two clubs
 ## (away, home), each one's [R, H, E], and the winner's index (-1 for none).
-func show_final(title: String, teams: Array, rhe: Array, winner: int, meter: Arcade.Show = null) -> void:
+func show_final(title: String, teams: Array, rhe: Array, winner: int, meter: Arcade.Show = null, series := "") -> void:
 	_final.visible = true
 	_card_box.visible = false
 	_matchup.visible = false
 	_final.title = title
+	_final.series = series
 	_final.teams = teams
 	_final.rhe = rhe
 	_final.winner = winner
@@ -1465,6 +1466,7 @@ class FinalCard extends Control:
 	const SIZE := Vector2(720, 330)
 	var title := "FINAL"
 	var star := ""
+	var series := ""
 	var teams: Array = []
 	var rhe: Array = []
 	var winner := -1
@@ -1476,6 +1478,8 @@ class FinalCard extends Control:
 		var body := MenuStyle.body(600)
 		MatchHud.draw_hud_panel(self, Rect2(Vector2.ZERO, size), MatchHud.PANEL, MatchHud.GOLD, 46.0, true, 20.0)
 		MenuStyle.draw_text(self, Vector2(40, 4), title, head, 38, MatchHud.NAVY, false)
+		if series != "":
+			MenuStyle.draw_text(self, Vector2(size.x - 40 - MenuStyle.text_width(series, head, 30), 8), series, head, 30, MatchHud.NAVY, false)
 		var won := "%s WIN" % (teams[winner] as TeamDef).full_name().to_upper() if winner >= 0 else "TIED"
 		var fs := 52
 		while fs > 30 and MenuStyle.text_width(won, head, fs) > size.x - 80:

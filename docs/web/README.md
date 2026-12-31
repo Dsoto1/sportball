@@ -4,6 +4,23 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ![The browser menu at dusk](home-screen.png)
 
+## Rivalries and quick rematches
+
+The Dec 31 local export with [rivalries](../../README.md#rivalries-and-rematches)
+measured 9,865,296 bytes for the pack and 49,823,972 bytes uncompressed.
+Seed 3575 reached contact on Balanced at 960 × 540 in Chromium with Mesa.
+On Performance at 840 × 472, we played through a single, waited for the
+next batter, reloaded the page and started the same exhibition again.
+[The new game remembered Calloway's hit](../fielding/reloaded.png).
+Neither run reported a browser warning or error.
+
+The loading card was up for 76 seconds on Balanced and 66 and 69 seconds
+on Performance. Software rendering, different viewports and concurrent
+tests make these unsuitable for comparing presets or predicting player
+hardware. The native scripted check in HANDOFF verifies that Q / LB from
+the final card reuses the existing stadium. Reloading the page rebuilds it.
+Keep the site origin and browser storage stable for local history.
+
 ## Player identity
 
 The same four signature moves and their mirrored versions ship in the

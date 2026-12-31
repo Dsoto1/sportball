@@ -11,8 +11,15 @@ the individual leader. These totals reset each exhibition.
 The four styles influence pitch selection and location, swing choices,
 secondary advances and close fielding decisions. They also set the ready
 rhythm and signature move. Players retain their separate situational traits
-and form. The sections below describe the broader design. Rivalry history,
-sponsors and unlockable routines remain future work.
+and form.
+
+[Local rivalries and rematches](../README.md#rivalries-and-rematches) track
+hits and strikeouts by hitter and pitcher, robberies by hitter and fielder,
+and home tags by runner and defender. A reply earns 10 Show once per
+player on the play. An Encore on a clean double play also gives the
+partner 5, 8 or 10 Show as the pair reaches 1, 2 and 5 turns together.
+Series wins last through consecutive rematches. The sections below
+describe the wider design, including team rivalries and unlocks.
 
 ## Score vs. Show
 

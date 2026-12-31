@@ -665,13 +665,13 @@ func watch_plate(delta: float, windup: float) -> void:
 	_posture.step(rotation.y, delta, false, ready * ENERGY[personality], _clock * TEMPO[personality] + TAU * _idle_phase, true)
 
 
-func signature(progress: float) -> void:
+func signature(progress: float, paired := false) -> void:
 	_resume_animation()
 	_pose = Pose.CELEBRATE
 	_posture.angles = Vector3.ZERO
 	_plant.pin = false
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
-	_scrub(PlayerIdentity.MOVES[personality], progress, 1.0)
+	_scrub("Bump" if paired else PlayerIdentity.MOVES[personality], progress, 1.0)
 
 
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds
@@ -847,7 +847,6 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 		_helmet.add_child(n)
 	_cap = _gear(skeleton, "cap", "Head", CAP_WIDTH, Vector3(0, CAP_TOP, 0.0), &"top", "main", CAP_FORWARD, CAP_SQUASH)
 	_cap.name = "Cap"
-	_cap.visible = false
 	# The browser dresses only the catcher: every other fielder would carry
 	# four hidden pieces that still follow his bones each frame.
 	if not WebProfile.enabled():
@@ -902,9 +901,9 @@ func set_catcher(value: bool) -> void:
 			gear.visible = value
 		_mitt.visible = _glove_on and value
 	_glove.visible = _glove_on and not value
-	if value or _body != &"":
-		_cap.visible = false
-		_helmet.visible = false
+	# A new actor starts as a fielder, even before any batting switch.
+	_cap.visible = _glove_on and not value and _body == &""
+	_helmet.visible = not _glove_on and not value and _body == &""
 
 
 ## The web build keeps one level of detail with the same fit and UVs.
@@ -932,7 +931,13 @@ func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: 
 		shell.material_override = paint
 		# Center the browser crown on the skull. Its visor is part of the
 		# mesh, so it needs less forward offset than the sculpted helmet.
-		shell.position = Vector3(0, -0.010, -0.019) if model == "batting_helmet" else Vector3(0, 0, 0.006)
+		if model == "batting_helmet":
+			shell.position = Vector3(0, -0.010, -0.019)
+		else:
+			# Hold the top of the crown on the skull, bring the band
+			# down to the brow and take up the gap behind the head.
+			shell.position = Vector3(0, 0, 0.015)
+			shell.scale = Vector3(0.98, 1.19, 0.98)
 		shell.rotation.x = deg_to_rad(3.0)
 		hat.add_child(shell)
 		_attach(skeleton, bone, hat, Transform3D(Basis.IDENTITY, at))

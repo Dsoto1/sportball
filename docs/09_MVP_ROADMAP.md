@@ -13,8 +13,8 @@ so a single phase number understates progress. The original targets follow this 
 | 1 · Exhibition | Six innings, extras, mercy rule, AI, steals, pickoffs, substitutions and full game results | Check arcade defense balance in live play |
 | 2 · Identity | Rigged players, swing styles, team uniforms, 18 club marks, matchup poster, broadcast HUD, audio, crowd, replays and park-specific presentation | Polish animation transitions and verify commentary coverage |
 | 3 · Show | No-look relay at second, wall robberies, predictive dives, one-knee throws, planted stops, leaping catches, timed power throws, Cannon throws, five practice drills plus shortstop, [Glove Rush](../README.md#glove-rush), [exhibition Show, Charisma, Encore and Fan Favorite](../README.md#show-in-exhibition) | Risk/reward collision play and more Show sources |
-| 4 · Personality | Situational traits, in-game form, team tendencies, four player styles with solo celebrations, player-specific AI decisions and scouting | Persistent rivalries, duo and team celebrations |
-| 5 · Franchise | Exhibition rosters, statistics and simulation can supply game results | Playable season, schedule, standings, saved history, training/rest, fame, sponsors, finances and progression |
+| 4 · Personality | Situational traits, in-game form, team tendencies, four player styles with solo celebrations, player-specific AI decisions, scouting, [local rivalries and double-play duos](../README.md#rivalries-and-rematches) | Club rivalries, team celebrations and longer-term history |
+| 5 · Franchise | Quick rematches, session series scores, exhibition rosters and statistics | Playable season, schedule, standings, saved history, training/rest, fame, sponsors, finances and progression |
 | 6 · Polish | 18 clubs, 18 desktop parks, Halo Dome on web, browser presets, Rookie assist, motion/flash options and wall drill | Hardware performance checks, guided onboarding, career and creator modes, profile saves and migration, final asset/license review |
 
 Career, Creator Studio and Profiles currently have desktop menu placeholders.
@@ -22,13 +22,11 @@ The browser menu offers exhibitions, Glove Rush, fielding drills, controls and s
 
 ### Recommended next playable feature
 
-Give a rematch some history. Remember a hitter who was robbed at the
-wall or a runner thrown out at home, show the matchup at their next
-meeting and recognize a reversal. Pair that with two-player celebrations
-on double plays. Keep the same baseball rules and offer a single skip.
-
-For franchise, first prove a schedule can be saved, resumed and finished with
-the same standings before building training, sponsorships or salary systems.
+Turn the rematch loop into a short season. Give one club a schedule,
+standings and a playoff race with the existing opponents. Save between
+games and verify that a resumed season produces the same standings.
+Carry individual rivalries into postseason meetings. Keep financing,
+training and salary management for a later milestone.
 
 ## Baseline
 

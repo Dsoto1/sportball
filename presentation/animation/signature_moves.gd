@@ -26,7 +26,12 @@ static func moves() -> Dictionary:
 	var flex := _pose(0.05, -0.02, Vector3(-8, -6, 0), Vector3(-6, 8, 0), Vector3(0.48, 1.76, 0.26), Vector3(-0.48, 1.76, 0.26))
 	var spread := _pose(0.04, -0.06, Vector3(-6, -12, -9), Vector3(-9, 22, 3), Vector3(0.91, 1.49, 0.05), Vector3(-0.91, 1.49, 0.05))
 	var bank := _pose(0.04, 0.06, Vector3(-5, 14, 10), Vector3(-4, -21, -2), Vector3(0.88, 1.29, 0.03), Vector3(-0.9, 1.66, 0.07))
+	# Meet on the centerline so the bare hands line up for either throwing arm.
+	var load_up := _pose(0.14, -0.05, Vector3(14, -22, 4), Vector3(-8, 20, 0), Vector3(0.28, 1.26, 0.16), Vector3(-0.45, 1.12, 0.28))
+	var bump := _pose(0.07, 0, Vector3(9, 13, 0), Vector3(-7, -13, 0), Vector3(0, 1.34, 0.69), Vector3(-0.39, 1.04, 0.08))
+	var pull := _pose(0.04, 0.01, Vector3(-6, 2, 2), Vector3(1, -4, 0), Vector3(0.3, 1.54, 0.32), low)
 	return {
+		"Bump": {"keys": [[0.0, ready], [0.24, load_up], [0.43, bump], [0.53, bump], [0.7, pull], [0.86, reach], [1.0, hold]]},
 		"Salute": {"keys": [[0.0, ready], [0.24, tip], [0.41, tip], [0.60, salute], [0.79, salute], [1.0, hold]]},
 		"Pump": {"keys": [[0.0, ready], [0.24, reach], [0.32, reach], [0.46, pump], [0.58, pump], [0.78, reach], [1.0, hold]]},
 		"Flex": {"keys": [[0.0, ready], [0.26, cross], [0.46, flex], [0.77, flex], [1.0, hold]]},

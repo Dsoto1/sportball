@@ -1267,12 +1267,16 @@ func record_field_frame(t: float, play: LivePlay) -> void:
 ## A dead-ball broadcast cut. The player stays on the field at the end
 ## of the play. Keep the lens on the infield side of the wall.
 var _featured: ActorView
+var _teammate: ActorView
+var _bumped := false
+var _cut_transforms := {}
+var _cut_center := Vector3.ZERO
 var _cut_hidden: Array[Node3D] = []
 var _cut_direction := Vector3.ZERO
 var _cut_was_visible := true
 
 
-func start_spotlight(player: PlayerDef, index: int) -> bool:
+func start_spotlight(player: PlayerDef, index: int, partner := -1) -> bool:
 	var actor: ActorView = _fielders[index] if index >= 0 and index < _fielders.size() else _runners.get(player.id)
 	if actor == null:
 		return false
@@ -1293,10 +1297,27 @@ func start_spotlight(player: PlayerDef, index: int) -> bool:
 	if _cut_direction.length_squared() < 0.1:
 		_cut_direction = Vector3.BACK
 	_cut_direction = _cut_direction.normalized()
-	actor.face(actor.position + _cut_direction)
+	_cut_center = actor.position
+	_cut_transforms[actor] = actor.transform
+	if partner >= 0 and partner < _fielders.size() and partner != index:
+		# Broadcast cut to the middle infield after play is dead. The
+		# camera and both players share one ground-level point of contact.
+		_teammate = _fielders[partner]
+		_cut_transforms[_teammate] = _teammate.transform
+		_teammate.set_crouch(false)
+		_teammate.set_twist(0.0)
+		_cut_center = FieldLayout.base_position(2) + Vector3.BACK * 1.15
+		_bumped = false
+		_cut_direction = Vector3.BACK.rotated(Vector3.UP, 0.51)
+		actor.position = _cut_center + Vector3.LEFT * 0.802
+		_teammate.position = _cut_center + Vector3.RIGHT * 0.802
+		actor.face(_teammate.position)
+		_teammate.face(actor.position)
+	else:
+		actor.face(actor.position + _cut_direction)
 	for other: ActorView in _fielders + _runners.values():
 		other.set_tag_visible(false)
-		if other != actor and other.visible and other.position.distance_to(actor.position) < 5.0:
+		if other != actor and other != _teammate and other.visible and other.position.distance_to(actor.position) < 5.0:
 			_cut_hidden.append(other)
 			other.hide()
 	for node: Node3D in [_umpire, _ball, _ball_shadow, _control_ring, _landing_hint, _throw_target, _bat_pivot]:
@@ -1308,10 +1329,15 @@ func start_spotlight(player: PlayerDef, index: int) -> bool:
 
 
 func spotlight_frame(u: float) -> void:
-	_featured.signature(u)
+	_featured.signature(u, _teammate != null)
+	if _teammate != null:
+		_teammate.signature(u, true)
+		if not _bumped and u >= 0.43:
+			_bumped = true
+			fx.field_spark(_cut_center + Vector3.UP * 1.42, Color("ffd466"))
 	var ease := smoothstep(0.0, 0.85, u)
 	var axis := _cut_direction.rotated(Vector3.UP, lerpf(-0.29, 0.10, ease) if not reduce_shake else -0.13)
-	var at := _featured.position + Vector3.UP * (1.12 + FieldLayout.ground_height(_featured.position))
+	var at := _cut_center + Vector3.UP * (1.12 + FieldLayout.ground_height(_cut_center))
 	_camera.position = at + axis * (3.95 if reduce_shake else lerpf(4.45, 3.84, ease)) - Vector3.UP * 0.25
 	_camera.fov = 39.0
 	_camera.look_at(at, Vector3.UP)
@@ -1320,6 +1346,10 @@ func spotlight_frame(u: float) -> void:
 func end_spotlight() -> void:
 	if _featured == null:
 		return
+	for actor: ActorView in _cut_transforms:
+		actor.transform = _cut_transforms[actor]
+	_cut_transforms.clear()
+	_teammate = null
 	_featured.visible = _cut_was_visible
 	for node in _cut_hidden:
 		if is_instance_valid(node):

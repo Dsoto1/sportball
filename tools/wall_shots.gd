@@ -1,6 +1,7 @@
 extends SceneTree
 ## Three wall plays through MatchDirector, with real input and Rookie routing.
 ##   godot --path . --fixed-fps 60 --resolution 1280x720 -s res://tools/wall_shots.gd -- /absolute/out [catch|miss|carom]
+## Append --rematch to catch to answer the robbery across exhibitions.
 ## Default runs all three. Use --headless for checks without screenshots.
 
 var _director: MatchDirector
@@ -15,6 +16,8 @@ var _event_start := 0
 var _shots := {}
 var _elapsed := 0.0
 var _closing := false
+var _rematch := 0
+var _park_id := 0
 
 
 func _initialize() -> void:
@@ -49,6 +52,9 @@ func _process(delta: float) -> bool:
 			_director.use_wall_clock = false
 			_setup()
 		return false
+	if _rematch > 0:
+		_play_rematch()
+		return false
 	if _live == null:
 		if _director.current_phase() == MatchDirector.Phase.PRE_PITCH and _director.phase_time() > 0.1:
 			_contact()
@@ -56,6 +62,9 @@ func _process(delta: float) -> bool:
 	if _director.current_phase() != MatchDirector.Phase.BALL_IN_PLAY:
 		if not _check_commit():
 			_fail("Incorrect result for " + _case)
+		elif _case == "catch" and OS.get_cmdline_user_args().has("--rematch"):
+			_new_game(MatchState.HOME)
+			_rematch = 1
 		elif not _cases.is_empty():
 			_setup()
 		else:
@@ -77,6 +86,96 @@ func _process(delta: float) -> bool:
 			_pressed = true
 	_capture()
 	return false
+
+
+func _new_game(side: int) -> void:
+	_elapsed = 0.0
+	_director.start_match(3575)
+	_director.state.is_top = false
+	_director.state.lineup_index[MatchState.HOME] = 3
+	_director.user_team = side
+	_director._hud.show_card([])
+	_director._enter_pre_pitch()
+
+
+## Use the same hitter and defense with the human on the other side.
+## Skip the dead-ball cut, then return to the mound against the hitter.
+func _play_rematch() -> void:
+	var d := _director
+	var state := d.state
+	Input.action_release(&"swing_contact")
+	match _rematch:
+		1:
+			if d.phase_time() < 0.6:
+				return
+			_shot("rematch", 0.0)
+			if not d._hud.arcade.visible or d._show.points != 0:
+				_fail("Missing robbery card or Show carried across exhibitions")
+				return
+			d._contact = ContactResult.new()
+			d._contact.outcome = ContactResult.Outcome.IN_PLAY
+			d._contact.swing_type = SwingIntent.Type.POWER
+			d._contact.exit_velocity = 53.0
+			d._contact.launch_angle = 31.0
+			d._contact.spray_angle = 0.0
+			d._start_ball_in_play()
+			_rematch = 2
+		2:
+			if d.phase_time() < 0.5:
+				return
+			if d._outcome == null or d._outcome.kind != PlayOutcome.KIND_HOME_RUN or d._show.points != d._show.gain + 10:
+				_fail("Missing home run reversal")
+				return
+			_shot("payback", 0.0)
+			Input.action_press(&"swing_contact")
+			_rematch = 3
+		3:
+			if d.current_phase() == MatchDirector.Phase.BALL_IN_PLAY:
+				return
+			if state.score != [0, 1] or state.outs != 0:
+				_fail("Rivalry changed the score")
+				return
+			_new_game(MatchState.AWAY)
+			_rematch = 4
+		4:
+			if d.phase_time() < 0.6:
+				return
+			_shot("pitcher", 0.0)
+			if not d._hud.arcade.visible or d._show.points != 0:
+				_fail("Expected pitcher's rematch")
+				return
+			d._call_team = state.fielding_team()
+			d._last_call = MatchState.PitchCall.SWINGING_STRIKE
+			for i in 3:
+				state.apply_pitch_call(MatchState.PitchCall.SWINGING_STRIKE)
+			d._set_phase(MatchDirector.Phase.CALL)
+			_rematch = 5
+		5:
+			if state.outs != 1 or d._show.points != 10 or d._hud.arcade.visible:
+				_fail("K did not answer the HR exactly once")
+				return
+			state.score = [1, 0]
+			state._finish_game(&"regulation")
+			_park_id = d._view._stadium.get_instance_id()
+			d._enter_game_over()
+			_rematch = 6
+		6:
+			if d.phase_time() < 0.5:
+				return
+			_shot("series", 0.0)
+			Input.action_press(&"show_play")
+			_rematch = 7
+		7:
+			Input.action_release(&"show_play")
+			if d.current_phase() != MatchDirector.Phase.PRE_PITCH or d._series != [1, 0] or d._show.points != 0 or d._view._stadium.get_instance_id() != _park_id:
+				_fail("Quick rematch failed")
+				return
+			if state.score != [0, 0] or state.outs != 0 or d.user_team != MatchState.AWAY or d._hud._final.visible:
+				_fail("Quick rematch started in the wrong state")
+				return
+			print("[rivals] robbery, rematch homer, answering strikeout and quick rematch passed")
+			root.get_node("Main").queue_free()
+			_closing = true
 
 
 func _setup() -> void:
@@ -155,6 +254,10 @@ func _check_commit() -> bool:
 	if absf(lead - _lead) > 1.0 / 60.0 or _live.jump_index != _live.projection.fielder_index:
 		return false
 	if _case == "catch":
+		var defense: Dictionary = state.defense[MatchState.AWAY]
+		var rival := _director._rivals.matchup(&"nhg_vandermeer", state.pitcher(MatchState.AWAY), defense)
+		if rival.get("opponent") != defense[&"cf"]:
+			return false
 		return _shots.has("catch_replay_peak") and _live.is_secured() and _live.result.is_wall_jump \
 			and _live.result.caught_in_air and is_equal_approx(_live.result.secure_time, _wall) \
 			and outs.size() == 1 and outs[0].data["kind"] == PlayOutcome.OUT_CATCH \

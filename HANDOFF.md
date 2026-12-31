@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 374 headless tests.
+(`presentation/`, `ui/`, `app/`). 380 headless tests.
 
 ### Browser playtest
 
@@ -341,10 +341,24 @@ More tools added 2026-11-02..04:
   cleanup and a scored runner. For renders, drop `--headless` and append
   `--shots`. The second runs a real 6-4-3, watches the replay, taps Encore
   and checks that the next batter and two outs come through exactly once.
-  [Live result](docs/fielding/spotlight.jpg) · [Scouting](docs/fielding/scout.jpg).
-- [ ] **Proposed next gameplay milestone · Rivalries and duo celebrations.**
-  Carry a robbery or plate play into the next meeting. Celebrate a turn
-  with both defenders. Keep related changes together for owner playtests.
+  [Live result](docs/fielding/duo.webp) · [Scouting](docs/fielding/scout.jpg).
+- [x] **[Rivalries, duos and quick rematches](README.md#rivalries-and-rematches).**
+  Q / LB on the final card starts another game in the loaded park and
+  carries the series tally. Fresh team selection ends that series.
+  Player history lives separately in `user://sportball-rivals-v1.cfg`.
+  Capture scripts use memory only. Rebuild the local web actors for
+  the new Bump clip. The live no-look check above now checks both
+  players, fielding caps and personal Show.
+  ```sh
+  godot --headless --fixed-fps 60 -s res://tools/wall_shots.gd -- build/wall catch --web-playtest --seed=3575 --rematch
+  ```
+  Covers a wall catch, a new exhibition with a home run, the pitcher's
+  answer and a final-screen rematch with the same stadium instance.
+  The harness stages the final score to check the transition. Remove
+  `--headless` for renders. [Hitter](docs/fielding/rematch.jpg) ·
+  [Pitcher](docs/fielding/duel.jpg) · [Double play](docs/fielding/duo.webp).
+- [ ] **Proposed next gameplay milestone · Short season.** Combine a
+  schedule, standings, playoffs and save/resume in one playable update.
 
 ### Earlier gameplay and art follow-ups
 

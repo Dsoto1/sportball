@@ -3,7 +3,11 @@ extends Control
 ## scorebug and field map, with no per-frame widget construction.
 const Rush := preload("res://app/glove_rush.gd")
 const Show := preload("res://app/show_meter.gd")
-enum { CARD, LIVE, CROWD, FEATURE }
+enum { CARD, LIVE, CROWD, FEATURE, REMATCH }
+var _rival_title := ""
+var _objective := ""
+var _partner: PlayerDef
+var _turns := 0
 var _star: PlayerDef
 var _u := 0.0
 enum { PLAY, REPEAT, BACK }
@@ -80,7 +84,13 @@ func _draw() -> void:
 		_card()
 		return
 	draw_set_transform(Vector2(size.x * 0.5 - 800, 0))
-	if _mode == FEATURE:
+	if _mode == REMATCH:
+		_panel(Rect2(517, 18, 566, 85), INK, GOLD)
+		_panel(Rect2(517, 18, 133, 85), GOLD, GOLD)
+		_center(Rect2(517, 18, 133, 85), "RIVALS", 39, INK)
+		_fit(671, 23, _rival_title, 34, 387, Color.WHITE)
+		_write(671, 66, _objective, 19, MINT, true)
+	elif _mode == FEATURE:
 		_feature()
 	elif _mode == CROWD:
 		_crowd_bar()
@@ -187,7 +197,28 @@ func _crowd_bar() -> void:
 		_center(Rect2(609, 84, 382, 44), "%s    +%d" % [_show.headline, _show.gain], 31, color)
 
 
-func spotlight(player: PlayerDef, team: TeamDef, meter: Show) -> void:
+func rematch(title: String, objective: String, bonus: int) -> void:
+	_rival_title = title
+	_objective = objective + ("   /   +%d SHOW" % bonus if bonus > 0 else "")
+	_mode = REMATCH
+	show()
+	queue_redraw()
+
+
+func clear_rematch() -> void:
+	if _mode == REMATCH:
+		hide()
+
+
+func _fit(x: float, y: float, title: String, fs: int, width: float, tint: Color) -> void:
+	while fs > 16 and MenuStyle.text_width(title, HEAD, fs) > width:
+		fs -= 1
+	_write(x, y, title, fs, tint)
+
+
+func spotlight(player: PlayerDef, team: TeamDef, meter: Show, partner: PlayerDef = null, turns := 0) -> void:
+	_partner = partner
+	_turns = turns
 	_mode = FEATURE
 	_reaction = false
 	_star = player
@@ -208,15 +239,19 @@ func _feature() -> void:
 	var x := 94.0 - 45.0 * (1.0 - smoothstep(0.0, 0.16, _u))
 	_panel(Rect2(x, 588, 525, 186), INK, ICE)
 	_panel(Rect2(x + 8, 558, 283, 52), GOLD, GOLD)
-	_center(Rect2(x + 8, 558, 283, 52), "PLAYER SPOTLIGHT", 34, INK)
+	var paired := _partner != null
+	_center(Rect2(x + 8, 558, 283, 52), "DOUBLE PLAY DUO" if paired else "PLAYER SPOTLIGHT", 34, INK)
 	MenuStyle.club_mark(self, Rect2(x + 12, 624, 106, 106), _club)
 	var name := _star.display_name.to_upper()
-	var fs := 48
-	while fs > 22 and MenuStyle.text_width(name, HEAD, fs) > 364:
-		fs -= 1
-	_write(x + 132, 609, name, fs, Color.WHITE)
-	_write(x + 132, 674, "#%02d    /    %s" % [_star.number, PlayerIdentity.NAMES[kind].to_upper()], 21, MINT, true)
-	_write(x + 132, 715, PlayerIdentity.TITLES[kind], 31, GOLD)
+	if paired:
+		_fit(x + 132, 611, name, 38, 364, Color.WHITE)
+		_fit(x + 132, 657, _partner.display_name.to_upper(), 38, 364, MINT)
+		var tier := "FIRST TURN" if _turns == 1 else ("IN SYNC" if _turns < 5 else "LOCKED IN")
+		_write(x + 132, 716, "%s    /    %d DP" % [tier, _turns], 30, GOLD)
+	else:
+		_fit(x + 132, 609, name, 48, 364, Color.WHITE)
+		_write(x + 132, 674, "#%02d    /    %s" % [_star.number, PlayerIdentity.NAMES[kind].to_upper()], 21, MINT, true)
+		_write(x + 132, 715, PlayerIdentity.TITLES[kind], 31, GOLD)
 	if _show == null:
 		return
 	_crowd_bar()
@@ -229,7 +264,13 @@ func _feature() -> void:
 		label = "ENCORE"
 		tint = GOLD if _u >= Show.OPEN and _u <= Show.CLOSE else Color.WHITE
 	_write(1053, 646, label, 36, tint)
-	_write(1310, 654, "CHARISMA  %d" % PlayerIdentity.charisma(_star), 17, ICE, true)
+	if paired:
+		var offer := "PARTNER   +%d" % Show.partner_bonus(_turns)
+		if not _show.encore.is_empty() and _show.encore != "ENCORE":
+			offer = "PARTNER   +0"
+		_write(1300, 654, offer, 18, MINT if _show.encore == "ENCORE" else ICE, true)
+	else:
+		_write(1310, 654, "CHARISMA  %d" % PlayerIdentity.charisma(_star), 17, ICE, true)
 	draw_rect(Rect2(1054, 720, 416, 14), BLUE)
 	draw_rect(Rect2(1054 + 416 * Show.OPEN, 720, 416 * (Show.CLOSE - Show.OPEN), 14), GOLD)
 	var cursor := _u if _show.tap_at < 0.0 else _show.tap_at

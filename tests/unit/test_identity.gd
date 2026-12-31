@@ -85,7 +85,7 @@ func test_one_encore_per_play_and_personal_totals() -> void:
 func test_signature_moves_are_baked_for_both_hands() -> void:
 	var body := ActorView.BODY.instantiate()
 	var lib := BaseballMoves.library(body.find_child("Skeleton3D"), body.find_child("AnimationPlayer"))
-	for name in PlayerIdentity.MOVES:
+	for name in PlayerIdentity.MOVES + ["Bump"]:
 		for suffix in ["", "_L"]:
 			var clip := lib.get_animation(name + suffix)
 			check_eq(clip.length, 1.0)

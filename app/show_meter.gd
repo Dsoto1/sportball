@@ -96,16 +96,26 @@ func award(o: PlayOutcome, f: FieldingResult, batting: bool, player: PlayerDef =
 
 
 func _credit(amount: int) -> void:
+	credit_player(artist, amount)
+
+
+## A runner can answer a previous tag on another player's hit. Credit
+## the runner without redirecting the hitter's Encore or base award.
+func credit_player(player: PlayerDef, amount: int) -> void:
 	points += amount
-	if artist == null:
+	if player == null:
 		return
-	scores[artist.id] = scores.get(artist.id, 0) + amount
-	if leader == null or scores[artist.id] > scores[leader.id]:
-		leader = artist
+	scores[player.id] = scores.get(player.id, 0) + amount
+	if leader == null or scores[player.id] > scores[leader.id]:
+		leader = player
+
+
+static func partner_bonus(turns: int) -> int:
+	return 10 if turns >= 5 else (8 if turns >= 2 else (5 if turns == 1 else 0))
 
 
 ## One press per finished highlight. Keep the original award intact.
-func try_encore(progress: float) -> bool:
+func try_encore(progress: float, partner: PlayerDef = null, turns := 0) -> bool:
 	if artist == null or gain == 0 or encore != "":
 		return false
 	tap_at = progress
@@ -114,4 +124,6 @@ func try_encore(progress: float) -> bool:
 		return false
 	encore = "ENCORE"
 	_credit(BONUS)
+	if partner != null and partner.id != artist.id and turns > 0:
+		credit_player(partner, partner_bonus(turns))
 	return true

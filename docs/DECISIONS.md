@@ -3174,3 +3174,29 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   Keep the play result fixed. Credit the first player to reach the
   highest Show total in a tie. Glove Rush can play the animation without
   affecting the exhibition meter, streak, medal or personal best.
+
+## 2026-12-31 - Rematches, rivalries and double-play duos
+
+* Keep the running series score for consecutive rematches only. Use
+  Q / LB after the final card has settled. Reuse the stadium instance
+  while resetting the roster, form, game state, seed and Show meter.
+  Team selection starts a new series.
+* Store individual exhibition history locally by player ID in
+  `user://sportball-rivals-v1.cfg`. Capture tools and headless bots
+  keep it in memory. When saving is unavailable, play can continue.
+  A hit answers a strikeout and vice versa. Extra bases answer a wall
+  robbery and a counted run on a ball in play answers a tag at home.
+  Check the current defense so a replacement never inherits a challenge.
+  Award 10 Show per answering player per play. Preserve the hitter's
+  original award and Encore when another runner scores.
+* Count clean two-throw force plays at second and first with an unordered
+  pair of player IDs. Keep the pivot as the primary player on a no-look
+  turn. On a successful Encore, award the other defender 5, 8 or 10
+  personal Show at 1, 2 or 5 shared turns. Skip and missed taps leave
+  the original play and shared turn intact. Practice and Glove Rush
+  continue to use their own scoring.
+* Stage the fist bump only after the replay. Restore both transforms
+  on exit and honor Reduce Shake and Reduce Flashes. Use the existing
+  field spark at contact. New fielders now start in caps and switch
+  to the correct headwear when catching or batting. The compact HUD
+  puts style on the stats row to keep room for both player traits.

@@ -73,6 +73,12 @@ const Rush := preload("res://app/glove_rush.gd")
 const ShowMeter := preload("res://app/show_meter.gd")
 var _rush := Rush.new()
 var _show := ShowMeter.new()
+const Rivals := preload("res://app/rival_book.gd")
+var _rivals := Rivals.new()
+var _partner_index := -1
+var _partner: PlayerDef
+var _shared_turns := 0
+var _series := [0, 0]
 const FEATURE_TIME := 1.46
 var _featured_player: PlayerDef
 var _feature_index := -1
@@ -189,6 +195,9 @@ var _ai_windup_decided := false
 
 
 func setup(p_content: ContentLibrary, view: MatchView, hud: MatchHud, debug: DebugOverlay) -> void:
+	# Capture tools and bots must not seed real exhibition history.
+	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_args().has("-s") and not OS.get_cmdline_args().has("--script"):
+		_rivals = Rivals.new(Rivals.FILE)
 	content = p_content
 	tuning = content.tuning
 	_view = view
@@ -199,6 +208,39 @@ func setup(p_content: ContentLibrary, view: MatchView, hud: MatchHud, debug: Deb
 ## A 6-inning exhibition between the clubs picked on the matchup card
 ## (the first two in the library to begin with), away at home.
 func start_match(seed_value: int, preview: bool = false) -> void:
+	_series = [0, 0]
+	_reset_match(seed_value, preview)
+	if _park_index < 0 or _venue_follows_home:
+		_park_index = maxi(content.parks.find(roster.teams[1].stadium_def), 0)
+	# In the web menu, cycle clubs against the poster. Build the actual park
+	# and dress its players only once the user settles on a matchup.
+	if _preview:
+		park = content.parks[_park_index]
+		get_viewport().disable_3d = true
+		_view.visible = false
+	else:
+		_apply_park()
+		_view.reset_for_pitch(state)
+		_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	_set_phase(Phase.PREGAME)
+	_show_pregame_card()
+
+
+## The players, RNG and scores belong to one game. The series keeps
+## the same two clubs and field, so a rematch can reuse the loaded park.
+func _rematch() -> void:
+	_reset_match(int(Time.get_ticks_usec() % 1000000), false)
+	_hud.show_card([])
+	_view.sfx.play(&"ui_confirm")
+	_enter_pre_pitch()
+	_hud.show_callout("GAME %d" % (1 + _series[0] + _series[1]), _series_line(), 2.0)
+
+
+func _series_line() -> String:
+	return "SERIES    %s  %d   /   %d  %s" % [roster.teams[0].abbreviation, _series[0], _series[1], roster.teams[1].abbreviation]
+
+
+func _reset_match(seed_value: int, preview: bool) -> void:
 	_preview = preview
 	# A fast click (or gamepad A) can open the menu tile and count as
 	# swing_contact in the same frame. Consume it before polling the card.
@@ -231,20 +273,6 @@ func start_match(seed_value: int, preview: bool = false) -> void:
 	_view.set_roster(roster)
 	_hud.set_roster(roster)
 	_hud.tuning = tuning
-	if _park_index < 0 or _venue_follows_home:
-		_park_index = maxi(content.parks.find(roster.teams[1].stadium_def), 0)
-	# In the web menu, cycle clubs against the poster. Build the actual park
-	# and dress its players only once the user settles on a matchup.
-	if _preview:
-		park = content.parks[_park_index]
-		get_viewport().disable_3d = true
-		_view.visible = false
-	else:
-		_apply_park()
-		_view.reset_for_pitch(state)
-		_view.set_camera_mode(MatchView.CameraMode.FIELD)
-	_set_phase(Phase.PREGAME)
-	_show_pregame_card()
 
 
 ## The venue: its walls and air go into this match's tuning.
@@ -744,7 +772,8 @@ func _process(delta: float) -> void:
 		Phase.BALL_IN_PLAY:
 			_process_ball_in_play()
 		Phase.GAME_OVER:
-			pass
+			if _phase_time > 0.35 and Input.is_action_just_pressed(&"show_play"):
+				_rematch()
 	_drain_events()
 	var hud_start := Time.get_ticks_usec() if _profile else 0
 	_hud.show_state(state, user_team)
@@ -834,6 +863,37 @@ func _enter_pre_pitch() -> void:
 		_hud.show_pitching(true, _repertoire(), _selected_pitch, _slide_step)
 		_hud.set_meter(0.0, tuning.pitch_meter_sweet_spot)
 	_hud.show_prompt(_hud_prompt_suffix())
+	_show_rival()
+
+
+func _show_rival() -> void:
+	if _before_drill != null or _phase != Phase.PRE_PITCH:
+		return
+	var team := state.fielding_team()
+	var batter := state.current_batter()
+	var read := _rivals.matchup(batter, state.pitcher(team), state.defense[team])
+	if read.is_empty():
+		return
+	var target := _name(read.opponent).to_upper()
+	var title := "REMATCH"
+	var objective := ""
+	var n: int = read.count
+	match read.kind:
+		Rivals.WALL:
+			title = "ROBBED BY " + target
+			objective = "Get extra bases" if user_is_batting() else "Deny extra bases"
+		Rivals.PLATE:
+			title = "TAGGED BY " + target
+			objective = "Score a run" if user_is_batting() else "Keep the runner from scoring"
+		Rivals.DUEL:
+			if n < 0:
+				title = "%d K   /   %s" % [-n, target]
+				objective = "Get a hit" if user_is_batting() else "Protect the strikeout streak"
+			else:
+				title = "%d HIT%s   /   %s" % [n, "S" if n > 1 else "", _name(batter).to_upper()]
+				objective = "Avoid a strikeout" if user_is_batting() else "Strike out the batter"
+	var can_answer := user_is_batting() if read.kind != Rivals.DUEL else (user_is_batting() == (n < 0))
+	_hud.arcade.rematch(title, objective, Rivals.BONUS if can_answer else 0)
 
 
 func _process_pre_pitch(delta: float) -> void:
@@ -1216,12 +1276,13 @@ func _performer(outcome: PlayOutcome) -> PlayerDef:
 
 
 func _finish_broadcast(skip: bool) -> void:
-	if skip or _featured_player == null or not _view.start_spotlight(_featured_player, _feature_index):
+	if skip or _featured_player == null or not _view.start_spotlight(_featured_player, _feature_index, _partner_index):
 		_commit_play()
 		return
 	_feature_at = _phase_time
 	_replay_start = -1.0
-	_hud.show_spotlight(_featured_player, roster.team_of(_featured_player.id), null if _rush.active else _show)
+	_partner = roster.player(_bip.fielders[_partner_index].player_id) if _partner_index >= 0 else null
+	_hud.show_spotlight(_featured_player, roster.team_of(_featured_player.id), null if _rush.active else _show, _partner, _shared_turns)
 	_hud.show_prompt("{skip} Skip" if _rush.active else "{show_play} Encore on gold    {skip} Skip")
 
 
@@ -1232,7 +1293,7 @@ func _step_spotlight() -> void:
 		return
 	if not _rush.active and _show.encore.is_empty() and Input.is_action_just_pressed(&"show_play"):
 		_hud.show_prompt("{skip} Skip")
-		if _show.try_encore(u):
+		if _show.try_encore(u, _partner, _shared_turns):
 			_view.cheer(1.0)
 			_view.sfx.play(&"ui_confirm")
 	_view.spotlight_frame(u)
@@ -1362,6 +1423,7 @@ func _commit_play() -> void:
 		state.apply_steal(_outcome)
 	else:
 		state.apply_play(_outcome)
+		_rivals.save()
 	_enter_pre_pitch()
 
 
@@ -1633,9 +1695,21 @@ func _finish_play(outcome: PlayOutcome) -> void:
 	elif _play != null and _play.fielding != null and _play.fielding.is_dive and _play.fielding.caught_in_air:
 		text = "DIVING CATCH!"
 	if _before_drill == null and not _bip.is_runner_play():
+		var history := _rivals.observe(outcome, _bip, state)
 		var performer := _performer(outcome)
 		var gain := _show.award(outcome, _bip.fielding, user_is_batting(), performer)
-		if gain > 0 and _show.headline not in ["QUICK HANDS", "POWER THROW"]:
+		if user_is_batting() and not history.answers.is_empty():
+			var replies := PackedStringArray()
+			for id: StringName in history.answers:
+				_show.credit_player(roster.player(id), Rivals.BONUS)
+				replies.append("%s +%d SHOW" % [history.answers[id], Rivals.BONUS])
+			detail = "  /  ".join(replies)
+			_hud.arcade.crowd(_show, gain > 0)
+			_view.cheer(0.9)
+		if not user_is_batting() and history.turns > 0:
+			_partner_index = history.partner
+			_shared_turns = history.turns
+		if gain > 0 and (_shared_turns > 0 or _show.headline not in ["QUICK HANDS", "POWER THROW"]):
 			_featured_player = performer
 		if gain > 0:
 			_hud.arcade.crowd(_show)
@@ -1656,11 +1730,13 @@ func _enter_game_over() -> void:
 	_view.set_camera_mode(MatchView.CameraMode.FIELD)
 	_hud.show_pitching(false)
 	var reason: StringName = state.events[state.events.size() - 1].data.get("reason", &"")
+	if state.winner() >= 0:
+		_series[state.winner()] += 1
 	var rhe := []
 	for team in [MatchState.AWAY, MatchState.HOME]:
 		rhe.append([state.score[team], state.hits[team], state.errors[team]])
-	_hud.show_final("FINAL%s" % ("  ·  MERCY RULE" if reason == &"mercy" else ""), [roster.teams[0], roster.teams[1]], rhe, state.winner(), _show)
-	_hud.show_prompt("New match {restart_match}")
+	_hud.show_final("FINAL%s" % ("  ·  MERCY RULE" if reason == &"mercy" else ""), [roster.teams[0], roster.teams[1]], rhe, state.winner(), _show, _series_line())
+	_hud.show_prompt(_hud_prompt_suffix())
 	print("[match] final %s  line %s" % [state.score, state.line_score])
 
 
@@ -1679,6 +1755,13 @@ func _drain_events() -> void:
 					_highlight(performer, CROWD.get(result, 0.0))
 				if event.data["result"] == &"strikeout":
 					_strikeout_moment()
+					if _before_drill == null:
+						var reversed := _rivals.duel(event.data.batter, performer, false)
+						_rivals.save()
+						if reversed and user_team == _call_team:
+							_show.credit_player(roster.player(performer), Rivals.BONUS)
+							_hud.show_callout("STRIKE THREE", "PAYBACK   +%d SHOW" % Rivals.BONUS, 1.5)
+							_view.cheer(0.95)
 				elif event.data["result"] == &"walk":
 					_hud.show_callout("WALK")
 			DomainEvent.RUN_SCORED:
@@ -1783,6 +1866,8 @@ func _field_prompt() -> String:
 
 
 func _hud_prompt_suffix() -> String:
+	if _phase == Phase.GAME_OVER:
+		return "{show_play} Rematch    {restart_match} Change teams"
 	var role := "BATTING" if user_is_batting() else "PITCHING / FIELDING"
 	var base := ""
 	match _phase:
@@ -2088,6 +2173,9 @@ func _tick_clock(delta: float) -> void:
 
 
 func _end_field() -> void:
+	_partner_index = -1
+	_partner = null
+	_shared_turns = 0
 	_featured_player = null
 	_feature_at = -1.0
 	_view.end_spotlight()
@@ -2102,6 +2190,7 @@ func _end_field() -> void:
 
 
 func _set_phase(phase: Phase) -> void:
+	_hud.arcade.clear_rematch()
 	if _phase == Phase.BALL_IN_PLAY:
 		_end_field()
 	_phase = phase

@@ -64,12 +64,19 @@ func _process(delta: float) -> bool:
 	if _finishing:
 		if _director.current_phase() == MatchDirector.Phase.BALL_IN_PLAY:
 			if _encore and _director._feature_at >= 0.0:
+				if _director._view._teammate == null or _director._shared_turns != 1:
+					_fail("Missing double play duo")
+					return false
+				if not _director._view._teammate._cap.visible or _director._view._featured._helmet.visible:
+					_fail("Wrong headwear on fielders")
+					return false
+				_shot("duo", _director._feature_at + _director.FEATURE_TIME * 0.49)
 				var tap := _director._feature_at + _director.FEATURE_TIME * 0.50
 				if _director.phase_time() >= tap and _director._show.encore.is_empty():
 					_press(&"show_play")
 				_shot("encore", tap + 0.10)
 			return false
-		if _encore and _director._show.encore != "ENCORE":
+		if _encore and (_director._show.encore != "ENCORE" or _director._view._teammate != null):
 			_fail("Missing encore on a clean turn")
 			return false
 		# The early relay costs the out at first. A replay must still
@@ -82,9 +89,15 @@ func _process(delta: float) -> bool:
 		if _no_look == "early" and state.runner_on(1) != &"nhg_vandermeer":
 			_fail("Expected Vandermeer safe at first")
 			return false
-		if _no_look != "" and _director._show.points != (35 + _director._show.charisma_bonus + (10 if _encore else 0) if _no_look == "clean" else 0):
+		if _no_look != "" and _director._show.points != (35 + _director._show.charisma_bonus + (15 if _encore else 0) if _no_look == "clean" else 0):
 			_fail("Incorrect Show award after replay")
 			return false
+		if _home:
+			var defense: Dictionary = state.defense[MatchState.AWAY]
+			var rival := _director._rivals.matchup(&"nhg_who", state.pitcher(MatchState.AWAY), defense)
+			if rival.get("opponent") != defense[&"c"]:
+				_fail("Missing plate rivalry")
+				return false
 		print("[fielding] committed once after ", "skip" if _home else "full replay")
 		if _both and not _home:
 			_home = true
