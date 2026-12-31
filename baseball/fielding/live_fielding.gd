@@ -5,8 +5,7 @@ extends RefCounted
 ## AI routes. Everyone uses the same rules: move at fielder speed, glove
 ## the ball when it is within reach and low enough. A dive commits the
 ## fielder to a short lunge; a miss leaves that fielder on the ground.
-## While a fielder is human-controlled, AI teammates only back up: they
-## cannot catch the ball on the fly, so the player's route decides it.
+## The player owns a playable fly. A second defender can rescue a beaten route.
 ## Deterministic for a given sequence of step() calls.
 
 var trajectory: BallTrajectory
@@ -39,6 +38,15 @@ var jump_started := -INF
 var jump_index := -1
 var jump_on_time := false
 var wall_missed := false
+## A planted stop or a vertical reach. Unlike the long dive, the feet
+## travel less than a stride and the glove is live only around the peak.
+const PLANT_TIME := 0.42
+const PLANT_PEAK := 0.17
+const EXTRA_HEIGHT := 0.95
+var plant_index := -1
+var plant_start := -INF
+var leap := false
+var _stride := Vector3.ZERO
 ## Rookie assist for the human fielder: a little quicker, a little more
 ## reach, and with the stick at rest he runs to the ball on his own.
 var assist := false
@@ -55,20 +63,14 @@ const PUSH_OFF_GRACE := 0.085
 
 var _targets: PackedVector3Array = PackedVector3Array()
 var _target_times: PackedFloat32Array = PackedFloat32Array()
-## Who goes for the ball: the fielder the projection picks and, on a ball
-## between two of them, the next one if he would get there almost as soon.
-## Everyone else takes a few ready steps and holds (the view sends the
-## infielders to cover bases once it's secured).
+## Committed chasers, plus the support route for everyone else.
 var chasers := {}
-## A second chaser only if his projected arrival is within this of the best.
-const SECOND_CHASER_WINDOW := 0.7
-## How far a fielder not chasing drifts toward the play (m).
-const READY_STEPS := 2.5
-## Seconds past the first chaser's projected arrival before a loose ball on
-## the ground sends a teammate after it.
-const LOOSE_BALL_DELAY := 1.5
-var _backup_sent := false
+var support: Dictionary = {}
 var _first_time := 0.0
+var _next_read := 0.0
+var _handoff_until := 0.0
+const SECOND_CHASER_WINDOW := 0.70
+const READY_STEPS := 2.5
 
 
 func _init(p_trajectory: BallTrajectory, p_fielders: Array[FielderState], p_projection: FieldingResult, p_tuning: BaseballTuning, p_controlled: int) -> void:
@@ -94,6 +96,99 @@ func _init(p_trajectory: BallTrajectory, p_fielders: Array[FielderState], p_proj
 		if i != first and first >= 0 and _target_times[i] < _target_times[first] + SECOND_CHASER_WINDOW:
 			chasers[i] = true
 			break
+
+	if controlled >= 0 and first >= 0:
+		_assign_support(first)
+
+
+func _assign_support(first: int) -> void:
+	var backup := -1
+	var at := _targets[first]
+	var deep := at.length() > 46.0
+	var side := signf(at.x)
+	# Keep the middle infielder on the ball side free for the cutoff.
+	var relay := tuning.fielder_ids.find(&"ss" if side < 0 else &"2b") if deep else -1
+	var bags := FieldLayout.cover_assignments(tuning, first, relay)
+	for base: int in bags:
+		support[bags[base]] = FieldLayout.base_position(base)
+	if relay >= 0 and relay != first:
+		support[relay] = at.move_toward(Vector3.ZERO, minf(32.0, at.length() * 0.45))
+	var best := INF
+	for i in fielders.size():
+		if i == first or support.has(i):
+			continue
+		var f := fielders[i]
+		if f.id in [&"lf", &"cf", &"rf"]:
+			var gap := f.start.distance_squared_to(at)
+			if gap < best:
+				best = gap
+				backup = i
+			support[i] = f.start.move_toward(at, 16.0 if deep else 10.0)
+		elif f.id == &"p":
+			support[i] = Vector3(-side * 4.0, 0, 5) if deep else FieldLayout.base_position(1) + Vector3(5, 0, 2)
+		else:
+			support[i] = f.start.move_toward(at, 6.0)
+	if backup >= 0:
+		var behind := at + at.normalized() * (9.0 if deep else 18.0)
+		var limit := FieldLayout.fence_distance(FieldLayout.spray_angle_of(behind), tuning)
+		support[backup] = behind.limit_length(limit - FieldingResolver.WALL_INSET)
+
+
+## Earliest reachable glove-height sample from the current position.
+## Used on button presses and throttled loose-ball reads, never per tick.
+func _intercept(i: int) -> float:
+	var f := fielders[i]
+	var dt := 0.0
+	var end := minf(6.0, maxf(0.0, trajectory.end_time() - time))
+	while dt < end:
+		var p := trajectory.position_at(time + dt)
+		if p.y <= tuning.catch_max_height and _gap(positions[i], p) <= f.reach + dt * f.speed:
+			return dt
+		dt += 0.08
+	var last := trajectory.position_at(time + end)
+	return maxf(end, (_gap(positions[i], last) - f.reach) / maxf(f.speed, 0.1))
+
+
+func _best_route(exclude: int) -> int:
+	var best := -1
+	var eta := INF
+	for i in fielders.size():
+		if i == exclude or planting(i) or is_diving(i) or is_jumping(i):
+			continue
+		var arrival := _intercept(i)
+		if arrival < eta:
+			eta = arrival
+			best = i
+	return best
+
+
+func route_target() -> Vector3:
+	if controlled >= 0 and time < _target_times[controlled]:
+		return _targets[controlled]
+	var p := trajectory.position_at(time + 0.25)
+	return Vector3(p.x, 0, p.z)
+
+
+func _send_backup() -> void:
+	if time < _next_read or time < _first_time and dives_missed == 0:
+		return
+	_next_read = time + 0.18
+	var next := _best_route(controlled)
+	if next < 0:
+		return
+	# One rescue route. Release the previous backup to cover his bag.
+	chasers.clear()
+	chasers[next] = true
+	_retarget(next)
+
+
+func _retarget(i: int) -> void:
+	if projection.is_wall_jump:
+		return
+	var arrival := time + _intercept(i)
+	var p := trajectory.position_at(arrival)
+	_targets[i] = Vector3(p.x, 0, p.z)
+	_target_times[i] = arrival
 
 
 func is_secured() -> bool:
@@ -149,6 +244,38 @@ func _step_jump(dt: float) -> void:
 		result.ready_time = projection.ready_time
 
 
+func planting(i: int) -> bool:
+	return i >= 0 and i == plant_index and time < plant_start + PLANT_TIME
+
+
+func _plant(move: Vector2) -> void:
+	plant_index = controlled
+	plant_start = time
+	leap = trajectory.position_at(time + PLANT_PEAK).y > 1.0
+	_stride = Vector3(move.x, 0, -move.y).limit_length(1.0) * fielders[controlled].speed * 0.64
+
+
+func _step_plant(dt: float, ball: Vector3, airborne: bool) -> void:
+	var age := time - plant_start
+	var i := plant_index
+	positions[i] += _stride * dt * maxf(0.0, 1.0 - age / 0.22)
+	var window := absf(age - PLANT_PEAK)
+	if window > 0.11:
+		return
+	var lift := 1.0 - pow(window / 0.11, 2)
+	if leap:
+		if not airborne or ball.y < 1.0 or ball.y > tuning.catch_max_height + EXTRA_HEIGHT * lift:
+			return
+	elif ball.y > 1.0:
+		return
+	var reach := fielders[i].reach + (0.25 if leap else 0.95) * lift
+	if _gap(positions[i], ball) <= reach:
+		_secure(i, ball, airborne, false)
+		result.is_leap = leap
+		result.is_block = not leap
+		result.ready_time = maxf(result.ready_time, plant_start + (PLANT_TIME if leap else 0.31))
+
+
 func sprinting(i: int) -> bool:
 	return i >= 0 and i == controlled and i == _sprinter and not is_secured()
 
@@ -160,7 +287,7 @@ func bursting(i: int) -> bool:
 ## A sharp cut ends the burst. Releasing sprint immediately restores
 ## normal handling. Switching or feathering the button cannot refill it.
 func _sprint_step(dt: float, move: Vector2, held: bool) -> void:
-	if not held or controlled < 0 or move.length_squared() < 0.25 or is_diving(controlled) or is_jumping(controlled):
+	if not held or controlled < 0 or move.length_squared() < 0.25 or is_diving(controlled) or is_jumping(controlled) or planting(controlled):
 		_sprinter = -1
 		_burst_left = 0.0
 		_sprint_rest += dt
@@ -183,7 +310,9 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 	if result != null or wall_missed:
 		return
 	# Judge a tap against the position and clock at the start of this step.
-	if jump and jump_in_range():
+	if jump and not projection.is_wall_jump and controlled >= 0 and not is_diving(controlled) and not planting(controlled):
+		_plant(move)
+	elif jump and jump_in_range():
 		jump_on_time = jump_ready()
 		jump_started = time
 		jump_index = controlled
@@ -195,22 +324,15 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 	time += dt
 	var ball := trajectory.position_at(time)
 	var airborne := FieldingResolver.on_fly(trajectory, time)
-	# A ball still loose on the ground a moment after it should have been
-	# fielded: the nearest teammate goes and gets it (a backup, never a
-	# stall).
-	if not airborne and not _backup_sent and time > _first_time + LOOSE_BALL_DELAY:
-		_backup_sent = true
-		var near := -1
-		var near_gap := INF
-		for i in fielders.size():
-			if i != controlled and not chasers.has(i) and _gap(positions[i], ball) < near_gap:
-				near = i
-				near_gap = _gap(positions[i], ball)
-		if near >= 0:
-			chasers[near] = true
-			_target_times[near] = 0.0
+	if not airborne and controlled >= 0:
+		_send_backup()
 	for i in fielders.size():
 		var f := fielders[i]
+		if planting(i):
+			_step_plant(dt, ball, airborne)
+			if is_secured():
+				return
+			continue
 		if is_jumping(i):
 			_step_jump(dt)
 			if is_secured():
@@ -232,11 +354,13 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 			if dir.length() > 1.0:
 				dir = dir.normalized()
 			positions[i] = _inside_wall(positions[i] + dir * speed * dt)
-		elif human or (time > f.reaction and chasers.has(i)):
+		elif human or (time > (f.reaction * 0.48 if controlled >= 0 else f.reaction) and chasers.has(i)):
 			# Rookie with the stick released follows the same intercept as a
 			# teammate. Once that moment has passed, chase the loose ball.
 			var goal := _targets[i] if time < _target_times[i] else Vector3(ball.x, 0.0, ball.z)
 			positions[i] = positions[i].move_toward(goal, speed * dt)
+		elif controlled >= 0 and time > f.reaction * 0.48 and support.has(i):
+			positions[i] = positions[i].move_toward(support[i], speed * dt)
 		elif time > f.reaction:
 			# Not his ball: a few ready steps toward the play, then hold.
 			var ready := f.start.move_toward(Vector3(ball.x, 0.0, ball.z), READY_STEPS)
@@ -251,10 +375,14 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 	var best := -1
 	var best_gap := INF
 	for i in fielders.size():
-		if is_diving(i) or is_jumping(i):
+		if planting(i) or is_diving(i) or is_jumping(i):
 			continue
 		if airborne and controlled >= 0 and i != controlled:
-			continue
+			# No poaching a reachable catch or substituting for a wall jump.
+			if projection.is_wall_jump or not chasers.has(i):
+				continue
+			if not planting(controlled) and not is_diving(controlled) and _gap(positions[controlled], ball) <= fielders[controlled].reach + 0.45:
+				continue
 		var gap := _gap(positions[i], ball)
 		var reach := fielders[i].reach + (tuning.assist_reach_bonus if assist and i == controlled else 0.0)
 		if gap <= reach and gap < best_gap:
@@ -266,48 +394,39 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 		_secure(_nearest(ball), ball, false, false)  # safety net: never stall a play
 
 
-## Hands control to the fielder (other than the current one) nearest the ball.
+## Select the next reachable play instead of the nearest body at this instant.
 func switch_to_nearest() -> void:
-	if is_jumping(controlled) and time < projection.secure_time:
-		return  # stick with the attempt through contact
-	var ball := trajectory.position_at(time)
-	var best := -1
-	var best_gap := INF
-	for i in fielders.size():
-		if i == controlled or is_diving(i) or is_jumping(i):
-			continue
-		var gap := _gap(positions[i], ball)
-		if gap < best_gap:
-			best = i
-			best_gap = gap
+	if planting(controlled) or (is_jumping(controlled) and time < projection.secure_time):
+		return
+	var best := _best_route(controlled)
 	if best >= 0:
 		_last_sprinter = -1
 		controlled = best
+		_retarget(best)
+		_handoff_until = time + 0.45
 
 
-## A ball on the ground that has got past the human's fielder hands control
-## to a teammate who is much closer to it (a grounder through the infield).
 func _auto_switch(ball: Vector3) -> void:
-	if controlled < 0 or time < switch_after or is_diving(controlled) or is_jumping(controlled):
+	if controlled < 0 or time < maxf(switch_after, _handoff_until) or is_jumping(controlled) or planting(controlled):
 		return
-	# A grounder crosses the catcher and pitcher on the way to the
-	# infielder. Give the projected fielder his chance before switching.
-	if controlled == projection.fielder_index and time < _first_time:
+	if is_diving(controlled) and not _dives[controlled].missed:
 		return
-	var mine := _gap(positions[controlled], ball)
-	if mine < tuning.auto_switch_min_gap:
+	if controlled == projection.fielder_index and time < _first_time and not is_diving(controlled):
 		return
-	var best := controlled
-	var best_gap := mine * tuning.auto_switch_ratio
-	for i in fielders.size():
-		var gap := _gap(positions[i], ball)
-		if i != controlled and not is_diving(i) and not is_jumping(i) and gap < best_gap:
-			best = i
-			best_gap = gap
-	if best != controlled:
+	if _gap(positions[controlled], ball) < tuning.auto_switch_min_gap:
+		return
+	_handoff_until = time + 0.10
+	var best := _best_route(controlled)
+	if best < 0:
+		return
+	var mine := _intercept(controlled)
+	var other := _intercept(best)
+	if other + 0.28 < mine and other < mine * tuning.auto_switch_ratio:
 		_last_sprinter = -1
 		controlled = best
+		_retarget(best)
 		auto_switches += 1
+		_handoff_until = time + 0.42
 
 
 ## Includes recovery. The view uses this to show an actual dive, including a miss.

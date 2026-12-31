@@ -105,6 +105,19 @@ func release(at: Vector3, color: Color, strength: float) -> void:
 		_tint(fx, color.lightened(0.5), color)
 
 
+## Reuse the warmed release burst at field-camera scale. Keep the
+## effect behind a power throw so the white tracking cue stays visible.
+func field_spark(at: Vector3, color: Color) -> void:
+	if reduce_flashes:
+		return
+	if WebProfile.enabled():
+		_burst(at, WebBurst.Kind.PITCH, color, 0.98, 0.18)
+		return
+	var spark := _spawn(RELEASE, at, 0.38)
+	if spark != null:
+		_tint(spark, Color.WHITE, color)
+
+
 ## Strike three into the mitt at `at`: a slash and a ring in `color` (the
 ## pitching club's) over white.
 func strikeout(at: Vector3, color: Color) -> void:

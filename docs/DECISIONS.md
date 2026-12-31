@@ -3120,3 +3120,22 @@ still uses its sculpted helmet.
 
 [Front, side and rear fit on the player rig](motion/helmet.png).
 Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwear_fit.gd -- helmet.png --web-playtest helmet-only`.
+
+## Live defense and Fielding Practice
+
+* Cut to the field on defensive contact. The spring follows the actual
+  selected fielder and ball. The route points to the predicted pickup,
+  which can move after a miss. Hitter-side timing and replay cameras stay separate.
+* Compare time to a reachable sample when switching. Allow a second
+  chaser to save a fly outside the player's reach. Reassign one backup
+  after a miss and give the rest base, cutoff and backup routes.
+* Keep direct throws immediate. A modifier adds a timed power release or
+  a short planted catch. Use the existing glove and jump animation clips,
+  the warmed Binbun hit effect and the browser burst fallback. Reduce
+  flashes still suppresses the burst.
+* Run practice through the normal live play and runner rules. A separate
+  seeded contact generator and error stream let the player retry without
+  moving exhibition RNG. Session scores reset on a new matchup. Target
+  infield drills to a playable infielder before contact. Keep the catcher
+  on an imminent tag unless the human redirects the throw or the defense
+  has a chance at an inning-ending force.

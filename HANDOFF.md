@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 355 headless tests.
+(`presentation/`, `ui/`, `app/`). 363 headless tests.
 
 ### Browser playtest
 
@@ -289,8 +289,20 @@ More tools added 2026-11-02..04:
   `godot --headless --fixed-fps 60 -s res://tools/dive_check.gd -- --web-playtest --seed=3575`.
   Rebuild local web actors after changing clips with
   `godot --headless -s res://tools/bake_web_actors.gd`. An old cache lacks KneeThrow.
+- [x] **[Fielding Practice](README.md#fielding-practice) and live defense.**
+  E / RB or the matchup header opens five drills with mixed rotation, exact
+  retries and session results. Human defense uses early coverage, route-based
+  switching and an immediate tracking camera. Q + Shift blocks or leaps.
+  Q + Space charges a throw. The original dive and wall shortcuts remain.
+  Run `godot --headless --fixed-fps 60 -s res://tools/practice_check.gd -- --web-playtest --seed=3575`
+  and `python3 tools/web/benchmark.py build/web --practice --seed 3575`.
+  For a balance baseline, run `godot --headless -s res://tools/practice_sweep.gd`.
+  Across 18 parks with projected pickups, clean power releases and errors off,
+  90/90 each of grounders, double plays and tags converted. Gap shots held
+  63/90 hitters to a single or less. All 90 wall feeds were reachable. Actual
+  player success rates and controller feel still need human playtesting.
 - [ ] **P2 · Fielding feel.** Playtest sprint → dive → timed throw, missed dives,
-  relays and deep hits with keyboard and controller. Check whether triples
+  relays, late power releases, planted stops and deep hits with keyboard and controller. Check whether triples
   and scoring are now too scarce before changing any speeds.
 - [x] **Arcade defense** shipped to game main at `ba6ccdf`. All 344 tests passed,
   including steals and pickoffs. Browser export and wall drill passed locally.

@@ -57,6 +57,9 @@ var _detail: Label
 ## The callout's panel, off to the right under the little field, out of
 ## the view of the pitch and the play.
 var _callout_box: PanelContainer
+const PracticeBoard := preload("res://ui/hud/practice_board.gd")
+var practice_board: PracticeBoard
+var power_meter: PowerMeter
 var _prompt: RichTextLabel
 var _prompt_text := ""
 var _callout_timer := 0.0
@@ -201,7 +204,18 @@ func _ready() -> void:
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail.custom_minimum_size.x = 360.0
 	_callout_box.modulate.a = 0.0
+	power_meter = PowerMeter.new()
+	add_child(power_meter)
+	power_meter.hide()
+	power_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	power_meter.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	power_meter.position = Vector2(size.x * 0.5 - 170, size.y - 169)
+	practice_board = PracticeBoard.new()
+	add_child(practice_board)
+	practice_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	practice_board.z_index = 5
 	_prompt = RichTextLabel.new()
+	_prompt.z_index = 6
 	_prompt.bbcode_enabled = true
 	_prompt.fit_content = true
 	_prompt.scroll_active = false
@@ -1081,6 +1095,21 @@ func _label(parent: Node, font_size: int) -> Label:
 
 ## A club's badge: its colors and initial (or a letter / number), round,
 ## or a shield (`shield`) on the title cards.
+class PowerMeter extends Control:
+	var charge := 0.0
+
+	func _draw() -> void:
+		var grade := LivePlay.release_grade(charge)
+		var ink := Color("ff8560") if grade == "late" else MatchHud.GOLD
+		var label := "LATE" if grade == "late" else ("RELEASE!" if grade == "clean" else "POWER   /   RELEASE ON GOLD")
+		MenuStyle.draw_panel(self, Rect2(0, 0, 340, 68), MenuStyle.NAVY, ink, 2, 0.10, false)
+		draw_string(MenuStyle.HEAD_FONT, Vector2(0, 30), label, HORIZONTAL_ALIGNMENT_CENTER, 340, 26, Color.WHITE)
+		var scale_x := 294.0 / LivePlay.POWER_LIMIT
+		draw_rect(Rect2(23, 40, 294, 12), Color("466089"))
+		draw_rect(Rect2(23 + scale_x * LivePlay.POWER_OPEN, 40, scale_x * (LivePlay.POWER_CLOSE - LivePlay.POWER_OPEN), 12), MatchHud.GOLD)
+		draw_rect(Rect2(20 + scale_x * charge, 35, 6, 22), Color.WHITE)
+
+
 class Badge extends Control:
 	var fill := Color(0.3, 0.3, 0.35)
 	var ring := Color.WHITE
@@ -1280,6 +1309,7 @@ class ScoreBug extends Control:
 ## the foot. The selected line (club or venue) is rimmed in gold with
 ## arrows: left and right change it.
 class MatchupCard extends Control:
+	const PRACTICE := Rect2(362, 2, 286, 42)
 	const SIZE := Vector2(1040, 628)
 	var stage := 0
 	var info := {}
@@ -1297,6 +1327,8 @@ class MatchupCard extends Control:
 		return Rect2(SIZE.x * 0.5 + (index - count * 0.5) * pitch, 634, pitch, 70)
 
 	func hit(point: Vector2) -> Vector2i:
+		if PRACTICE.has_point(point):
+			return Vector2i(3, 0)
 		var clubs: Array = info.get("clubs", [])
 		for i in clubs.size():
 			if slot(i, clubs.size()).has_point(point):
@@ -1334,6 +1366,9 @@ class MatchupCard extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		MatchHud.draw_hud_panel(self, r, MatchHud.PANEL, MatchHud.GOLD, 46.0, true, 22.0)
 		MenuStyle.draw_text(self, Vector2(42, 4), "EXHIBITION", head, 36, MatchHud.NAVY, false)
+		if stage == 0:
+			MenuStyle.draw_panel(self, PRACTICE, MenuStyle.BLUE, MatchHud.NAVY, 1, 0.16, false)
+			_center(PRACTICE, "FIELDING PRACTICE", head, 29, Color.WHITE)
 		var rules: String = info.get("rules", "")
 		MenuStyle.draw_text(self, Vector2(size.x - 52 - MenuStyle.text_width(rules, head, 28), 9), rules, head, 28, MatchHud.NAVY, false)
 		if stage > 0:

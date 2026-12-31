@@ -169,9 +169,10 @@ extends Resource
 @export var dive_recovery: float = 0.4
 @export var catch_max_height: float = 2.6
 ## Control passes to a teammate on a ball on the ground once the human's
-## fielder is this far from it and the teammate is within this share of that.
+## fielder is this far away and a teammate can intercept it in this share
+## of the current fielder's estimated time.
 @export var auto_switch_min_gap: float = 8.0
-@export var auto_switch_ratio: float = 0.5
+@export var auto_switch_ratio: float = 0.80
 @export var throw_release_time: float = 0.29
 @export var throw_speed: float = 39.0
 ## Steals and pickoffs are timed against a lead, jump and pitch delivery.

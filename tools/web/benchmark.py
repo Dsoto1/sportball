@@ -237,6 +237,39 @@ async def play(page, url, shots, report, verbose, scale=0.0):
     matchup = await phase("pregame")
     report["play_to_pregame_ms"] = round(matchup - click)
     await shot("matchup")
+    if report.get("practice"):
+        async def settle():
+            await page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+
+        await press(790, 142)  # Fielding practice on the matchup header.
+        await settle()
+        await shot("practice")
+        await press(1110, 282)  # Ground balls
+        await phase("ball_in_play")
+        await settle()
+        await shot("ready")
+        await page.keyboard.press("Space")
+        await settle()
+        await page.keyboard.press("1")
+        await phase("outcome")
+        await page.keyboard.press("j")
+        await phase("pregame")
+        await settle()
+        await shot("result")
+        await page.keyboard.press("q")  # Retry the exact ball.
+        await phase("ball_in_play")
+        await settle()
+        await page.keyboard.press("f")  # Leave before the first step.
+        await phase("pregame")
+        await settle()
+        await page.keyboard.press("f")
+        await settle()
+        await page.keyboard.press("k")
+        await phase("pre_pitch")
+        if len(report["plays"]) != 1 or report.get("park_builds") != 1:
+            raise RuntimeError("Expected one completed rep and no park reload")
+        report.pop("waiting_for")
+        return
     if report.get("selectors"):
         # Cycle each club forward and back. The app maps a left click to
         # contact too, so every click must return to pregame without loading.
@@ -397,8 +430,11 @@ def main():
     parser.add_argument("--innings", type=int, choices=range(1, 4), help="Drive consecutive innings with the contact bot")
     parser.add_argument("--wall-catch", action="store_true", help="Trigger a timed jump in each drill")
     parser.add_argument("--profile", action="store_true", help="Log diagnostic Godot frame costs separately")
+    parser.add_argument("--practice", action="store_true", help="Play a grounder, retry and return to exhibition")
     parser.add_argument("--selectors", action="store_true", help="Click both team selectors, then play as Home")
     args = parser.parse_args()
+    if args.practice and (args.contact or args.innings or args.wall_catch or args.selectors):
+        parser.error("Use --practice on its own")
     if args.innings:
         args.contact = True
         if args.timeout == 180:
@@ -418,7 +454,7 @@ def main():
         "seed": 3575 if (args.contact or args.wall_catch or args.profile) and args.seed is None else args.seed,
         "wall": args.wall_catch, "wall_catches": 0, "profile": args.profile,
         "quality": args.quality, "innings": args.innings, "scales": [], "plays": [],
-        "contact_run": args.contact, "selectors": args.selectors,
+        "contact_run": args.contact, "selectors": args.selectors, "practice": args.practice,
         "phases_ms": [],
         "errors": [],
         "warnings": [],

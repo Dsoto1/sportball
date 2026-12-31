@@ -82,7 +82,14 @@ var _intercept_marker: MeshInstance3D
 var _pitch_marker: MeshInstance3D
 var _control_ring: MeshInstance3D
 var _ring_speed := 0
+var _last_power_leg := -1
+var _last_plant := -INF
+var _last_dive := -INF
+var _glove_spark := false
 var _landing_hint: MeshInstance3D
+var _chasing := false
+var _chase_feet := Vector3.ZERO
+var _chase_distance := 21.0
 var _field_focus := Vector3(0.0, 0.0, -42.0)
 ## What the field camera actually aims at: the focus eased in with a
 ## critically damped spring, so a jump in the focus (a throw caught, the
@@ -321,6 +328,11 @@ func setup(p_tuning: BaseballTuning) -> void:
 
 
 const CAMERA_FOV := {CameraMode.BAT: 42.0, CameraMode.PITCH: 23.0, CameraMode.FIELD: 55.0, CameraMode.FLIGHT: 50.0}
+
+
+func cut_to_defense() -> void:
+	set_camera_mode(CameraMode.FIELD)
+	_cut_now = true
 
 
 func set_camera_mode(mode: CameraMode) -> void:
@@ -664,6 +676,11 @@ func reset_for_pitch(state: MatchState) -> void:
 	_control_ring.visible = false
 	_landing_hint.visible = false
 	_throw_target.visible = false
+	_chasing = false
+	_last_power_leg = -1
+	_last_plant = -INF
+	_last_dive = -INF
+	_glove_spark = false
 	_field_focus = Vector3(0.0, 0.0, -42.0)
 	_focus_eased = _field_focus
 	_focus_speed = Vector3.ZERO
@@ -900,6 +917,8 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 			bench_audio_us = Time.get_ticks_usec() - audio_start
 		fx.contact(_contact_spot(location), tier, _batting_color)
 	_contact_tier = tier
+	if _camera_mode == CameraMode.FIELD:
+		return
 	if tier < ContactFeedback.Tier.SOLID:
 		return
 	# The swoosh lights up on a barreled ball.
@@ -1076,6 +1095,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 	if _camera_mode == CameraMode.FLIGHT and _flight == bip.trajectory:
 		step_flight(t)
 	_update_shadow()
+	_chasing = false
 	var over_wall := live != null and live.wall_missed
 	_control_ring.visible = live != null and not live.is_secured() and not over_wall and live.controlled >= 0
 	# Keep the same mesh and material across changes of speed and possession.
@@ -1088,7 +1108,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 		paint.albedo_color = Color(1.0, 0.85, 0.2) if pace == 0 else Color(0.15, 1.0, 0.95)
 		_control_ring.scale = Vector3.ONE * (1.35 if pace == 2 else 1.1)
 	# Gameplay aid for the human fielder: where a fly ball will come down.
-	_landing_hint.visible = live != null and not live.is_secured() and not wall and bip.trajectory.is_airborne_at(t)
+	_landing_hint.visible = live != null and not live.is_secured() and not wall and bip.trajectory.is_airborne_at(t) and live.controlled < 0
 	_landing_hint.position = bip.trajectory.landing_point + Vector3.UP * 0.06
 	var cutoff := -1
 	if play != null and play.cutoff_active:
@@ -1200,9 +1220,38 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 				fielder.set_tag_visible(fielder.position.distance_to(target) > 6.0)
 			for runner: ActorView in _runners.values():
 				runner.set_tag_visible(runner.position.distance_to(target) > 6.0)
+		if live != null:
+			_field_effects(play, live)
 		track_field_ball(play.time, FieldBallCue.tracks(play), play.legs.size())
+		if not wall and live != null and not live.is_secured() and live.controlled >= 0:
+			var feet := live.positions[live.controlled]
+			_chasing = true
+			_chase_feet = feet
+			if not live.is_diving(live.controlled) and not live.planting(live.controlled):
+				_field_ball_cue.guide(feet, live.route_target(), live.fielders[live.controlled].reach)
 	else:
 		clear_field_ball()
+
+
+func _field_effects(play: LivePlay, live: LiveFielding) -> void:
+	var i := live.controlled
+	if i < 0:
+		return
+	if live.plant_start > _last_plant:
+		_last_plant = live.plant_start
+		fx.dust(live.positions[live.plant_index], 0.5)
+	if live.dive_start(i) > _last_dive:
+		_last_dive = live.dive_start(i)
+		fx.dust(live.positions[i], 0.7)
+	if live.is_secured() and not _glove_spark:
+		_glove_spark = true
+		var f := live.result
+		if (f.is_leap or f.is_block or f.manual_dive) and not play.is_bobbling():
+			fx.field_spark(_fielders[f.fielder_index].glove_position(), Color("61ead7"))
+	if play.ball == LivePlay.Ball.FLIGHT and play.legs.size() != _last_power_leg and play.time >= play.flight.release:
+		_last_power_leg = play.legs.size()
+		if play.flight.get("power", "") == "clean":
+			fx.field_spark(play.flight.from + Vector3.UP * 1.5, Color("ffd461"))
 
 
 func record_field_frame(t: float, play: LivePlay) -> void:
@@ -1367,6 +1416,17 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
 		var moved: float = step.length() / delta
+		if live != null and i == live.plant_index and now < live.plant_start + LiveFielding.PLANT_TIME and i != thrower:
+			var age := now - live.plant_start
+			actor.turn_toward(actor.position + Vector3.BACK, delta, ActorView.TURN_RATE * 2.0)
+			if live.leap:
+				var progress := BaseballMoves.WALL_CATCH * age / LiveFielding.PLANT_PEAK
+				if age > LiveFielding.PLANT_PEAK:
+					progress = lerpf(BaseballMoves.WALL_CATCH, 1.0, inverse_lerp(LiveFielding.PLANT_PEAK, LiveFielding.PLANT_TIME, age))
+				actor.wall_jump(delta, progress, Vector3.UP * (tuning.catch_max_height + LiveFielding.EXTRA_HEIGHT))
+			else:
+				actor.animate(ActorView.Pose.SCOOP, delta, 0.0, false, 0.0, PlayAnimator.glove_clock(ActorView.Pose.SCOOP, age - LiveFielding.PLANT_PEAK))
+			continue
 		if i == jumper and jump >= 0.0:
 			var projection := play.projection
 			var outward := projection.secure_point.normalized()
@@ -1401,10 +1461,18 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			actor.turn_toward(actor.position + step.normalized(), delta, ActorView.TURN_RATE * 1.6)
 		elif i != holder:
 			actor.turn_toward(_ball.position, delta)
-		# A human can change course, miss a dive or let a teammate take it.
-		# Don't act out the projected catch while the ball is still loose.
+		# Open the glove on the last stride only if the actual route
+		# is converging on a reachable ball. A wrong read stays a run.
 		var catch_pose := -1
 		var clip_time := -1.0
+		if live != null and not live.is_secured() and not diver and not live.projection.is_wall_jump and (i == live.controlled or live.chasers.has(i)):
+			var future := live.trajectory.position_at(now + 0.10)
+			var gap := Vector3(future.x, 0, future.z).distance_to(actor.position)
+			if gap < live.fielders[i].reach + 0.65 and future.y <= tuning.catch_max_height:
+				catch_pose = ActorView.Pose.CATCH_HIGH if future.y > PlayAnimator.HIGH_CATCH else ActorView.Pose.CATCH
+				if future.y < PlayAnimator.LOW_CATCH and not FieldingResolver.on_fly(live.trajectory, now + 0.10):
+					catch_pose = ActorView.Pose.SCOOP
+				clip_time = PlayAnimator.glove_clock(catch_pose, -0.10 * clampf(gap / 2.0, 0.0, 1.0))
 		if live == null or live.is_secured():
 			if fielding != null and i == fielding.fielder_index:
 				catch_pose = PlayAnimator.catch_pose(now, fielding)
@@ -1598,13 +1666,20 @@ func _process(delta: float) -> void:
 		_ease_focus(_rundown_focus if _rundown_zoom else _field_focus, delta)
 		var focus := _focus_eased
 		var flat := Vector3(focus.x, 0.0, focus.z)
-		if _rundown_zoom:
-			goal *= 0.45
+		if _chasing:
+			# Pull back immediately for a hard liner. Ease back in for the
+			# catch. The focus spring already smooths position and direction.
+			var axis := goal.normalized()
+			var needed := maxf(21.0, _fit_distance(_ball.position - focus, axis))
+			needed = maxf(needed, _fit_distance(_chase_feet - focus, axis))
+			_chase_distance = needed if _cut_now else maxf(needed, lerpf(_chase_distance, needed, weight))
+			target = focus
+			goal = focus + axis * _chase_distance
+			weight = 1.0
 		else:
-			# Pull back as the play goes deep.
-			goal *= lerpf(0.9, 1.15, clampf(flat.length() / 100.0, 0.0, 1.0))
-		goal += flat
-		target += flat + Vector3.UP * clampf(focus.y, 0.0, 30.0) * 0.6
+			goal *= 0.45 if _rundown_zoom else lerpf(0.9, 1.15, clampf(flat.length() / 100.0, 0.0, 1.0))
+			goal += flat
+			target += flat + Vector3.UP * clampf(focus.y, 0.0, 30.0) * 0.6
 	if _cut_now:
 		_cut_now = false
 		weight = 1.0
@@ -1618,10 +1693,17 @@ func _process(delta: float) -> void:
 	_camera.look_at(_camera.position + look, Vector3.UP)
 
 
+## Perspective fit for the field camera, allowing room for the scorebug
+## and prompts within its 55 degree vertical field of view.
+static func _fit_distance(offset: Vector3, axis: Vector3) -> float:
+	var up := axis.cross(Vector3.RIGHT)
+	return offset.dot(axis) + maxf(absf(offset.dot(up)) / 0.345, absf(offset.x) / 0.69)
+
+
 ## Moves the eased focus toward `goal` (a smooth-damp spring: no
 ## overshoot, settles in about FOCUS_EASE seconds).
 func _ease_focus(goal: Vector3, delta: float) -> void:
-	var omega := 2.0 / FOCUS_EASE
+	var omega := 2.0 / (0.14 if _chasing else FOCUS_EASE)
 	var x := omega * delta
 	var decay := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
 	var change := _focus_eased - goal

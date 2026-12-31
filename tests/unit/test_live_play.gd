@@ -426,3 +426,45 @@ func test_queued_throw_distinguishes_auto_from_no_throw() -> void:
 	check_eq(play.queued_throw_base(), 1, "explicit base replaces auto")
 	_step_until(play, 1.1)
 	check_eq(play.queued_throw_base(), -1, "direct throw consumed its order")
+
+
+func test_charged_throw_changes_only_the_ordered_leg() -> void:
+	var baseline := 0.0
+	for grade in ["", "clean", "late"]:
+		var play := _play(_bases(), 0, _fielded(Vector3(-10, 0, -28), 0.30))
+		play.human_defense = true
+		play.step(tuning().sim_step, {"throw": 1, "power": grade})
+		_step_until(play, 0.4)
+		var leg := play.legs[0]
+		var duration: float = leg.arrival - leg.release
+		if grade == "":
+			baseline = duration
+		var multiplier := 1.20 if grade == "clean" else (1.08 if grade == "late" else 1.0)
+		check_near(duration * multiplier, baseline, 0.00001, grade)
+		check_eq(leg.get("power", ""), grade)
+		check_eq(play._pending_power, "", "no charge on a later relay")
+	check_eq(LivePlay.release_grade(0.15), "")
+	check_eq(LivePlay.release_grade(0.28), "clean")
+	check_eq(LivePlay.release_grade(0.48), "late")
+
+
+func test_read_a_turn_before_throwing_to_first() -> void:
+	var pick := Vector3(13, 0, -25)
+	var early := _play(_bases(&"r1"), 0, _fielded(pick, 0.80))
+	var outcome := _run(early)
+	check_eq(outcome.throws[0].base, 2, "force at second keeps the turn alive")
+	check_eq(outcome.outs.size(), 2)
+	var late := _play(_bases(&"r1"), 2, _fielded(pick, 0.80))
+	var last := _run(late)
+	check_eq(last.outs[0].base, 1, "nearest force ends the frame")
+
+
+func test_catcher_keeps_the_tag_on_an_early_throw_home() -> void:
+	var play := _play(_bases(&"", &"", &"r3"), 1, _fielded(Vector3(-6, 0, -29), 0.9))
+	play.human_defense = true
+	var dt := tuning().sim_play_step
+	play.step(dt, {"throw": 4, "power": "clean"}, {"advance": true, "base": 3})
+	_step_until(play, 6.0)
+	check_eq(play.legs[0].base, 4)
+	check_eq(play.outs[0].base, 4, "hold for the tag before any throw to first")
+	check_eq(play.outs[0].kind, PlayOutcome.OUT_TAG)

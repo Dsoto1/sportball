@@ -5,12 +5,16 @@ extends Node2D
 
 const INK := Color("101934")
 const GOLD := Color("ffd662")
-const RADIUS := 5.0  # At the game's 1600 x 900 design size.
+const RADIUS := 6.8  # At the game's 1600 x 900 design size.
 const TRAIL_SECONDS := 0.085
 const MAX_LENGTH := 54.0
 
 var _times: Array[float] = []
 var _points: Array[Vector3] = []
+var _guide := false
+var _feet: Vector3
+var _target: Vector3
+var _reach: float
 var _leg := 0
 var _world_radius := 0.0
 
@@ -27,6 +31,7 @@ static func tracks(play: LivePlay) -> bool:
 
 
 func clear() -> void:
+	_guide = false
 	visible = false
 	_times.clear()
 	_points.clear()
@@ -35,6 +40,7 @@ func clear() -> void:
 ## An earlier timestamp means a replay or a new play. Each new throw
 ## begins at the hand, even if the receiver relayed it in one frame.
 func track(t: float, point: Vector3, world_radius: float, leg: int) -> void:
+	_guide = false
 	if _leg != leg or (not _times.is_empty() and t < _times.back()):
 		clear()
 	while not _times.is_empty() and t - _times[0] > TRAIL_SECONDS:
@@ -51,6 +57,38 @@ func track(t: float, point: Vector3, world_radius: float, leg: int) -> void:
 	queue_redraw()
 
 
+## Reproject the chase line every frame so the arrow stays on the grass.
+func guide(feet: Vector3, target: Vector3, reach: float) -> void:
+	_guide = true
+	_feet = feet
+	_target = target
+	_reach = reach
+
+
+func _draw_guide(camera: Camera3D) -> void:
+	if camera.is_position_behind(_target) or camera.is_position_behind(_feet):
+		return
+	var at := camera.unproject_position(_feet)
+	var to := camera.unproject_position(_target)
+	var distance := at.distance_to(to)
+	var set_feet := _feet.distance_to(_target) <= _reach
+	var color := Color("62ffbd") if set_feet else GOLD
+	if distance > 56:
+		var axis := at.direction_to(to)
+		var wing := axis.orthogonal() * 8
+		var tip := at + axis * 42
+		var tail := tip - axis * 11
+		for k in mini(18, int((distance - 58) / 18)):
+			draw_circle(tip + axis * (14 + k * 18), 2.6, Color(color, 0.82), true, -1, true)
+		var chevron := PackedVector2Array([tail + wing, tip, tail - wing])
+		draw_polyline(chevron, INK, 8, true)
+		draw_polyline(chevron, color, 4, true)
+	draw_set_transform(to, 0.0, Vector2(1.0, 0.55))
+	draw_arc(Vector2.ZERO, 19, 0, TAU, 32, INK, 7, true)
+	draw_arc(Vector2.ZERO, 19, 0, TAU, 32, color, 4, true)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
 	if _points.is_empty():
 		return
@@ -58,6 +96,8 @@ func _draw() -> void:
 	var ball := _points[-1]
 	if camera == null or camera.is_position_behind(ball):
 		return
+	if _guide:
+		_draw_guide(camera)
 	var p := camera.unproject_position(ball)
 	var edge := ball + camera.global_basis.x * _world_radius
 	var actual := p.distance_to(camera.unproject_position(edge))

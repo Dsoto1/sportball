@@ -13,6 +13,8 @@ var secure_point: Vector3 = Vector3.ZERO
 var catch_height: float = 0.0
 var caught_in_air: bool = false
 var is_dive: bool = false
+var is_block := false
+var is_leap := false
 ## Intercept at the fence, before a homer clears it or a wall ball rebounds.
 var is_wall_jump: bool = false
 ## A player intercepted the ball with the dive's timed, aimed glove.

@@ -39,7 +39,7 @@ club, the home club, and the venue (the home club's park unless you change
 it). Click the arrows under either club or pick a crest in the strip to change
 the highlighted side. Click a club already in the matchup to focus its side. Choose
 **Play as Away** (J / A) to bat first or **Play as Home** (K / right-click / X)
-to field first. In the browser you can cycle clubs before the stadium loads. Press Q / LB on this card to try
+to field first. In the browser you can cycle clubs before the stadium loads. Click **Fielding Practice** or press E / RB for the [five drills](#fielding-practice). Press Q / LB on this card to try
 the [wall catch drill](#wall-catches-and-home-run-robberies). Tab /
 Back switches sides mid-game.
 
@@ -68,7 +68,10 @@ fast runners beat out grounders, good gloves bobble less.
 | Jump at the wall on gold | Hold Q and tap Shift or L | Hold LB and tap RT |
 | Practice a diving stop on the matchup card | F | LT |
 | Practice a wall catch on the matchup card | Q | LB |
-| Switch to fielder nearest the ball | F | LT |
+| Fielding Practice on the matchup card | E | RB |
+| Switch to the next defender with the best route | F | LT |
+| Block a grounder or leap for a liner | Q + Shift | LB + RT |
+| Power throw | Hold Q + Space, release Space on gold | Hold LB + RB, release RB on gold |
 | Throw: hold toward the base (→ 1st, ↑ 2nd, ← 3rd, ↓ home) and press throw | WASD + Space, J or left click | Left stick + RB |
 | ...no direction: throw to the best play | Space, J or left click | RB |
 | ...or throw straight to 1st / 2nd / 3rd / home | 1 / 2 / 3 / 4 | B / Y / X / A |
@@ -197,9 +200,14 @@ follows the throw in progress. The dashed line shows your next throw.
 
 On defense, Rookie assist also makes your fielder a little quicker with
 more reach, and if you let go of the stick he runs to the ball himself.
-If a grounder gets past your fielder, control jumps to the teammate
-closest to it. You steer the fielder who can reach the ball first; a white
-ring marks where a fly ball will land. To throw, point WASD (or the stick)
+The field camera cuts on contact. A dotted line points to the projected
+intercept. The gold target turns green when you get within glove reach.
+Watch the ball too. A short hop or a missed dive can change the play.
+Teammates cover bases, line up for a cutoff and back up the chase. If the
+ball gets through, control can pass to a defender with a quicker route.
+F / LT lets you make that switch yourself.
+
+To throw, point WASD (or the stick)
 at the base the way the diamond looks on screen and press Space / J / click
 (RB on a gamepad). A green ring shows which base you are aiming at, and a
 throw with no direction goes to the best play. Throw any time, even before
@@ -221,6 +229,19 @@ or aim across its path for a manual stop. Sprint into the dive for another
 0.65 m of reach. Once you leave your feet, you’re committed. A miss costs
 0.7 seconds of recovery, even if you switch fielders. A clean catch takes
 0.4 seconds to recover. AI divers can still drop a fly.
+
+**Block or leap** with Q + Shift (LB + RT). Tap a fraction of a second
+before the ball arrives. Your player reads the height, plants and either
+drops the glove to stop a hard grounder or reaches above normal catch height.
+The glove peaks after 0.17 seconds. Missing leaves you planted until 0.42
+seconds after the tap. Use the regular dive to cover a bigger gap.
+
+**Power throws** work on a loose ball or with the ball in hand. Hold Q +
+Space (LB + RB), aim and release the throw button on gold. A clean release
+at 0.20–0.38 seconds adds 20% speed to the first leg. Early releases throw
+normally. Late releases add 8% speed and risk a wild throw. At 0.60 seconds
+the throw queues automatically. A direct base button overrides the charge.
+Use a regular tap for an immediate throw.
 
 **Quick throws** reward picking a base before the catch. Aim and throw
 or press a base button early for a 0.22-second transfer. Time it within
@@ -246,6 +267,30 @@ early still gives the defense time to double you off.
 | [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
+
+#### Fielding Practice
+
+From the matchup card choose **Fielding Practice** (E / RB). You take
+the visiting defense. Pick a tile with the mouse or use movement and J / A.
+**Mixed reps** shuffles all five drills once per rotation.
+
+| Drill | Goal | Try this |
+| --- | --- | --- |
+| Ground balls | Beat the batter to first | Sprint across the path and queue first just before pickup. |
+| Gap shots | Allow at most a single | Get behind the ball and aim for second. |
+| Turn two | Get two outs | Throw to second, then queue first in flight. |
+| Throw home | Tag the runner from third | Get the throw to the plate before the slide. |
+| At the wall | Rob a homer | Plant against the wall and time the jump on gold. |
+
+Move to start or press Space / A to let the ball come to you. F / LT backs
+out before contact. Tab / Back ends a rep. After a play, see your streak,
+glove time and first release time from contact. Q / LB repeats the same
+ball with the same random seed. J / A starts a fresh rep. F / LT returns
+to the matchup. Results last for the session and leave your exhibition alone.
+
+| [Practice and scoring](docs/fielding/practice.png) | [Chasing a gap shot](docs/fielding/route.png) |
+| --- | --- |
+| ![Practice result after a double play](docs/fielding/practice.png) | ![Ball trail and the route to the intercept](docs/fielding/route.png) |
 
 #### Deep in the Hole
 
@@ -455,6 +500,7 @@ godot --headless --path . -s res://tools/foot_diagram_data.gd | grep '^{' > feet
 godot --headless --path . -s res://tools/elbow_check.gd -- [lefty] [verbose <style>]   # how close elbows come to the body, per style
 godot --headless --path . -s res://tools/swing_report.gd   # every hitter's swing: style, bat speed, attack angle, direction, tilt
 godot --headless --path . -s res://tools/league_report.gd -- 12 0 1   # round robin standings (slice it: -- 12 <k> 4, then -- merge files)
+godot --headless --fixed-fps 60 -s res://tools/practice_check.gd -- --web-playtest --seed=3575
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/fielding_shots.gd -- /tmp/fielding  # double play and tag at home
 # Append clean or early after /tmp/fielding to compare the no-look relay on the same grounder.
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/wall_shots.gd -- /tmp/wall  # robbery, missed homer and rebound

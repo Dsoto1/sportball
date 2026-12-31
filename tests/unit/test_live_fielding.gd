@@ -237,3 +237,55 @@ func test_no_auto_switch_while_still_close() -> void:
 	var live := LiveFielding.new(traj, s["fielders"], s["projection"], tuning(), _index(&"cf"))
 	_steer_to(live, traj.landing_point)
 	check_eq(live.auto_switches, 0, "a fielder on the ball keeps control")
+
+
+func test_coverage_starts_before_possession() -> void:
+	var s := _setup(36.0, 32.0, -22.0)
+	var live := LiveFielding.new(s.traj, s.fielders, s.projection, tuning(), s.projection.fielder_index)
+	var first := _index(&"1b")
+	var relay := _index(&"ss")
+	var bag := FieldLayout.base_position(FieldLayout.FIRST)
+	check_eq(live.support[first], bag, "first baseman covers")
+	check(live.support[relay].length() > 40, "short goes out for the cutoff")
+	var start := live.positions[first].distance_to(bag)
+	for i in 60:
+		live.step(tuning().sim_step)
+	check(live.positions[first].distance_to(bag) < start, "moving while ball is loose")
+	check(not live.is_secured(), "still airborne")
+
+
+func test_teammate_rescues_beaten_fly_without_taking_a_playable_one() -> void:
+	var s := _setup(36.0, 32.0, -22.0)
+	for beaten in [false, true]:
+		var live := LiveFielding.new(s.traj, s.fielders, s.projection, tuning(), _index(&"lf"))
+		var other := _index(&"cf")
+		live.chasers[other] = true
+		live.time = live.trajectory.first_bounce_time - 0.05
+		var p := live.trajectory.position_at(live.time + tuning().sim_step)
+		p.y = 0.0
+		live.positions[other] = p
+		live.positions[live.controlled] = p + Vector3.RIGHT * (7.0 if beaten else 0.6)
+		live.step(tuning().sim_step)
+		check_eq(live.result.fielder_index, other if beaten else live.controlled, "catch priority")
+
+
+func test_plant_window_handles_high_and_low_catches() -> void:
+	for high in [true, false]:
+		var t := BallTrajectory.new()
+		t.step = 0.4
+		t.first_bounce_time = INF if high else 0.0
+		var height := tuning().catch_max_height + 0.75 if high else 0.10
+		t.points = PackedVector3Array([Vector3(0, height, 0), Vector3(0, height, -16)])
+		t.times = PackedFloat32Array([0.0, 0.4])
+		var f := FielderState.default_defense(tuning())[0]
+		f.start = Vector3(0 if high else f.reach + 0.65, 0, -6.8)
+		for timely in [false, true]:
+			var live := LiveFielding.new(t, [f], FieldingResult.new(), tuning(), 0)
+			live.step(tuning().sim_step, Vector2.ZERO, false, timely)
+			while live.time < 0.32 and not live.is_secured():
+				live.step(tuning().sim_step)
+			check_eq(live.is_secured(), timely, "out of ordinary reach")
+			if timely and live.is_secured():
+				check_eq(live.result.is_leap, high)
+				check_eq(live.result.is_block, not high)
+				check(live.result.ready_time > live.time, "must land before releasing")

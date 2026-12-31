@@ -114,6 +114,10 @@ var is_pickoff := false
 var _went := false
 var _ground_targets := {}
 var _ground_forced := {}
+const POWER_OPEN := 0.20
+const POWER_CLOSE := 0.38
+const POWER_LIMIT := 0.60
+var _pending_power := ""
 var _pending_throw := -1
 var _transfer_tap := INF
 var _pending_no_look := ""
@@ -437,14 +441,23 @@ func secure(f: FieldingResult) -> void:
 		_go_ground()
 
 
-## defense: {throw: base, move: Vector2, no_look: bool} from a human (or {} for AI).
+static func release_grade(held: float) -> String:
+	if held < POWER_OPEN:
+		return ""
+	return "clean" if held <= POWER_CLOSE else "late"
+
+
+## defense: {throw: base, move: Vector2, no_look: bool, charging: bool, power: String} from a human (or {} for AI).
 ## offense: {advance: bool, retreat: bool} from a human (or {} for AI).
 func step(dt: float, defense: Dictionary = {}, offense: Dictionary = {}) -> void:
 	if _done:
 		return
 	# Grade the tap against the ball position the player actually saw,
 	# before this tick can move the throw through the timing window.
+	if human_defense and defense.get("charging", false):
+		_last_human_input = time + dt
 	if human_defense and defense.get("throw", -1) >= AUTO_THROW:
+		_pending_power = defense.get("power", "")
 		_queue_throw(defense["throw"], defense.get("no_look", false))
 		_last_human_input = time + dt
 	time += dt
@@ -727,6 +740,8 @@ func _apply_defense(dt: float, defense: Dictionary) -> void:
 			if knee:
 				busy_until = time
 			action = {"kind": "throw", "base": _pending_throw if _pending_throw > 0 else _best_throw_base()}
+			action["power"] = _pending_power
+			_pending_power = ""
 			action["transfer"] = "knee" if knee else _transfer_grade()
 			_pending_throw = -1
 			_transfer_tap = INF
@@ -736,7 +751,7 @@ func _apply_defense(dt: float, defense: Dictionary) -> void:
 		action = ai_defense_action()
 	match action.get("kind", ""):
 		"throw":
-			_throw(action["base"], action.get("transfer", ""))
+			_throw(action["base"], action.get("transfer", ""), action.get("power", ""))
 		"run":
 			_move_holder(FieldLayout.base_position(action["base"]), dt)
 		"chase":
@@ -753,6 +768,13 @@ func ai_defense_action() -> Dictionary:
 	if ball != Ball.HELD or inning_over():
 		return {}
 	var outs_now := outs_before + outs.size()
+	# A fast throw home can beat the runner by more than the human
+	# decision window. Do not let the fallback throw away the tag.
+	# A manual order always wins, as does a potential third-out force.
+	if outs_now < 2 and holder_cover == HOME_PLATE and _holder_on_bag() == HOME_PLATE:
+		for r in runners:
+			if r.state == State.RUNNING and r.target == HOME_PLATE and runner_eta(r, HOME_PLATE) <= 1.8:
+				return {}
 	var best := {}
 	var best_score := -INF
 	for r in runners:
@@ -777,6 +799,11 @@ func ai_defense_action() -> Dictionary:
 			if margin <= tuning.ai_throw_min_margin:
 				continue
 			var score := margin + b * tuning.ai_throw_lead_runner_bias
+			# Read the second out before committing. A defender already
+			# beside first takes the sure bag. With two outs, take the
+			# quickest force instead of hunting a relay.
+			if b == FieldLayout.SECOND and forced and not appeal and outs_now < 2 and _turn_possible(eta):
+				score += 0.85
 			if b == HOME_PLATE:
 				score += tuning.ai_throw_run_prevention_bias
 			if outs_now == MatchState.OUTS_PER_HALF - 1 and forced:
@@ -806,6 +833,16 @@ func ai_defense_action() -> Dictionary:
 	return {}
 
 
+func _turn_possible(pivot_eta: float) -> bool:
+	if holder_cover != -1 or not legs.is_empty() or is_steal or is_pickoff or _run_time(FieldLayout.FIRST) < 0.4:
+		return false
+	var batter := runner(batter_id)
+	if batter == null or batter.state != State.RUNNING or batter.target != FieldLayout.FIRST:
+		return false
+	var relay := ThrowModel.flight_time(covers[FieldLayout.SECOND], covers[FieldLayout.FIRST], tuning, _team_arm())
+	return pivot_eta + tuning.relay_release_time + relay + tuning.ai_throw_min_margin < runner_eta(batter, FieldLayout.FIRST)
+
+
 ## Base for a "best play" throw: the AI's choice, else ahead of the lead runner.
 func _best_throw_base() -> int:
 	var pick := ai_defense_action()
@@ -826,7 +863,7 @@ func _hold_base() -> int:
 	return clampi(lead.target + 1, FieldLayout.FIRST, HOME_PLATE)
 
 
-func _throw(base: int, grade: String = "") -> void:
+func _throw(base: int, grade: String = "", power: String = "") -> void:
 	if _holder_on_bag() == base or base < 1 or base > HOME_PLATE:
 		return
 	var route := _route(base)
@@ -851,7 +888,8 @@ func _throw(base: int, grade: String = "") -> void:
 		var bonus := PERFECT_TRANSFER_BONUS if grade in ["perfect", "knee"] else QUICK_TRANSFER_BONUS
 		transfer = maxf(0.0, transfer - bonus)
 	var release := maxf(time, busy_until) + transfer
-	var arrival := release + _holder_flight_time(to)
+	var pace := 1.20 if power == "clean" else (1.08 if power == "late" else 1.0)
+	var arrival := release + _holder_flight_time(to) / pace
 	if human_defense and base == FieldLayout.SECOND and holder_cover == -1 and not route["cutoff"]:
 		var assignments := FieldLayout.cover_assignments(tuning, fielding.fielder_index)
 		var receiver: int = assignments.get(FieldLayout.SECOND, -1)
@@ -863,6 +901,8 @@ func _throw(base: int, grade: String = "") -> void:
 		relay_target = base
 	var flat := Vector2(to.x - holder_pos.x, to.z - holder_pos.z).length()
 	var error := (tuning.throw_error_chance + tuning.throw_error_per_meter * flat) * _holder_fielder_scale(true)
+	if power == "late":
+		error += 0.14
 	var wild := _roll(error * (0.5 if grade in ["perfect", "knee"] else 1.0))
 	if wild:
 		# It sails: off to one side and past the target.
@@ -874,12 +914,14 @@ func _throw(base: int, grade: String = "") -> void:
 		flight = {"from": holder_pos, "to": to, "base": aim, "release": release, "arrival": arrival}
 	if turn != "":
 		flight["no_look"] = turn
+	if power != "":
+		flight["power"] = power
 	flight["windup"] = transfer
 	if grade != "":
 		flight["transfer"] = grade
 	legs.append(flight.duplicate())
 	ball = Ball.FLIGHT
-	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1, "transfer": grade})
+	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1, "transfer": grade, "power": power})
 	if turn != "":
 		events.append({"type": "no_look", "timing": turn})
 
