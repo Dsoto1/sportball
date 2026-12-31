@@ -6,6 +6,8 @@ extends StadiumModule
 func build(stadium: Stadium, piece: StadiumPiece, _home: TeamDef, _away: TeamDef) -> void:
 	var def := stadium.def
 	var height := float(piece.param("height"))
+	if stadium.web_halo:
+		height += 26.0  # Clear the crown and floodlights from the plate camera.
 	var radius := float(piece.param("radius")) * piece.size
 	var center := Stadium.FIELD_CENTER
 	var ring := MeshInstance3D.new()

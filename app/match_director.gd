@@ -856,9 +856,13 @@ func _enter_pre_pitch() -> void:
 	_cursor = PitchResolver.zone_center(tuning)
 	if user_is_batting():
 		_view.set_camera_mode(MatchView.CameraMode.BAT)
+		# The first frame after loading can be on screen for a while.
+		# Place the aim marker before the first pre-pitch input tick.
+		_show_stick_marker()
 		_hud.show_pitching(false)
 	else:
 		_view.set_camera_mode(MatchView.CameraMode.PITCH)
+		_view.set_cursor(_cursor, 0.07, 0.0, Color(0.3, 0.95, 1.0))
 		_selected_pitch = mini(_selected_pitch, _repertoire().size() - 1)
 		_hud.show_pitching(true, _repertoire(), _selected_pitch, _slide_step)
 		_hud.set_meter(0.0, tuning.pitch_meter_sweet_spot)
@@ -2199,8 +2203,7 @@ func _set_phase(phase: Phase) -> void:
 	if OS.has_feature("web"):
 		print("[sportball] ", Phase.keys()[phase].to_lower())
 	_phase_time = 0.0
-	# The batting panels (the hitter's card, the pitcher's scouting list, the
-	# swing controls) stay up from the pitch's set-up until the ball is hit.
+	# Keep batting controls and the F / LT scouting hold through pitch flight.
 	var batting := state != null and user_is_batting() and phase in [Phase.PRE_PITCH, Phase.PITCH_FLIGHT]
 	var scouting: Array[PitchFamilyDef] = []
 	if batting:

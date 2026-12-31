@@ -52,6 +52,7 @@ var _dirt_mat: ShaderMaterial
 var _clay_mat: ShaderMaterial
 var _park: StadiumDef
 var _web_halo := false
+var _pads: ShaderMaterial
 
 
 ## park (optional) dresses the outfield wall: color and style.
@@ -60,6 +61,7 @@ func build(tuning: BaseballTuning, park: StadiumDef = null, web: bool = WebProfi
 	_web_halo = web and (park == null or park.id == &"halo_dome")
 	_tuning = tuning
 	_park = park
+	_pads = null
 	for child in get_children():
 		child.queue_free()
 	var turf := park != null and park.turf
@@ -420,6 +422,9 @@ func _build_fence() -> void:
 		track.rotation = wall.rotation
 		track.material_override = _dirt_mat
 	if _web_halo:
+		_pads = _padding(wall_color, false)
+		wall_mat = _pads
+		cap_mat = _padding(cap_color, true)
 		Stadium.WebHalo.boxes(self, "Wall", walls, wall_mat)
 		Stadium.WebHalo.boxes(self, "WallCap", caps, cap_mat)
 		Stadium.WebHalo.boxes(self, "PadSeam", seams, _mat(wall_color.darkened(0.35)))
@@ -537,16 +542,19 @@ func _build_lighting(web: bool) -> void:
 	if lights_on or roof:
 		var flood := DirectionalLight3D.new()
 		flood.name = "Floodlights"
-		flood.rotation_degrees = Vector3(-72, 15, 0)
+		flood.rotation_degrees = Vector3(-46, -51, 0) if _web_halo else Vector3(-72, 15, 0)
 		flood.light_energy = 1.0 if kind == &"night" or roof else 0.75
 		flood.light_color = Color(1.0, 0.96, 0.88)
+		if _web_halo:
+			flood.light_energy = 1.25
+			flood.light_color = Color("ffdfb8")
 		flood.shadow_enabled = not web
 		flood.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		add_child(flood)
 		var fill := DirectionalLight3D.new()
 		fill.name = "FloodFill"
-		fill.rotation_degrees = Vector3(-28, 196, 0) if web else Vector3(-60, 200, 0)
-		fill.light_energy = 0.88 if web else 0.45
+		fill.rotation_degrees = Vector3(-24, 144, 0) if web else Vector3(-60, 200, 0)
+		fill.light_energy = 1.52 if web else 0.45
 		fill.light_color = Color(0.51, 0.81, 1.0) if web else Color(0.92, 0.95, 1.0)
 		fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 		add_child(fill)
@@ -556,7 +564,11 @@ func _build_lighting(web: bool) -> void:
 	if web:
 		sky.radiance_size = Sky.RADIANCE_SIZE_32
 	var painted := sky_material(_park, web)
-	if painted != null:
+	if _web_halo:
+		var dusk := ShaderMaterial.new()
+		dusk.shader = preload("res://presentation/stadium/afterglow.gdshader")
+		sky.sky_material = dusk
+	elif painted != null:
 		sky.sky_material = painted
 	else:
 		var sky_mat := ProceduralSkyMaterial.new()
@@ -575,8 +587,8 @@ func _build_lighting(web: bool) -> void:
 	environment.ambient_light_color = horizon_for(_park, web).lerp(Color(0.85, 0.85, 0.8), 0.6)
 	environment.ambient_light_energy = look[6]
 	if web:
-		environment.ambient_light_color = Color(0.79, 0.84, 1.0)
-		environment.ambient_light_energy = 0.56
+		environment.ambient_light_color = Color(0.72, 0.65, 1.0)
+		environment.ambient_light_energy = 0.46
 	if lights_on or roof:
 		environment.glow_enabled = not web
 		environment.glow_intensity = 0.6
@@ -647,6 +659,39 @@ func _add_disc(node_name: String, radius: float, pos: Vector3, material: Materia
 	mi.name = node_name
 	add_child(mi)
 	return mi
+
+
+## Project a few capsules on the local tangent to the outfield wall.
+## Only the wall camera supplies a player, so no shadow-map pass is needed.
+func wall_shadow(actor: ActorView = null) -> void:
+	if _pads == null:
+		return
+	if actor == null:
+		_pads.set_shader_parameter("cast_strength", 0.0)
+		return
+	var foot := actor.global_position
+	var angle := FieldLayout.spray_angle_of(foot)
+	var distance := FieldLayout.fence_distance(angle, _tuning) - foot.length()
+	var strength := 1.0 - smoothstep(1.75, 3.3, distance)
+	_pads.set_shader_parameter("cast_strength", strength)
+	if strength <= 0.0:
+		return
+	var normal := foot.normalized()
+	var tangent := normal.cross(Vector3.UP)
+	var joints := PackedVector2Array()
+	for p in actor.shadow_joints():
+		var depth := distance - (p - foot).dot(normal)
+		joints.append(Vector2(tangent.dot(p) + depth * 0.31, p.y - depth * 0.49))
+	_pads.set_shader_parameter("tangent_axis", tangent)
+	_pads.set_shader_parameter("joints", joints)
+
+
+static func _padding(color: Color, rail: bool) -> ShaderMaterial:
+	var skin := ShaderMaterial.new()
+	skin.shader = preload("res://presentation/stadium/padding.gdshader")
+	skin.set_shader_parameter("dye", color)
+	skin.set_shader_parameter("rail", rail)
+	return skin
 
 
 static func _surface(color: Color, tex: Texture2D, normal_path: String, mid: float, tile: float, stripes: float, web: bool = WebProfile.enabled()) -> ShaderMaterial:

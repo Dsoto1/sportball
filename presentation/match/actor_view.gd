@@ -104,6 +104,7 @@ var _grip: BoneAttachment3D
 var _lefty := false
 var _kit: ShaderMaterial
 var _hair: MeshInstance3D
+var _tail: MeshInstance3D
 var _beard: MeshInstance3D
 var _skeleton: Skeleton3D
 ## Batting helmet (with ear flap) for batters and runners, cap for fielders.
@@ -301,6 +302,10 @@ func set_glove_visible(value: bool) -> void:
 		_play(_idle_clip(), 1.0, 0.0)
 
 
+func glove_on_right() -> bool:
+	return _lefty
+
+
 ## Lefties play the mirrored moves and wear the glove on the right hand.
 func set_lefty(value: bool) -> void:
 	if value == _lefty:
@@ -427,6 +432,16 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 			mi.material_override = _hair_mat
 	if _beard != null:
 		_beard.visible = _body == &"" and not machine and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
+	var tied := not machine and id in ["nhg_vandermeer", "rwg_calloway"]
+	if tied and _tail == null:
+		_tail = preload("res://presentation/match/tied_hair.gd").make()
+		_attach(_skeleton, "Head", _tail, Transform3D(Basis.IDENTITY, Vector3(0, 1.667, -0.092)))
+	if _tail != null:
+		_tail.visible = tied
+	if tied:
+		if _beard != null:
+			_beard.visible = false
+		_hair_mat.albedo_color = Color("351913")
 	_cloth_mat.set_shader_parameter("jersey_number", number)
 
 
@@ -576,6 +591,7 @@ func reset_pose() -> void:
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_sway = 0.0
 	_model.position = Vector3.ZERO
+	_model.scale = BUILD
 	set_twist(0.0)
 	_pose = -1
 	_play(_idle_clip(), 1.0, 0.0)
@@ -590,6 +606,16 @@ func hand_position() -> Vector3:
 ## directly, before BoneAttachment3D catches up at the end of the frame.
 func glove_position() -> Vector3:
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand.bone_idx) * _glove.position
+
+
+## Positions for the close wall camera's soft projected shadow. Read
+## the posed rig for either live action or a sampled replay.
+func shadow_joints() -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var frame := _skeleton.global_transform
+	for bone in ["pelvis", "Head", "calf_l", "foot_l", "calf_r", "foot_r", "hand_l", "hand_r"]:
+		points.append(frame * _skeleton.get_bone_global_pose(_skeleton.find_bone(bone)).origin)
+	return points
 
 
 ## Measure the gloved hand on this skeleton at full extension. Lift the
@@ -797,6 +823,12 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_play(BaseballMoves.clip(reaction, _lefty), 1.0, 0.08, fresh)
 		Pose.CELEBRATE:
 			_play(&"Dance", 1.0)
+	# A small weight shift before the pitch. Release it during the
+	# approach, leaving the authored contact frame and throw IK alone.
+	var load := 0.0
+	if pose == Pose.BAT_STANCE or pose == Pose.APPROACH:
+		load = _ready_grip * (0.026 + 0.015 * sin(_clock * TEMPO[personality] + TAU * _idle_phase))
+	_model.scale = BUILD * Vector3(1.0 + load * 0.35, 1.0 - load, 1.0 + load * 0.35)
 	var target := sin(_clock * 9.0) * 0.22 if juke else 0.0
 	_sway = lerpf(_sway, target, 1.0 - exp(-delta * 14.0))
 	# Feet on the field's surface: up on the mound, flat everywhere else.

@@ -85,11 +85,11 @@ func _draw() -> void:
 		return
 	draw_set_transform(Vector2(size.x * 0.5 - 800, 0))
 	if _mode == REMATCH:
-		_panel(Rect2(517, 18, 566, 85), INK, GOLD)
-		_panel(Rect2(517, 18, 133, 85), GOLD, GOLD)
-		_center(Rect2(517, 18, 133, 85), "RIVALS", 39, INK)
-		_fit(671, 23, _rival_title, 34, 387, Color.WHITE)
-		_write(671, 66, _objective, 19, MINT, true)
+		_panel(Rect2(517, 18, 566, 65), INK, GOLD)
+		_panel(Rect2(517, 18, 133, 65), GOLD, GOLD)
+		_center(Rect2(517, 18, 133, 65), "RIVALS", 39, INK)
+		_fit(671, 23, _rival_title, 27, 387, Color.WHITE)
+		_write(671, 51, _objective, 17, MINT, true)
 	elif _mode == FEATURE:
 		_feature()
 	elif _mode == CROWD:

@@ -10,7 +10,9 @@ for playable features and open work, the [asset manifest](docs/13_ASSET_MANIFEST
 for third-party credits and the [Phase 1 report](docs/PHASE1_REPORT.md)
 for the original vertical slice.
 
-![Sportball exhibition menu](docs/web/home-screen.png)
+![At bat at sunset in the Halo Dome](docs/fielding/halo-plate.jpg)
+
+[Watch a wall catch in slow motion](docs/fielding/halo-catch.webp) · [See the matchup menu](docs/web/home-screen.png)
 
 ## Browser playtest
 
@@ -51,6 +53,7 @@ fast runners beat out grounders, good gloves bobble less.
 
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
+| Scout the opponent while batting | Hold F | Hold LT |
 | Contact swing | J or left click | A |
 | Power swing (harder, smaller window) | K or right click | X |
 | Bunt (hold ← / → to push it toward third / first) | B | B |
@@ -95,7 +98,12 @@ fast runners beat out grounders, good gloves bobble less.
 is a power swing. Use ` and R instead of F1 and F5, which need fn. Click
 the game window once if keys don't respond (it needs focus).
 
-Batting is about timing: watch the pitcher wind up, then swing as the
+While batting, hold **F / LT** to see the pitcher's repertoire, your
+ratings and traits, and today's stats. Release to clear the view.
+The pitch keeps moving while you scout. F / LT still attempts a pickoff
+when you pitch.
+
+Batting is about timing. Watch the pitcher wind up, then swing as the
 white ring on the plate closes (it turns green when the ball arrives).
 Rookie assist (toggle with T or a left-stick click) slows pitches a little and widens the timing
 window while you bat. The bat finds the ball's height on its own. Lay off

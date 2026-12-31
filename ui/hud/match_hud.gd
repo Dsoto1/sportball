@@ -101,6 +101,11 @@ var _batting := false
 var _lefty := false
 var _banner := {}
 var _hitter := {}
+var _scouting := false
+var _strip: Panel
+var _slug: Label
+var _lineup_stats: Label
+var _number: Badge
 var _swing_box: PanelContainer
 var _swing_text: RichTextLabel
 var _bat_options: RichTextLabel
@@ -135,7 +140,7 @@ func _cache_panels() -> void:
 	_panel_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_resize_panels()
 	for panel: Control in [_pitch_list, _pitch_info.box, _controls, _options_box,
-			_banner.box, _hitter.box, _swing_box, _bat_box, _steal_hint]:
+			_strip, _banner.box, _hitter.box, _swing_box, _bat_box, _steal_hint]:
 		panel.reparent(_layout, false)
 	resized.connect(_resize_panels)
 	get_viewport().size_changed.connect(_resize_panels)
@@ -520,6 +525,18 @@ func _build_controls() -> void:
 ## calling card), the pitcher's repertoire on the right as scouting (the
 ## pitch list), the swing controls bottom right and options bottom left.
 func _build_batting() -> void:
+	_strip = _panel(Vector2.ZERO, Vector2(319, 74))
+	_strip.hide()
+	_number = Badge.new()
+	_number.position = Vector2(8, 4)
+	_number.size = Vector2(66, 66)
+	_strip.add_child(_number)
+	_slug = _text(_strip, Vector2(83, 2), 30, Color.WHITE, true)
+	_slug.size = Vector2(218, 36)
+	_slug.clip_text = true
+	_slug.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lineup_stats = _text(_strip, Vector2(83, 41), 15, GOLD)
+
 	var banner := Panel.new()
 	skin(banner, GOLD)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -599,24 +616,36 @@ func _build_batting() -> void:
 
 
 func show_batting(visible_now: bool, families: Array[PitchFamilyDef] = []) -> void:
-	# The same scouting card stays up through release.
+	# Keep the scouting hold intact through release.
 	if visible_now and _batting and _families == families:
 		return
 	_batting = visible_now
 	_refresh_cache()
-	for node: CanvasItem in [_banner["box"], _hitter["box"], _swing_box, _bat_box, _steal_hint]:
-		node.visible = visible_now
+	_scouting = visible_now and Input.is_action_pressed(&"pickoff")
+	_swing_box.visible = visible_now
+	_steal_hint.visible = false
+	_update_scouting()
 	_batter_card["panel"].visible = not visible_now and not _live_field
 	if visible_now:
 		_families = families
 		_selected = -1
-		_pitch_list.visible = true
 		_prompt.visible = false
 		_refresh_batting()
 		_refresh_pitches()
 	elif not _pitching:
+		_place_callout(false)
 		_pitch_list.visible = false
 		_prompt.visible = true
+
+
+# F / LT serves as a scouting hold while batting. Keep the full report
+# populated offscreen, including the opposing pitcher and live repertoire.
+func _update_scouting() -> void:
+	_strip.visible = _batting and not _scouting
+	for panel: Control in [_banner.box, _hitter.box, _bat_box]:
+		panel.visible = _batting and _scouting
+	_pitch_list.visible = _pitching or (_batting and _scouting)
+	_title_up(_matchup.visible or _final.visible or _card_box.visible)
 
 
 func _refresh_batting() -> void:
@@ -635,6 +664,11 @@ func _refresh_batting() -> void:
 		if defense[pos] == b.id:
 			position = StringName(String(pos).to_upper())
 	_lefty = b.bats_left()
+	_place_callout(_lefty)
+	_strip.position = Vector2(size.x - 24 - _strip.size.x if _lefty else LEFT + 12, size.y - 99)
+	_number.set_letter(str(b.number), team)
+	_slug.text = b.display_name.to_upper()
+	_lineup_stats.text = "%s AVG    %d HR    %d RBI" % [SeasonLine.avg_text(season["avg"]), season["hr"], season["rbi"]]
 	var card: Panel = _hitter["box"]
 	card.position = Vector2(size.x - 24 - 12 - card.size.x, 470) if _lefty else Vector2(LEFT + 12, 470)
 	(_banner["badge"] as Badge).set_letter(str(b.number), team)
@@ -657,9 +691,14 @@ func _refresh_batting() -> void:
 		(pair[0] as Bar).queue_redraw()
 		(pair[1] as Label).text = str(ratings[i])
 	var pad := gamepad
-	_swing_text.text = heading("SWING") + "\n%s  CONTACT\n%s  POWER\n%s  BUNT\n%s  AIM · LIFT · CHOP" % [
-		PromptIcons.icons(&"swing_contact", pad, 28), PromptIcons.icons(&"swing_power", pad, 28),
-		PromptIcons.icons(&"swing_bunt", pad, 28), PromptIcons.icons(&"move", pad, 28)]
+	if _scouting:
+		_swing_text.text = heading("SWING") + "\n%s  CONTACT\n%s  POWER\n%s  BUNT\n%s  AIM · LIFT · CHOP" % [
+			PromptIcons.icons(&"swing_contact", pad, 28), PromptIcons.icons(&"swing_power", pad, 28),
+			PromptIcons.icons(&"swing_bunt", pad, 28), PromptIcons.icons(&"move", pad, 28)]
+	else:
+		_swing_text.text = "%s CONTACT   %s POWER   %s BUNT   %s HOLD TO SCOUT" % [
+			PromptIcons.icons(&"swing_contact", pad, 26), PromptIcons.icons(&"swing_power", pad, 26),
+			PromptIcons.icons(&"swing_bunt", pad, 26), PromptIcons.icons(&"pickoff", pad, 26)]
 	_bat_options.text = "%s  PINCH HIT / ROSTERS\n%s %s  STEAL / CALL IT OFF" % [
 		PromptIcons.icons(&"open_subs", pad, 28), PromptIcons.icons(&"runner_advance", pad, 28), PromptIcons.icons(&"runner_retreat", pad, 28)]
 	# Rich text computes its minimum size after the icons are laid out.
@@ -845,7 +884,7 @@ func show_pitching(visible_now: bool, families: Array[PitchFamilyDef] = [], sele
 		_meter_hide_in = 0.45
 	elif visible_now:
 		_meter_hide_in = 0.0
-	_pitch_list.visible = visible_now or _batting
+	_pitch_list.visible = visible_now or (_batting and _scouting)
 	# The panels carry the pitching and batting controls; the prompt line
 	# stays for the rest.
 	_prompt.visible = not visible_now and not _batting
@@ -1023,7 +1062,7 @@ func show_final(title: String, teams: Array, rhe: Array, winner: int, meter: Arc
 
 ## The player cards step aside while a title card is up.
 func _title_up(up: bool) -> void:
-	_pitcher_card["panel"].visible = not up and not _live_field
+	_pitcher_card["panel"].visible = not up and not _live_field and (not _batting or _scouting)
 	_batter_card["panel"].visible = not up and not _batting and not _live_field
 
 
@@ -1045,11 +1084,20 @@ func set_clock(seconds: float) -> void:
 	_clock.add_theme_color_override("font_color", MenuStyle.DANGER if seconds <= 3.0 else Color.WHITE)
 
 
+# The opening hint is raised before the first batter is known. Mirror
+# it with the batting controls, including when a pinch hitter steps in.
+func _place_callout(on_left: bool) -> void:
+	_callout_box.set_anchors_preset(Control.PRESET_TOP_LEFT if on_left else Control.PRESET_TOP_RIGHT)
+	_callout_box.grow_horizontal = Control.GROW_DIRECTION_END if on_left else Control.GROW_DIRECTION_BEGIN
+	_callout_box.position.x = LEFT + 12 if on_left else size.x - 24 - _callout_box.size.x
+
+
 func show_callout(text: String, detail: String = "", seconds: float = 1.4) -> void:
 	_callout.text = text
 	_detail.text = detail
 	_detail.visible = detail != ""
 	_callout_box.reset_size()
+	_place_callout(_batting and _lefty)
 	_callout_timer = seconds
 	_callout_box.modulate.a = 1.0
 
@@ -1074,6 +1122,10 @@ func set_gamepad(value: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if _batting and _scouting != Input.is_action_pressed(&"pickoff"):
+		_scouting = not _scouting
+		_update_scouting()
+		_refresh_batting()
 	if _meter_hide_in > 0.0:
 		_meter_hide_in -= delta
 		if _meter_hide_in <= 0.0 and not _pitching:

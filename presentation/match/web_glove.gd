@@ -43,6 +43,12 @@ static func _build() -> ArrayMesh:
 		Vector3(0.52, 0.46, 0.58), Vector3(0.55, 0.51, 0.58),
 	], [0, 0.22, 0.205, 0.176, 0.12, 0])
 
+	# Keep the knuckles behind a raised, padded heel when the glove
+	# opens over the wall. The leather still clears the catch pocket.
+	_roll(st, LEATHER, 0.67, [
+		Vector3(0.02, -0.78, 0), Vector3(0.08, -0.59, 0.01),
+		Vector3(0.07, -0.29, 0), Vector3(0.02, -0.12, -0.05),
+	], [0, 0.38, 0.34, 0])
 	# The crossbars form an open web between thumb and index finger.
 	for i in 3:
 		var y := 0.22 * i

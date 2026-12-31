@@ -4,6 +4,43 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ![The browser menu at dusk](home-screen.png)
 
+## Halo Dome at sunset
+
+[Batting view](../fielding/halo-plate.jpg) · [Scouting report](../fielding/halo-scout.jpg) · [Catch replay](../fielding/halo-catch.webp) · [At the glove](../fielding/halo-wall.jpg)
+
+These are engine captures from Godot's Compatibility renderer with the web
+profile, seed 3575. The replay loop samples the game at 20 frames per second.
+Hold **F / LT** at bat to see the pitch mix and expanded player cards.
+Let go to clear the view. The pitch continues while the report is open.
+On defense F / LT retains its pickoff and fielder-switch functions.
+
+The first Chromium capture exposed an uninitialized cursor and an opening
+tip over Calloway's helmet. Set both aiming cursors on entry and mirror
+the opening tip with the batter. When checking a new build, look at the
+first frame after Play and the first pitch after a side switch.
+
+The local export measured **9,884,692 bytes** for the game pack and
+**49,843,368 bytes** uncompressed. The pack grew by 19,396 bytes (0.20%).
+The art reuses existing textures and effects. The new meshes and shaders
+are procedural.
+
+Chromium 156, 960 × 540, Mesa llvmpipe, seed 3575, adaptive resolution.
+Both routes finished with zero browser warnings or errors.
+
+| Preset | Loading card | Result | Mean FPS in measured segment |
+|---|---:|---|---:|
+| Balanced | 115.0 s | [Opened on Calloway](halo-opening.png), made contact and hit a single | 2.9 at contact |
+| Performance | 85.6 s | Caught two wall balls, returned to exhibition | 7.1 first drill, 6.3 repeat |
+
+These software-rendered runs exercised different plays under different
+CPU loads. The Balanced run overlapped other checks. Both had severe
+frame stalls. Use these numbers to reproduce the checks, and measure
+startup and frame times again on the deployed site with a real GPU.
+
+The native wall exercise also completed the robbery, rematch homer
+and answering strikeout. As in earlier captures, the native Mesa
+Compatibility renderer reported two 5,460-byte textures at shutdown.
+
 ## Rivalries and quick rematches
 
 The Dec 31 local export with [rivalries](../../README.md#rivalries-and-rematches)

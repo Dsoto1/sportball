@@ -40,6 +40,13 @@ void fragment() {
 	bool bare = r == 6 || (r == 7 && !gloved);
 	if (r == 6) { col = skin_col; rough = 0.78; }
 	else if (r == 7) { col = gloved ? trim.rgb : skin_col; rough = gloved ? 0.5 : 0.78; }
+	float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.4);
+	vec3 bounce = mix(vec3(0.26, 0.63, 1.0), vec3(1.0, 0.47, 0.16), smoothstep(-0.52, 0.47, NORMAL.x));
+	EMISSION = bounce * rim * 0.87;
+	if (bare && textured_skin) {
+		EMISSION += col * vec3(0.16, 0.064, 0.05);
+		rough = 0.56;
+	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	if (textured_skin) {

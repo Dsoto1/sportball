@@ -690,7 +690,7 @@ func add_fans(seats: Array[Vector3], node_name: String = "Fans", club: TeamDef =
 		_crowd_mat = ShaderMaterial.new()
 		_crowd_mat.shader = CROWD_SHADER
 		_crowd_mat.set_shader_parameter("atlas", CROWD_ATLAS)
-		_crowd_mat.set_shader_parameter("light_level", crowd_light())
+		_crowd_mat.set_shader_parameter("light_level", 0.94 if web_halo else crowd_light())
 	mmi.material_override = _crowd_mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
@@ -704,6 +704,10 @@ func _build_batters_eye() -> void:
 	var top := stand_top(0.0)
 	var eye := box(Vector3(2.0 * BATTERS_EYE * PI / 180.0 * top.x, 6.0, 1.0), Color(0.06, 0.1, 0.09))
 	eye.position = point(0.0, top.x, top.y + 3.0 + ROW_RISE)
+	if web_halo:
+		var screen := ShaderMaterial.new()
+		screen.shader = preload("res://presentation/stadium/batters_eye.gdshader")
+		eye.material_override = screen
 	eye.name = "BattersEye"
 
 
@@ -1494,6 +1498,13 @@ func _build_markers(home: TeamDef) -> void:
 		# Off the wall face by enough that the wall either side (which turns
 		# toward home at the center-field peak) never cuts into the digits.
 		var spot := point(spot_angle, FieldLayout.fence_distance(spot_angle, tuning), minf(h * 0.55, 2.2)) + inward * 0.75
+		if web_halo:
+			# Keep the middle distance off the pitcher's silhouette and
+			# off the shadow under the catch. Distance still reads at CF.
+			marker.pixel_size *= 0.74
+			if is_zero_approx(spot_angle):
+				spot.x += 5.5
+				spot.z = -FieldLayout.fence_distance(FieldLayout.spray_angle_of(spot), tuning) + 0.85
 		marker.look_at_from_position(spot, spot - inward, Vector3.UP)
 	if laid_out:
 		return

@@ -3200,3 +3200,23 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   field spark at contact. New fielders now start in caps and switch
   to the correct headwear when catching or batting. The compact HUD
   puts style on the stats row to keep room for both player traits.
+
+## Halo Dome at sunset
+
+- Keep the detailed desktop parks. The browser park builds the evening
+  sky, spillways, glass windows and stitched pads in shaders, sharing the
+  existing field textures across scales. Wind moves the tips of instanced
+  fronds. The extra loges use the existing reactive crowd. Flood glare
+  uses additive planes, with no screen read or shadow maps.
+- Use a small badge and stat line while batting. Hold F or LT for ratings,
+  traits, repertoire and controls. Reuse the pickoff binding because
+  the two roles are exclusive. Neither the phase clock nor the upcoming
+  pitch changes when opening the report. Only show the spray arrow
+  when there is directional input.
+- Layer weight transfer into the ready pose. Return to the authored
+  dimensions before contact. Vandermeer and Calloway have tied hair
+  attached to their head bone. Their accessories share one mesh.
+- Mirror the wall replay camera by glove hand. Rise with the jump and
+  widen again on landing using recorded time. Project posed joints onto
+  the wall only during the wall shot. The catch reuses the Binbun sheet
+  and respects Reduce Flashes. The simulation still owns the catch.

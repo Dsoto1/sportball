@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 380 headless tests.
+(`presentation/`, `ui/`, `app/`). 383 headless tests.
 
 ### Browser playtest
 
@@ -133,6 +133,15 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Halo Dome afterglow** · [Plate](docs/fielding/halo-plate.jpg) ·
+  [Catch replay](docs/fielding/halo-catch.webp) · [Web checks](docs/web/README.md#halo-dome-at-sunset).
+  The browser dome has a procedural sky, glass towers, palm fronds, occupied
+  loges and lit spillways. Shared batting, uniforms and wall replays changed
+  too. The controls panel expands with F / LT while batting. Run
+  `tools/wall_shots.gd` with `catch --web-playtest --seed=3575 --rematch`
+  to check the jump, catch replay, rematch at bat and pitcher's view.
+  Use the manual browser artifact from the same revision for ToshiroPlay.
 
 - **2026-12-18 · [Browser performance](docs/CLAUDE_HANDOFF.md)**. Players
   carry levels of detail and compact far copies on the web, shaders
@@ -266,6 +275,14 @@ More tools added 2026-11-02..04:
 ## Open work
 
 ### Master list for the next playtest
+
+- [x] **Halo Dome visual pass.** New plate and replay framing, cloth and
+  helmet lighting, directional contact shadows, the sprint-to-wall pose,
+  glove spark and a compact batting HUD. No change to the catch window.
+- [ ] **Visual review on hardware.** Try both batter sides, a robot, a steal
+  and a held scout report on gamepad. Check that the field stays legible
+  during a full-speed jump, a miss and the close replay. Look for shimmer
+  at the chalk, glass and cap edges with dynamic resolution engaged.
 
 - [x] **Matchup entry.** Web Play Now opens a 2D matchup before building
   the park. Choosing a side or the drill shows loading stages during setup

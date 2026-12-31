@@ -52,7 +52,7 @@ func test_batched_wall_matches_the_playing_field() -> void:
 		check(not light.shadow_enabled, "no shadow maps for %s" % light.name)
 	for world: WorldEnvironment in field.find_children("*", "WorldEnvironment", true, false):
 		var env := world.environment
-		check(env.sky.sky_material is ProceduralSkyMaterial, "no imported sky")
+		check(env.sky.sky_material is ShaderMaterial and env.sky.sky_material.shader == preload("res://presentation/stadium/afterglow.gdshader"), "procedural dusk with no imported sky")
 		check(not env.glow_enabled and not env.ssao_enabled and not env.adjustment_enabled, "no post-process passes")
 	field.free()
 

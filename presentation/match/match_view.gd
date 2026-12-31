@@ -15,7 +15,7 @@ const CAMERA_SPOTS := {
 	# Low behind the plate, off the batter's back shoulder: he fills the left
 	# of the frame, the plate at the bottom, the zone and pitcher beyond.
 	# (The catcher steps out of this shot: he would stand between.)
-	CameraMode.BAT: [Vector3(0.75, 1.7, 4.4), Vector3(-0.45, 1.1, -18.0)],
+	CameraMode.BAT: [Vector3(0.5, 1.22, 4.09), Vector3(-0.36, 2.01, -18.0)],
 	# Over the pitcher's throwing shoulder, close and long-lens: he fills the
 	# lower left, the plate, batter and catcher sit right of center.
 	CameraMode.PITCH: [Vector3(-0.9, 2.35, -25.8), Vector3(0.35, 1.0, 0.0)],
@@ -103,6 +103,7 @@ const WALL_FOV := 46.0
 const WALL_REACH := 0.50
 const WALL_MEET_TIME := 0.20
 var _wall_shot := false
+var _replay_flash := false
 var _wall_camera := Transform3D.IDENTITY
 const WebPrewarm := preload("res://presentation/match/web_prewarm.gd")
 ## The park whose materials the browser has compiled (see _web_prewarm).
@@ -601,6 +602,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	_last_actor_pos.clear()
 	_rundown_zoom = false
 	_wall_shot = false
+	_field.wall_shadow()
 	for i in _fielders.size():
 		_fielders[i].reset_pose()
 		_fielders[i].set_look(fielding_color, String(tuning.fielder_ids[i]).to_upper(), fielding_trim, state.fielding_team() == MatchState.HOME)
@@ -885,8 +887,8 @@ func set_runner_off_base(id: StringName, base: int, meters: float, running: bool
 ## stick sends the ball, long and sky-blue for lift, short and brown for a
 ## chop. spray_deg as in FieldLayout (+ = right field); lift = stick y.
 func set_aim_preview(show: bool, spray_deg: float = 0.0, lift: float = 0.0) -> void:
-	_aim.visible = show
-	if not show:
+	_aim.visible = show and (absf(spray_deg) > 0.1 or absf(lift) > 0.03)
+	if not _aim.visible:
 		return
 	var dir := FieldLayout.direction_for_spray(spray_deg)
 	_aim.position = Vector3(0.0, 0.06, -1.0)
@@ -1247,7 +1249,9 @@ func _field_effects(play: LivePlay, live: LiveFielding) -> void:
 	if live.is_secured() and not _glove_spark:
 		_glove_spark = true
 		var f := live.result
-		if (f.is_leap or f.is_block or f.manual_dive) and not play.is_bobbling():
+		if f.is_wall_jump:
+			fx.contact(_fielders[f.fielder_index].glove_position(), ContactFeedback.Tier.SOLID, Color("ffcc5a"))
+		elif (f.is_leap or f.is_block or f.manual_dive) and not play.is_bobbling():
 			fx.field_spark(_fielders[f.fielder_index].glove_position(), Color("61ead7"))
 	if play.ball == LivePlay.Ball.FLIGHT and play.legs.size() != _last_power_leg and play.time >= play.flight.release:
 		_last_power_leg = play.legs.size()
@@ -1367,6 +1371,7 @@ func begin_close_replay() -> bool:
 	_throw_target.visible = false
 	_ball_flames.visible = false
 	clear_field_ball()
+	_replay_flash = false
 	play_replay_frame(0.0)
 	return true
 
@@ -1380,6 +1385,16 @@ func play_replay_frame(elapsed: float) -> bool:
 	if frame.is_empty():
 		return false
 	_ball.position = frame["ball"]
+	var index := _replay.wall_fielder()
+	if index >= 0:
+		var jumper := _fielders[index]
+		_field.wall_shadow(jumper)
+		var age := _replay.wall_offset(frame.t)
+		if not _replay_flash and age >= 0.0 and age < 0.12:
+			_replay_flash = true
+			# Put the additive sparks just in front of the leather.
+			var pocket := jumper.glove_position()
+			fx.contact(pocket + pocket.direction_to(_camera.position) * 0.18, ContactFeedback.Tier.SOLID, Color("ffd56e"))
 	_size_ball()
 	_update_shadow()
 	track_field_ball(frame["t"], frame["tracking"], frame["leg"])
@@ -1388,6 +1403,8 @@ func play_replay_frame(elapsed: float) -> bool:
 
 func clear_replay() -> void:
 	if _replay.active:
+		_field.wall_shadow()
+		fx.clear_contact()
 		_ball_flames.visible = true
 		_cut_now = true
 	_replay.clear()
@@ -1679,6 +1696,7 @@ func _frame_wall(play: LivePlay, t: float, live: LiveFielding) -> void:
 	if projection == null or not projection.is_wall_jump or not field_view or t > projection.ready_time:
 		if _wall_shot:
 			_wall_shot = false
+			_field.wall_shadow()
 			_cut_now = _camera_mode == CameraMode.FIELD
 			for fielder in _fielders:
 				if play == null:
@@ -1696,6 +1714,7 @@ func _frame_wall(play: LivePlay, t: float, live: LiveFielding) -> void:
 		for fielder in _fielders:
 			fielder.set_tag_visible(false)
 	_wall_shot = true
+	_field.wall_shadow(_fielders[index] if index >= 0 else null)
 	var high := play.trajectory.position_at(minf(t, projection.secure_time))
 	_wall_camera = wall_camera(turf, feet, high)
 
@@ -1710,7 +1729,7 @@ static func wall_camera(turf: Vector3, feet: Vector3, high: Vector3) -> Transfor
 	var basis := Basis.looking_at(-back, Vector3.UP)
 	var focus := turf.lerp(feet, 0.5).lerp(high, 0.43)
 	focus.y = maxf(focus.y, 1.55)
-	var distance := 9.5
+	var distance := 7.6
 	var half_tan := tan(deg_to_rad(WALL_FOV * 0.5))
 	for point: Vector3 in [feet, turf, high]:
 		var at := basis.inverse() * (point - focus)
@@ -2143,7 +2162,7 @@ func _build_aim_and_trails() -> void:
 	add_child(_aim)
 	_aim_shaft = MeshInstance3D.new()
 	var shaft := BoxMesh.new()
-	shaft.size = Vector3(0.35, 0.02, 1.0)
+	shaft.size = Vector3(0.095, 0.02, 1.0)
 	_aim_shaft.mesh = shaft
 	_aim_shaft.material_override = _unshaded(Color(1, 1, 1, 0.5))
 	_aim.add_child(_aim_shaft)
@@ -2420,6 +2439,8 @@ func _build_zone() -> void:
 	_cursor_inner = _ring(Color(1.0, 0.95, 0.6))
 	_zone.add_child(_cursor)
 	_zone.add_child(_cursor_inner)
+	_cursor.hide()
+	_cursor_inner.hide()
 
 
 func _build_debug() -> void:

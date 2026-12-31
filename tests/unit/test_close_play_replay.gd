@@ -92,3 +92,36 @@ func test_show_turn_replay_cuts_from_second_to_first_and_resets() -> void:
 	check(replay.begin(camera), "subsequent ordinary close play")
 	check(camera.position.distance_to(FieldLayout.base_position(1)) < 9.0, "ordinary call opens at first")
 	camera.free()
+
+
+func test_wall_camera_follows_glove_side_and_resets() -> void:
+	var replay := Replay.new()
+	var actor := ActorView.new()
+	actor.setup(Color.WHITE, "CF")
+	replay.actors.append(actor)
+	var camera := Camera3D.new()
+	replay._wall_view = camera
+	replay._wall = FieldingResult.new()
+	replay._wall.fielder_index = 0
+	replay._wall.catch_height = 4.5
+	for angle in [-37.0, 0.0, 37.0]:
+		var outward := FieldLayout.direction_for_spray(angle)
+		var at := outward * 110.0
+		replay._wall.secure_point = at
+		for mirrored in [false, true]:
+			actor.set_lefty(mirrored)
+			replay._frame_wall(-Replay.LEAD)
+			var start := camera.position
+			replay._frame_wall(0.0)
+			var peak := camera.transform
+			check(camera.position.y > start.y and camera.position.length() < at.length(), "rises inside the fence")
+			check(((camera.position - at).dot(outward.cross(Vector3.UP)) > 0.0) == mirrored, "camera follows glove")
+			var glove := peak.inverse() * (at + outward * MatchView.WALL_REACH + Vector3.UP * 4.5)
+			check(absf(glove.y) < -glove.z * tan(deg_to_rad(camera.fov * 0.5)) * 0.82, "glove below the score")
+			replay._frame_wall(-0.05)
+			replay._frame_wall(0.0)
+			check(camera.transform.is_equal_approx(peak), "peak independent of sample rate")
+	replay.clear()
+	check(replay._wall_view == null and replay.wall_fielder() < 0, "no wall framing on the next play")
+	camera.free()
+	actor.free()

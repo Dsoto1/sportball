@@ -23,6 +23,7 @@ var _cursor := 0
 var _turn_from := INF
 var _turn_to := INF
 var _turn_camera: Camera3D
+var _wall_view: Camera3D
 var _wall: FieldingResult
 
 
@@ -38,6 +39,7 @@ func clear() -> void:
 	_turn_to = INF
 	_turn_camera = null
 	_wall = null
+	_wall_view = null
 
 
 ## Find the last race at a bag. A tag in the middle of a rundown or a
@@ -97,12 +99,8 @@ func begin(camera: Camera3D) -> bool:
 	for actor in actors:
 		actor.set_tag_visible(false)
 	if _wall != null:
-		var turf := _wall.secure_point
-		var radial := turf.normalized()
-		var side := radial.cross(Vector3.UP)
-		camera.fov = 50.0
-		camera.position = turf - radial * 4.6 + side * (5.5 if radial.x >= 0.0 else -5.5) + Vector3.UP * 2.1
-		camera.transform = camera.transform.looking_at(turf + Vector3.UP * _wall.catch_height * 0.55)
+		_wall_view = camera
+		_frame_wall(-LEAD)
 	elif is_finite(_turn_from) and _base == FieldLayout.FIRST and _turn_to < _at - FINISH_LEAD and _turn_from >= _frames[0]["t"]:
 		_turn_camera = camera
 		var center := FieldLayout.base_position(FieldLayout.SECOND) + Vector3.UP * 1.0
@@ -113,6 +111,30 @@ func begin(camera: Camera3D) -> bool:
 		_turn_from = INF
 		_frame_bag(camera)
 	return true
+
+
+## Start wide for the run-up, truck along the padding and rise with the
+## glove. Drive the move from replay time, never from render frame count.
+func _frame_wall(offset: float) -> void:
+	var turf := _wall.secure_point
+	var radial := turf.normalized()
+	# Keep the glove in profile on both sides of the diamond.
+	var fielder := _wall.fielder_index
+	var mirrored := fielder >= 0 and fielder < actors.size() and actors[fielder].glove_on_right()
+	var side := radial.cross(Vector3.UP) * (-1.0 if mirrored else 1.0)
+	var lift := smoothstep(-LEAD, -0.01, offset) * (1.0 - smoothstep(0.04, FieldingResolver.JUMP_LAND, offset))
+	var center := turf + Vector3.UP * lerpf(1.48, _wall.catch_height - 0.95, lift)
+	_wall_view.fov = lerpf(49.0, 39.0, lift)
+	_wall_view.position = turf - radial * lerpf(5.8, 3.38, lift) + side * (-2.71 - offset * 1.48) + Vector3.UP * lerpf(1.4, 2.08, lift)
+	_wall_view.transform = _wall_view.transform.looking_at(center)
+
+
+func wall_fielder() -> int:
+	return _wall.fielder_index if _wall != null else -1
+
+
+func wall_offset(time: float) -> float:
+	return time - _at
 
 
 func _frame_bag(camera: Camera3D) -> void:
@@ -136,6 +158,8 @@ func sample(elapsed: float) -> Dictionary:
 			t = _at - FINISH_LEAD + (elapsed - TURN_SECONDS) * SPEED
 	if t > _at + (FieldingResolver.JUMP_LAND if _wall != null else FOLLOW):
 		return {}
+	if _wall_view != null:
+		_frame_wall(t - _at)
 	while _cursor + 2 < _frames.size() and _frames[_cursor + 1]["t"] < t:
 		_cursor += 1
 	var a := _frames[_cursor]

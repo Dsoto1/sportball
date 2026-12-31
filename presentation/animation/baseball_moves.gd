@@ -414,10 +414,11 @@ static var WALL_DRIVE := _with(WALL_LOAD, {
 	"knee_r": P(0.3, 1, 1), "hand_l": P(-0.22, 1.8, 0.47), "hand_r": P(0.38, 1.1, 0.41),
 })
 static var WALL_REACH := _with(WALL_DRIVE, {
-	"hips": Vector3(5, -25, 0), "chest": Vector3(1, 7, -12), "head": Vector3(-52, 20, 0),
-	"foot_l": P(-0.2, 0.36, -0.42), "foot_r": P(0.22, 0.36, 0.35),
-	"hand_l": P(-0.07, 2.04, 0.47), "elbow_l": P(-1, 0.2, 0),
-	"hand_r": P(0.42, 1.2, 0.46), "elbow_r": P(1, 0, 0),
+	"hips": Vector3(8, -12, 0), "chest": Vector3(-4, 0, -6), "head": Vector3(-49, 26, 0),
+	"foot_l": P(-0.34, 0.54, 0.19), "foot_r": P(0.43, 0.22, -0.43),
+	"knee_l": P(-0.66, 1.0, 1.0), "knee_r": P(0.45, 0.5, 1.0),
+	"hand_l": P(-0.56, 2.13, 0.49), "elbow_l": P(-1, 0.1, 0),
+	"hand_r": P(0.98, 1.24, -0.18), "elbow_r": P(1, -0.3, -0.2),
 })
 static var WALL_TUCK := _with(WALL_DRIVE, {
 	"hips": Vector3(2, -12, 0), "chest": Vector3(6, 5, 0), "head": Vector3(-1, 10, 0),

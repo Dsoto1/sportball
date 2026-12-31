@@ -62,7 +62,17 @@ void fragment() {
 	}
 	float wobble = noise(vec2(p.x * 9.0 + p.z * 7.0, p.y * 3.0)) * 0.6;
 	float fold = sin((along + wobble * 0.02) * 120.0 + p.x * 14.0) * 0.5 + 0.5;
-	col *= 1.0 - gather * 0.16 * fold;
+	float closeup = 1.0 - smoothstep(0.004, 0.013, length(fwidth(p)));
+	col *= 1.0 - gather * 0.29 * fold * closeup;
+	// Broader creases gather diagonally off the hip and inside the knee.
+	float bend = sin(p.y * 76.0 + p.x * 33.0 + wobble * 6.0);
+	col *= 1.0 + 0.13 * bend * gather * closeup;
+	if (r == 0 && abs(p.x) < 0.19) {
+		float tuck = 1.0 - smoothstep(1.02, 1.16, p.y);
+		col *= 1.0 - tuck * 0.33;
+		float seam = abs(abs(p.x) - 0.161 + tuck * 0.035);
+		col = mix(col, trim.rgb, (1.0 - smoothstep(0.0, 0.004, seam)) * closeup);
+	}
 	// The button placket and buttons down the jersey's front.
 	if (r == 0 && p.z > 0.05 && p.y > 1.0 && p.y < 1.43) {
 		float edge = abs(p.x);
@@ -122,8 +132,9 @@ void fragment() {
 	}
 	// Stadium edge light separates the silhouette from the stands.
 	float edge_light = 1.0 - abs(dot(NORMAL, VIEW));
-	EMISSION = mix(vec3(0.12, 0.35, 0.58), vec3(0.75, 0.34, 0.11), smoothstep(-0.45, 0.45, NORMAL.x)) * pow(edge_light, 3.0);
+	EMISSION = mix(vec3(0.28, 0.68, 1.0), vec3(1.0, 0.54, 0.18), smoothstep(-0.45, 0.45, NORMAL.x)) * pow(edge_light, 2.5) * 1.25;
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = 0.25;
+	SPECULAR = 0.38;
+	ROUGHNESS -= closeup * gather * fold * 0.18;
 }
