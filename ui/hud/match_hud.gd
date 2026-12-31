@@ -413,13 +413,14 @@ func _build_card(at: Vector2, tag: String) -> Dictionary:
 	hand.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var line := _text(card, Vector2(66, 33), 14, DIM)
 	var form := _text(card, Vector2(66, 51), 21, Color.WHITE, true)
-	var traits := _text(card, Vector2(143, 54), 15)
+	var identity := _text(card, Vector2(143, 51), 21, GOLD, true)
+	var traits := _text(card, Vector2(242, 54), 15)
 	var bar := Bar.new()
 	bar.position = Vector2(64, 79)
 	bar.size = Vector2(CARD_W - 100, 4)
 	bar.visible = false
 	card.add_child(bar)
-	return {"panel": card, "badge": badge, "head": head, "hand": hand, "line": line, "bar": bar, "tag": tag, "form": form, "traits": traits}
+	return {"identity": identity, "panel": card, "badge": badge, "head": head, "hand": hand, "line": line, "bar": bar, "tag": tag, "form": form, "traits": traits}
 
 
 ## The repertoire, one row per pitch: its key, a ball, the name and speed.
@@ -566,6 +567,7 @@ func _build_batting() -> void:
 	var cpos := _text(card, Vector2(96, 38), 13, GOLD)
 	var form := _text(card, Vector2(96, 56), 21, Color.WHITE, true)
 	var traits := _text(card, Vector2(22, 90), 15)
+	var identity := _text(card, Vector2(179, 56), 20, GOLD, true)
 	var bars := []
 	for i in 3:
 		_text(card, Vector2(20, 122 + i * 32), 14).text = ["CONTACT", "POWER", "VISION"][i]
@@ -576,7 +578,7 @@ func _build_batting() -> void:
 		card.add_child(bar)
 		var num := _text(card, Vector2(266, 116 + i * 32), 26, Color.WHITE, true)
 		bars.append([bar, num])
-	_hitter = {"box": card, "badge": cbadge, "name": cname, "hand": chand, "pos": cpos, "form": form, "traits": traits, "bars": bars}
+	_hitter = {"identity": identity, "box": card, "badge": cbadge, "name": cname, "hand": chand, "pos": cpos, "form": form, "traits": traits, "bars": bars}
 
 	var pair := _text_box(16)
 	_swing_box = pair[0]
@@ -718,6 +720,7 @@ func set_live_field(active: bool) -> void:
 		return
 	_last_event = -1
 	_live_field = active
+	_bug.show()
 	_field.set_live(active)
 	_replay.visible = false
 	_title_up(_matchup.visible or _final.visible or _card_box.visible)
@@ -769,6 +772,14 @@ func show_field_replay(label: String) -> void:
 	_replay.position.x = size.x - 24.0 - _replay.size.x
 
 
+func show_spotlight(p: PlayerDef, club: TeamDef, meter: Arcade.Show) -> void:
+	_hide_callout()
+	_field.hide()
+	_bug.hide()
+	_replay.hide()
+	arcade.spotlight(p, club, meter)
+
+
 func _show_traits(card: Dictionary, p: PlayerDef) -> void:
 	var level := _roster.condition(p.id, _state)
 	if card.get("level") != level:
@@ -778,7 +789,8 @@ func _show_traits(card: Dictionary, p: PlayerDef) -> void:
 		form.add_theme_color_override("font_color", Dugout.condition_color(level))
 	if card.get("player") != p:
 		card["player"] = p
-		card["traits"].text = Dugout.summary(p, 275.0)
+		card.identity.text = PlayerIdentity.NAMES[PlayerIdentity.role(p)].to_upper()
+		card["traits"].text = Dugout.summary(p, 176.0 if card.has("tag") else 275.0)
 
 
 func _show_cards(state: MatchState) -> void:
@@ -991,7 +1003,7 @@ func show_matchup(info: Dictionary) -> void:
 
 ## The final card: `title` (FINAL, FINAL · MERCY RULE), the two clubs
 ## (away, home), each one's [R, H, E], and the winner's index (-1 for none).
-func show_final(title: String, teams: Array, rhe: Array, winner: int) -> void:
+func show_final(title: String, teams: Array, rhe: Array, winner: int, meter: Arcade.Show = null) -> void:
 	_final.visible = true
 	_card_box.visible = false
 	_matchup.visible = false
@@ -999,6 +1011,10 @@ func show_final(title: String, teams: Array, rhe: Array, winner: int) -> void:
 	_final.teams = teams
 	_final.rhe = rhe
 	_final.winner = winner
+	_final.star = ""
+	if meter != null and meter.leader != null:
+		_final.star = "%s    /    %d SHOW" % [meter.leader.display_name.to_upper(), meter.scores[meter.leader.id]]
+	_final.size.y = FinalCard.SIZE.y + (78 if _final.star != "" else 0)
 	_final.queue_redraw()
 	_hide_callout()
 	_title_up(true)
@@ -1448,6 +1464,7 @@ class MatchupCard extends Control:
 class FinalCard extends Control:
 	const SIZE := Vector2(720, 330)
 	var title := "FINAL"
+	var star := ""
 	var teams: Array = []
 	var rhe: Array = []
 	var winner := -1
@@ -1465,6 +1482,13 @@ class FinalCard extends Control:
 			fs -= 2
 		var won_color := MatchHud.text_color(teams[winner]) if winner >= 0 else Color.WHITE
 		MenuStyle.draw_text(self, Vector2((size.x - MenuStyle.text_width(won, head, fs)) * 0.5, 60), won, head, fs, won_color)
+		if star != "":
+			draw_rect(Rect2(40, 321, size.x - 80, 2), MatchHud.RIM)
+			MenuStyle.draw_text(self, Vector2(46, 343), "FAN FAVORITE", head, 31, MatchHud.GOLD)
+			var sz := 32
+			while sz > 17 and MenuStyle.text_width(star, head, sz) > 442:
+				sz -= 1
+			MenuStyle.draw_text(self, Vector2(size.x - 46 - MenuStyle.text_width(star, head, sz), 343), star, head, sz, Color.WHITE)
 		var cols := [size.x - 250.0, size.x - 170.0, size.x - 90.0]
 		for c in 3:
 			var label: String = ["R", "H", "E"][c]

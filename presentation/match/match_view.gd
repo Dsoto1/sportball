@@ -586,6 +586,7 @@ func set_debug_visible(value: bool) -> void:
 
 ## Places everyone for the next pitch from the authoritative state.
 func reset_for_pitch(state: MatchState) -> void:
+	end_spotlight()
 	fx.clear_contact()
 	var fielding_color := HOME_COLOR if state.fielding_team() == MatchState.HOME else AWAY_COLOR
 	var batting_color := AWAY_COLOR if state.batting_team() == MatchState.AWAY else HOME_COLOR
@@ -605,6 +606,8 @@ func reset_for_pitch(state: MatchState) -> void:
 		_fielders[i].set_look(fielding_color, String(tuning.fielder_ids[i]).to_upper(), fielding_trim, state.fielding_team() == MatchState.HOME)
 		var fielder_id: StringName = state.defense[state.fielding_team()].get(tuning.fielder_ids[i], &"") if _roster != null else &""
 		var fielder_def := _roster.player(fielder_id) if fielder_id != &"" else null
+		_fielders[i].personality = PlayerIdentity.role(fielder_def)
+		_fielders[i].set_lefty(fielder_def != null and fielder_def.throws == &"L")
 		_fielders[i].set_player(String(fielder_id) if fielder_def != null else String(tuning.fielder_ids[i]), fielder_def.number if fielder_def != null else -1, fielder_def.body if fielder_def != null else &"")
 		_fielders[i].position = FieldLayout.fielder_spot(i, tuning)
 		_fielders[i].face(Vector3.ZERO)
@@ -634,9 +637,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	if bat_mat != null:
 		bat_mat.set_shader_parameter("tape", tape)
 	var pitcher_index := tuning.fielder_ids.find(&"p")
-	var pitcher_def := _roster.player(state.pitcher(state.fielding_team())) if _roster != null else null
 	if pitcher_index >= 0:
-		_fielders[pitcher_index].set_lefty(pitcher_def != null and pitcher_def.throws == &"L")
 		# Bases empty: the full windup; anyone on, from the stretch.
 		_fielders[pitcher_index].full_windup = state.runner_on(1) == &"" and state.runner_on(2) == &"" and state.runner_on(3) == &""
 	# Between pitches the fielders stand hands on knees (not the pitcher
@@ -1263,6 +1264,71 @@ func record_field_frame(t: float, play: LivePlay) -> void:
 	_replay.record(t, play, _ball.position, FieldBallCue.tracks(play))
 
 
+## A dead-ball broadcast cut. The player stays on the field at the end
+## of the play. Keep the lens on the infield side of the wall.
+var _featured: ActorView
+var _cut_hidden: Array[Node3D] = []
+var _cut_direction := Vector3.ZERO
+var _cut_was_visible := true
+
+
+func start_spotlight(player: PlayerDef, index: int) -> bool:
+	var actor: ActorView = _fielders[index] if index >= 0 and index < _fielders.size() else _runners.get(player.id)
+	if actor == null:
+		return false
+	clear_replay()
+	# Scored runners have already stepped out of the live play.
+	_cut_was_visible = actor.visible
+	actor.show()
+	clear_field_ball()
+	_featured = actor
+	actor.personality = PlayerIdentity.role(player)
+	actor.set_twist(0.0)
+	actor.set_crouch(false)
+	actor.carry_bat(false)
+	actor.grip_bat(null)
+	var center := Vector3(0, 0, -36)
+	_cut_direction = (center - actor.position).normalized()
+	_cut_direction.y = 0
+	if _cut_direction.length_squared() < 0.1:
+		_cut_direction = Vector3.BACK
+	_cut_direction = _cut_direction.normalized()
+	actor.face(actor.position + _cut_direction)
+	for other: ActorView in _fielders + _runners.values():
+		other.set_tag_visible(false)
+		if other != actor and other.visible and other.position.distance_to(actor.position) < 5.0:
+			_cut_hidden.append(other)
+			other.hide()
+	for node: Node3D in [_umpire, _ball, _ball_shadow, _control_ring, _landing_hint, _throw_target, _bat_pivot]:
+		if node != null and node.visible:
+			_cut_hidden.append(node)
+			node.hide()
+	spotlight_frame(0.0)
+	return true
+
+
+func spotlight_frame(u: float) -> void:
+	_featured.signature(u)
+	var ease := smoothstep(0.0, 0.85, u)
+	var axis := _cut_direction.rotated(Vector3.UP, lerpf(-0.29, 0.10, ease) if not reduce_shake else -0.13)
+	var at := _featured.position + Vector3.UP * (1.12 + FieldLayout.ground_height(_featured.position))
+	_camera.position = at + axis * (3.95 if reduce_shake else lerpf(4.45, 3.84, ease)) - Vector3.UP * 0.25
+	_camera.fov = 39.0
+	_camera.look_at(at, Vector3.UP)
+
+
+func end_spotlight() -> void:
+	if _featured == null:
+		return
+	_featured.visible = _cut_was_visible
+	for node in _cut_hidden:
+		if is_instance_valid(node):
+			node.show()
+	_cut_hidden.clear()
+	_featured = null
+	_cut_now = true
+
+
 func begin_close_replay() -> bool:
 	if not _replay.begin(_camera):
 		return false
@@ -1624,7 +1690,7 @@ static func wall_camera(turf: Vector3, feet: Vector3, high: Vector3) -> Transfor
 
 
 func _process(delta: float) -> void:
-	if _camera == null or _replay.active:
+	if _camera == null or _replay.active or _featured != null:
 		return
 	_view_clock += delta
 	_size_ball()
@@ -2243,6 +2309,7 @@ func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)
 		actor.set_look(color, p.display_name.to_upper(), trim, _batting_home)
 	else:
 		actor.set_look(color, String(id).get_slice("_", 1), trim, _batting_home)
+	actor.personality = PlayerIdentity.role(p)
 	actor.set_player(String(id), p.number if p != null else -1, p.body if p != null else &"")
 	_runners[id] = actor
 	return actor

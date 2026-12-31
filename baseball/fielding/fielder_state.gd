@@ -10,6 +10,7 @@ var reach: float
 var dive_reach: float
 var player_id: StringName = &""
 ## Situational abilities for this match, resolved once with the lineup.
+var personality := -1
 var wall_climber := false
 var cannon_arm := false
 var double_play_artist := false

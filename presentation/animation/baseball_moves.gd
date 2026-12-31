@@ -44,6 +44,7 @@ static func library(skeleton: Skeleton3D, player: AnimationPlayer) -> AnimationL
 	_library = AnimationLibrary.new()
 	var all := MOVES.duplicate()
 	all.merge(BattingStyles.moves())
+	all.merge(preload("res://presentation/animation/signature_moves.gd").moves())
 	for move: String in all:
 		var spec: Dictionary = all[move]
 		var keys: Array = spec["keys"]

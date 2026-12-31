@@ -1,5 +1,19 @@
 # SHOW & PERSONALITY SYSTEMS
 
+## Playable today
+
+[Exhibition Show and Encore](../README.md#show-in-exhibition) reward extra-base hits
+and completed defensive plays. The crowd goes from Warming Up to Buzzing,
+Loud and Roaring. Charisma scales the base award. An optional timed tap
+during a signature move earns an extra 10 Show. The final card credits
+the individual leader. These totals reset each exhibition.
+
+The four styles influence pitch selection and location, swing choices,
+secondary advances and close fielding decisions. They also set the ready
+rhythm and signature move. Players retain their separate situational traits
+and form. The sections below describe the broader design. Rivalry history,
+sponsors and unlockable routines remain future work.
+
 ## Score vs. Show
 
 Every match tracks conventional baseball score and a separate audience response state. Score wins games. Show grows spectacle. Show should never secretly replace the scoreboard.

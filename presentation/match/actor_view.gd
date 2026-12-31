@@ -127,6 +127,9 @@ var _far: Array[MeshInstance3D] = []
 var _cloth_mat: ShaderMaterial
 var _grip_ik: BatGrip
 ## How this batter stands and swings (BattingStyles).
+var personality := PlayerIdentity.STEADY
+const TEMPO := [2.9, 4.6, 2.5, 3.8]
+const ENERGY := [0.76, 1.32, 0.97, 1.22]
 var style: StringName = &"classic"
 var _twist := 0.0
 var _tag: Label3D
@@ -659,7 +662,16 @@ func watch_plate(delta: float, windup: float) -> void:
 		_player.advance(delta)
 	_clock += delta
 	var ready := 1.0 - smoothstep(0.0, 0.8, windup)
-	_posture.step(rotation.y, delta, false, ready, _clock * 3.4 + TAU * _idle_phase, true)
+	_posture.step(rotation.y, delta, false, ready * ENERGY[personality], _clock * TEMPO[personality] + TAU * _idle_phase, true)
+
+
+func signature(progress: float) -> void:
+	_resume_animation()
+	_pose = Pose.CELEBRATE
+	_posture.angles = Vector3.ZERO
+	_plant.pin = false
+	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
+	_scrub(PlayerIdentity.MOVES[personality], progress, 1.0)
 
 
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds
@@ -676,7 +688,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
 	var ready := 1.0 if pose in [Pose.IDLE, Pose.LEAD] else _ready_grip
 	_posture.step(rotation.y, delta, pose in [Pose.RUN, Pose.CHASE], ready,
-			_clock * 3.4 + TAU * _idle_phase, pose == Pose.IDLE, speed)
+			_clock * TEMPO[personality] + TAU * _idle_phase, pose == Pose.IDLE, speed)
 	if fx != null and (landing or (fresh and (pose == Pose.SLIDE or (pose == Pose.DIVE and field_clock < 0.0)))):
 		# Dirt kicked up where he hits the ground, a stride ahead.
 		var ahead := -global_transform.basis.z * 0.8

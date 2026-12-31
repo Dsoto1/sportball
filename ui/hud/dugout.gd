@@ -231,9 +231,14 @@ func _draw_player(p: PlayerDef, club: TeamDef) -> void:
 		draw_rect(Rect2(x + 45, 242, 77, 7), MenuStyle.DEEP)
 		draw_rect(Rect2(x + 45, 242, 77 * stats[j] / 100.0, 7), MenuStyle.HIGHLIGHT)
 	draw_line(Vector2(692, 278), Vector2(1264, 278), RULE)
-	var y := 295
+	var kind := PlayerIdentity.role(p)
+	_text(692, 285, PlayerIdentity.NAMES[kind].to_upper(), 29, MenuStyle.HIGHLIGHT, true)
+	_text(895, 291, PlayerIdentity.TITLES[kind], 17, GOLD)
+	_text(1110, 291, "CHARISMA  %d" % PlayerIdentity.charisma(p), 16, DIM)
+	_text(692, 321, PlayerIdentity.PITCH[kind] if p.is_pitcher() else PlayerIdentity.BAT[kind], 17)
+	var y := 357
 	for id in PlayerTraits.for_player(p):
 		var flaw := PlayerTraits.is_flaw(id)
 		_text(692, y, ("FLAW  ·  " if flaw else "") + PlayerTraits.title(id).to_upper(), 24, Color("ffad96") if flaw else GOLD, true)
 		draw_multiline_string(MenuStyle.body(), Vector2(692, y + 45), PlayerTraits.description(id), HORIZONTAL_ALIGNMENT_LEFT, 572, 17)
-		y += 82
+		y += 67

@@ -25,6 +25,8 @@ static func choose(state: MatchState, pitches: Array[PitchFamilyDef], tuning: Ba
 		edge *= 0.65
 	elif state.strikes == 2 and state.balls < 2:
 		edge *= 1.15
+	if pitcher != null and PlayerIdentity.role(pitcher) == PlayerIdentity.STEADY and state.strikes > state.balls:
+		edge *= 1.13
 	var aim := center + Vector2(
 		rng.randf_range(-1.0, 1.0) * half.x * edge,
 		(rng.randf_range(-1.0, 1.0) * edge + family.aim_height * 0.6) * half.y)
@@ -48,6 +50,8 @@ static func weight(f: PitchFamilyDef, state: MatchState, last: StringName, pitch
 			w *= MATCHUP_EDGE if same else 0.8
 		elif f.category == &"offspeed":
 			w *= MATCHUP_EDGE if not same else 0.85
+	if pitcher != null:
+		w *= PlayerIdentity.pitch_scale(PlayerIdentity.role(pitcher), f.category, state.balls, state.strikes, last, f.id)
 	return w
 
 

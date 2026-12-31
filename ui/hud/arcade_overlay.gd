@@ -3,7 +3,9 @@ extends Control
 ## scorebug and field map, with no per-frame widget construction.
 const Rush := preload("res://app/glove_rush.gd")
 const Show := preload("res://app/show_meter.gd")
-enum { CARD, LIVE, CROWD }
+enum { CARD, LIVE, CROWD, FEATURE }
+var _star: PlayerDef
+var _u := 0.0
 enum { PLAY, REPEAT, BACK }
 const GOLD := Color("ffda58")
 const ICE := Color("adcae6")
@@ -78,7 +80,9 @@ func _draw() -> void:
 		_card()
 		return
 	draw_set_transform(Vector2(size.x * 0.5 - 800, 0))
-	if _mode == CROWD:
+	if _mode == FEATURE:
+		_feature()
+	elif _mode == CROWD:
 		_crowd_bar()
 	else:
 		_score_strip()
@@ -181,3 +185,52 @@ func _crowd_bar() -> void:
 		draw_rect(Rect2(630 + 16*j, 60, 13, 8), color if _show.points >= 5*(j+1) else BLUE)
 	if _reaction:
 		_center(Rect2(609, 84, 382, 44), "%s    +%d" % [_show.headline, _show.gain], 31, color)
+
+
+func spotlight(player: PlayerDef, team: TeamDef, meter: Show) -> void:
+	_mode = FEATURE
+	_reaction = false
+	_star = player
+	_club = team
+	_show = meter
+	_u = 0
+	show()
+	queue_redraw()
+
+
+func progress(u: float) -> void:
+	_u = u
+	queue_redraw()
+
+
+func _feature() -> void:
+	var kind := PlayerIdentity.role(_star)
+	var x := 94.0 - 45.0 * (1.0 - smoothstep(0.0, 0.16, _u))
+	_panel(Rect2(x, 588, 525, 186), INK, ICE)
+	_panel(Rect2(x + 8, 558, 283, 52), GOLD, GOLD)
+	_center(Rect2(x + 8, 558, 283, 52), "PLAYER SPOTLIGHT", 34, INK)
+	MenuStyle.club_mark(self, Rect2(x + 12, 624, 106, 106), _club)
+	var name := _star.display_name.to_upper()
+	var fs := 48
+	while fs > 22 and MenuStyle.text_width(name, HEAD, fs) > 364:
+		fs -= 1
+	_write(x + 132, 609, name, fs, Color.WHITE)
+	_write(x + 132, 674, "#%02d    /    %s" % [_star.number, PlayerIdentity.NAMES[kind].to_upper()], 21, MINT, true)
+	_write(x + 132, 715, PlayerIdentity.TITLES[kind], 31, GOLD)
+	if _show == null:
+		return
+	_crowd_bar()
+	_panel(Rect2(30, 18, 405, 64), INK, GOLD)
+	_center(Rect2(30, 18, 405, 64), "%s    +%d" % [_show.headline, _show.gain], 33, GOLD)
+	_panel(Rect2(1016, 632, 500, 142), INK, ICE)
+	var label := "ENCORE   +%d" % Show.BONUS if _show.encore == "ENCORE" else _show.encore
+	var tint := MINT if _show.encore == "ENCORE" else CORAL
+	if label.is_empty():
+		label = "ENCORE"
+		tint = GOLD if _u >= Show.OPEN and _u <= Show.CLOSE else Color.WHITE
+	_write(1053, 646, label, 36, tint)
+	_write(1310, 654, "CHARISMA  %d" % PlayerIdentity.charisma(_star), 17, ICE, true)
+	draw_rect(Rect2(1054, 720, 416, 14), BLUE)
+	draw_rect(Rect2(1054 + 416 * Show.OPEN, 720, 416 * (Show.CLOSE - Show.OPEN), 14), GOLD)
+	var cursor := _u if _show.tap_at < 0.0 else _show.tap_at
+	draw_rect(Rect2(1050 + 416 * cursor, 711, 8, 32), tint if _show.tap_at >= 0.0 else Color.WHITE)

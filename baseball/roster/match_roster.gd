@@ -147,6 +147,7 @@ func apply_defense(f: FielderState, p: PlayerDef, state: MatchState) -> void:
 	var risk := 1.0 - condition(p.id, state) * 0.05
 	f.error_scale *= risk
 	f.throw_error_scale *= risk
+	f.personality = PlayerIdentity.role(p)
 	f.wall_climber = has_trait(p.id, &"wall_climber")
 	f.cannon_arm = has_trait(p.id, &"cannon_arm")
 	f.double_play_artist = has_trait(p.id, &"double_play_artist")

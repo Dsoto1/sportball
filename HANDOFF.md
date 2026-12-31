@@ -1,7 +1,7 @@
 # Handoff
 
 State of the project and how to keep working on it, for the next agent
-(or a later session of the same one). Last updated 2026-12-30.
+(or a later session of the same one). Last updated 2026-12-31.
 
 Read this first, then `docs/00_AGENT_START_HERE.md` for the vision and the
 full doc order. `docs/DECISIONS.md` is the running log of every decision,
@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 369 headless tests.
+(`presentation/`, `ui/`, `app/`). 374 headless tests.
 
 ### Browser playtest
 
@@ -312,7 +312,7 @@ More tools added 2026-11-02..04:
   scored situations, exact retries, local records, a sprint-aware intercept,
   Cannon throws and persistent crowd reaction within a game. Compare clean
   and early no-look turns with `tools/fielding_shots.gd`. Only the clean
-  double play earns 35 Show. Run the card with a disposable data directory
+  double play earns a base 35 Show before Charisma and Encore. Run the card with a disposable data directory
   so the bot cannot set a player's record.
   ```sh
   XDG_DATA_HOME="$PWD/build/rush-test" godot --headless --fixed-fps 60 -s res://tools/rush_check.gd -- --web-playtest --seed=3575
@@ -324,9 +324,27 @@ More tools added 2026-11-02..04:
   and parks. The scripted defense made 156 of 162 plays. The six misses
   were gap shots. Every card finished. Use this as a regression check,
   with human difficulty and medal thresholds still open for playtesting.
-- [ ] **Next gameplay milestone · Player identity.** Build celebrations,
-  player-specific tendencies and Charisma as a single playable increment.
-  Keep related changes together for owner playtests.
+- [x] **[Player identity](README.md#show-in-exhibition).** Four styles
+  affect AI, ready rhythm and signature moves. Scout the current opponent
+  on the HUD or open the roster for habits, Charisma and move names.
+  Exhibition tracks individual Show and names the Fan Favorite at the end.
+  After a highlight, tap Q / LB on gold for an Encore or skip with J / A.
+  Glove Rush retains its own scoring and record.
+  Rebuild cached browser actors after pulling the new clips. A fresh
+  browser export handles this automatically. Two reproducible checks follow.
+  ```sh
+  godot --headless -s res://tools/bake_web_actors.gd
+  godot --headless --fixed-fps 60 -s res://tools/spotlight_check.gd -- --web-playtest --seed=3575
+  godot --headless --fixed-fps 60 -s res://tools/fielding_shots.gd -- build/turn clean --web-playtest --encore
+  ```
+  The first check stages four players and checks tap grading, camera
+  cleanup and a scored runner. For renders, drop `--headless` and append
+  `--shots`. The second runs a real 6-4-3, watches the replay, taps Encore
+  and checks that the next batter and two outs come through exactly once.
+  [Live result](docs/fielding/spotlight.jpg) · [Scouting](docs/fielding/scout.jpg).
+- [ ] **Proposed next gameplay milestone · Rivalries and duo celebrations.**
+  Carry a robbery or plate play into the next meeting. Celebrate a turn
+  with both defenders. Keep related changes together for owner playtests.
 
 ### Earlier gameplay and art follow-ups
 

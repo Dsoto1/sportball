@@ -19,6 +19,9 @@ extends Resource
 ## can also have a hand-authored list in PlayerTraits.
 @export var traits: Array[StringName] = []
 
+## -1 derives a fixed crowd rating from identity. No effect on baseball skills.
+@export_range(-1, 100) var charisma: int = -1
+
 @export_group("Hitting and Running")
 ## How he stands and swings (BattingStyles: classic, crouch, open, leg_kick,
 ## wrap, slap); empty picks one that suits his ratings.

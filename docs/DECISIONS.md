@@ -3155,3 +3155,22 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   turn needs two successful throws and two force outs in order. Reading the
   outcome leaves the ball, players and random streams untouched. Retain
   crowd points through innings and clear them on the next match.
+
+## 2026-12-31 - Player identity and Encore
+
+* Use a stable style per player with a handful of authored starters and
+  roster-based defaults. Weight existing choices at the plate, on the
+  mound, on secondary advances and on viable defensive throws. Keep the
+  two-strike contact rules and the two-out defensive priority. Scouting
+  and animation read the same style as the simulation.
+* Bake four original signature moves and left-handed variants into the
+  existing library. Let the close replay finish before the camera cuts
+  to the player. Reduce Shake holds the shot still. Keep short plays
+  moving by omitting the cut for Quick Hands and Power Throw.
+* Credit the pivot for a no-look turn, the securing fielder for other
+  defensive highlights and the hitter for extra bases. Round the
+  Charisma bonus once, up to 20% of the initial award. A fresh tap
+  between 40% and 68% of the 1.46-second close-up earns 10 Show once.
+  Keep the play result fixed. Credit the first player to reach the
+  highest Show total in a tie. Glove Rush can play the animation without
+  affecting the exhibition meter, streak, medal or personal best.

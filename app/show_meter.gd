@@ -4,6 +4,15 @@ var points := 0
 var last: PlayOutcome
 var headline := ""
 var gain := 0
+var charisma_bonus := 0
+var artist: PlayerDef
+var leader: PlayerDef
+var scores := {}
+var encore := ""
+var tap_at := -1.0
+const OPEN := 0.40
+const CLOSE := 0.68
+const BONUS := 10
 
 
 static func no_look(outcome: PlayOutcome) -> bool:
@@ -48,10 +57,14 @@ static func highlight(o: PlayOutcome, f: FieldingResult) -> String:
 	return ""
 
 
-func award(o: PlayOutcome, f: FieldingResult, batting: bool) -> int:
+func award(o: PlayOutcome, f: FieldingResult, batting: bool, player: PlayerDef = null) -> int:
 	if o == last:
 		return 0
 	last = o
+	artist = player
+	charisma_bonus = 0
+	encore = ""
+	tap_at = -1.0
 	headline = ""
 	gain = 0
 	if batting:
@@ -75,5 +88,30 @@ func award(o: PlayOutcome, f: FieldingResult, batting: bool) -> int:
 			return 0
 		_:
 			gain = 15
-	points += gain
+	if artist != null:
+		charisma_bonus = roundi(gain * PlayerIdentity.charisma(artist) / 500.0)
+		gain += charisma_bonus
+	_credit(gain)
 	return gain
+
+
+func _credit(amount: int) -> void:
+	points += amount
+	if artist == null:
+		return
+	scores[artist.id] = scores.get(artist.id, 0) + amount
+	if leader == null or scores[artist.id] > scores[leader.id]:
+		leader = artist
+
+
+## One press per finished highlight. Keep the original award intact.
+func try_encore(progress: float) -> bool:
+	if artist == null or gain == 0 or encore != "":
+		return false
+	tap_at = progress
+	if progress < OPEN or progress > CLOSE:
+		encore = "EARLY" if progress < OPEN else "LATE"
+		return false
+	encore = "ENCORE"
+	_credit(BONUS)
+	return true

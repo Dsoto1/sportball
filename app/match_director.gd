@@ -73,6 +73,10 @@ const Rush := preload("res://app/glove_rush.gd")
 const ShowMeter := preload("res://app/show_meter.gd")
 var _rush := Rush.new()
 var _show := ShowMeter.new()
+const FEATURE_TIME := 1.46
+var _featured_player: PlayerDef
+var _feature_index := -1
+var _feature_at := -1.0
 var _rush_rng: MatchRng
 var _rush_engaged := false
 var _rush_ready := false
@@ -1197,7 +1201,51 @@ func _award_home_run() -> void:
 	_finish_play(RunnerResolver.home_run(_bip.bases_before, _bip.batter_id))
 
 
+## Identify the pivot on a 6-4-3 or 4-6-3. Other fielding highlights
+## credit the player who actually secured the loose ball.
+func _performer(outcome: PlayOutcome) -> PlayerDef:
+	_feature_index = -1
+	if user_is_batting():
+		return roster.player(_bip.batter_id)
+	if _bip.fielding == null or not _bip.fielding.has_fielder():
+		return null
+	_feature_index = _bip.fielding.fielder_index
+	if ShowMeter.no_look(outcome):
+		_feature_index = FieldLayout.cover_assignments(tuning, _feature_index).get(2, _feature_index)
+	return roster.player(_bip.fielders[_feature_index].player_id)
+
+
+func _finish_broadcast(skip: bool) -> void:
+	if skip or _featured_player == null or not _view.start_spotlight(_featured_player, _feature_index):
+		_commit_play()
+		return
+	_feature_at = _phase_time
+	_replay_start = -1.0
+	_hud.show_spotlight(_featured_player, roster.team_of(_featured_player.id), null if _rush.active else _show)
+	_hud.show_prompt("{skip} Skip" if _rush.active else "{show_play} Encore on gold    {skip} Skip")
+
+
+func _step_spotlight() -> void:
+	var u := (_phase_time - _feature_at) / FEATURE_TIME
+	if u >= 1.0 or Input.is_action_just_pressed(&"pitch_primary") or Input.is_action_just_pressed(&"swing_contact"):
+		_commit_play()
+		return
+	if not _rush.active and _show.encore.is_empty() and Input.is_action_just_pressed(&"show_play"):
+		_hud.show_prompt("{skip} Skip")
+		if _show.try_encore(u):
+			_view.cheer(1.0)
+			_view.sfx.play(&"ui_confirm")
+	_view.spotlight_frame(u)
+	_hud.arcade.progress(u)
+
+
 func _process_ball_in_play() -> void:
+	if _feature_at >= 0.0:
+		if _rush.active and Input.is_action_just_pressed(&"switch_side"):
+			_abort_rush()
+		else:
+			_step_spotlight()
+		return
 	if _rush.active:
 		if tuning.rookie_assist != _rush.assisted:
 			_rush.previous.clear()
@@ -1207,7 +1255,7 @@ func _process_ball_in_play() -> void:
 			_abort_rush()
 			return
 		if _outcome != null and (_phase_time - _play_done_at >= 1.1 or Input.is_action_just_pressed(&"pitch_primary")):
-			_commit_play()
+			_finish_broadcast(Input.is_action_just_pressed(&"pitch_primary"))
 			return
 	if _practicing and Input.is_action_just_pressed(&"switch_side"):
 		_finish_drill()
@@ -1250,7 +1298,7 @@ func _process_ball_in_play() -> void:
 	var skip := Input.is_action_just_pressed(&"swing_contact") or Input.is_action_just_pressed(&"pitch_primary")
 	if _replay_start >= 0.0:
 		if skip or not _view.play_replay_frame(t - _replay_start):
-			_commit_play()
+			_finish_broadcast(skip)
 		return
 	# J and A are also throw controls. A last-second throw tap cannot
 	# skip an outcome that hasn't been shown yet.
@@ -1290,7 +1338,7 @@ func _process_ball_in_play() -> void:
 		return
 	var since := t - _play_done_at
 	if (skip and since > 0.0) or since >= PLAY_SETTLE_PAUSE:
-		_commit_play()
+		_finish_broadcast(skip)
 	elif since >= REPLAY_LEAD_IN and _play != null and _view.begin_close_replay():
 		_replay_start = t
 		var label := _view.replay_label()
@@ -1585,12 +1633,18 @@ func _finish_play(outcome: PlayOutcome) -> void:
 	elif _play != null and _play.fielding != null and _play.fielding.is_dive and _play.fielding.caught_in_air:
 		text = "DIVING CATCH!"
 	if _before_drill == null and not _bip.is_runner_play():
-		var gain := _show.award(outcome, _bip.fielding, user_is_batting())
+		var performer := _performer(outcome)
+		var gain := _show.award(outcome, _bip.fielding, user_is_batting(), performer)
+		if gain > 0 and _show.headline not in ["QUICK HANDS", "POWER THROW"]:
+			_featured_player = performer
 		if gain > 0:
 			_hud.arcade.crowd(_show)
 			_view.cheer(minf(1.0, 0.45 + _show.points * 0.004 + gain * 0.007))
 	elif _rush.active:
 		_play_done_at = _phase_time
+		if _rush_engaged and _live != null and _live.controlled == _bip.fielding.fielder_index:
+			if ShowMeter.highlight(outcome, _bip.fielding) in ["FROM ONE KNEE", "NO-LOOK TURN", "WALL ROBBERY"]:
+				_featured_player = _performer(outcome)
 	_hud.show_callout(text, detail, 2.0)
 	_hud.show_prompt(_hud_prompt_suffix())
 
@@ -1605,7 +1659,7 @@ func _enter_game_over() -> void:
 	var rhe := []
 	for team in [MatchState.AWAY, MatchState.HOME]:
 		rhe.append([state.score[team], state.hits[team], state.errors[team]])
-	_hud.show_final("FINAL%s" % ("  ·  MERCY RULE" if reason == &"mercy" else ""), [roster.teams[0], roster.teams[1]], rhe, state.winner())
+	_hud.show_final("FINAL%s" % ("  ·  MERCY RULE" if reason == &"mercy" else ""), [roster.teams[0], roster.teams[1]], rhe, state.winner(), _show)
 	_hud.show_prompt("New match {restart_match}")
 	print("[match] final %s  line %s" % [state.score, state.line_score])
 
@@ -2034,6 +2088,10 @@ func _tick_clock(delta: float) -> void:
 
 
 func _end_field() -> void:
+	_featured_player = null
+	_feature_at = -1.0
+	_view.end_spotlight()
+	_hud.show_prompt("")
 	_hud.arcade.hide()
 	_clear_play_input()
 	_hit_stop = 0.0

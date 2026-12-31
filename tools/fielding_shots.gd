@@ -1,7 +1,7 @@
 extends SceneTree
 ## Scripted plays through MatchDirector, including Rookie assist,
 ## queued throws and close-play replays. Headless checks the plays without PNGs.
-##   godot --path . --fixed-fps 60 --resolution 1280x720 -s res://tools/fielding_shots.gd -- /absolute/out [double|home|clean|early]
+##   godot --path . --fixed-fps 60 --resolution 1280x720 -s res://tools/fielding_shots.gd -- /absolute/out [double|home|clean|early] [--encore]
 ## Defaults to double and home. Clean and early try a no-look turn on the
 ## same grounder as double. Only the requested frames are drawn.
 
@@ -16,6 +16,7 @@ var _shots := {}
 var _elapsed := 0.0
 var _finishing := false
 var _closing := false
+var _encore := false
 
 
 func _initialize() -> void:
@@ -25,6 +26,7 @@ func _initialize() -> void:
 		_home = args[1] == "home"
 		if args[1] in ["clean", "early"]:
 			_no_look = args[1]
+			_encore = _no_look == "clean" and args.has("--encore")
 		elif not _home and args[1] != "double":
 			_fail("Expected double, home, clean or early")
 			return
@@ -61,6 +63,14 @@ func _process(delta: float) -> bool:
 		return false
 	if _finishing:
 		if _director.current_phase() == MatchDirector.Phase.BALL_IN_PLAY:
+			if _encore and _director._feature_at >= 0.0:
+				var tap := _director._feature_at + _director.FEATURE_TIME * 0.50
+				if _director.phase_time() >= tap and _director._show.encore.is_empty():
+					_press(&"show_play")
+				_shot("encore", tap + 0.10)
+			return false
+		if _encore and _director._show.encore != "ENCORE":
+			_fail("Missing encore on a clean turn")
 			return false
 		# The early relay costs the out at first. A replay must still
 		# advance the order exactly once, including when skipped.
@@ -72,7 +82,7 @@ func _process(delta: float) -> bool:
 		if _no_look == "early" and state.runner_on(1) != &"nhg_vandermeer":
 			_fail("Expected Vandermeer safe at first")
 			return false
-		if _no_look != "" and _director._show.points != (35 if _no_look == "clean" else 0):
+		if _no_look != "" and _director._show.points != (35 + _director._show.charisma_bonus + (10 if _encore else 0) if _no_look == "clean" else 0):
 			_fail("Incorrect Show award after replay")
 			return false
 		print("[fielding] committed once after ", "skip" if _home else "full replay")

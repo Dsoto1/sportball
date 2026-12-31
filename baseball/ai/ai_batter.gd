@@ -33,11 +33,18 @@ static func decide(pitch: PitchResult, family: PitchFamilyDef, state: MatchState
 		swing_chance *= tuning.ai_first_pitch_patience
 	if state.balls == 3 and state.strikes < 2 and not looks_strike:
 		swing_chance *= 0.5
+	var kind := PlayerIdentity.role(batter)
+	if batter != null:
+		swing_chance *= PlayerIdentity.swing_scale(kind, looks_strike, state.balls, state.strikes)
 	if not rng.chance(swing_chance):
 		return SwingIntent.take()
 	var power_rate := profile.power_swing_rate if profile != null else tuning.ai_power_swing_rate
 	if batter != null:
 		power_rate *= 1.0 + Ratings.norm(batter.power) * 0.5  # sluggers sell out more
+	if kind == PlayerIdentity.POWER and state.balls > state.strikes:
+		power_rate *= 1.65
+	elif kind == PlayerIdentity.SPARK:
+		power_rate *= 0.65
 	var power := state.strikes < 2 and rng.chance(power_rate)
 	var type := SwingIntent.Type.POWER if power else SwingIntent.Type.CONTACT
 	var timing := rng.randfn(0.0, tuning.ai_batter_timing_sigma * fooled)

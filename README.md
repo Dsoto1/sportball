@@ -79,7 +79,8 @@ fast runners beat out grounders, good gloves bobble less.
 | With the ball: run at a runner / to a bag | WASD or arrows | Left stick |
 | Batting, ball in play: runners advance / retreat | E / Q | RB / LB |
 | ...only the runner on (or heading to) a base: hold that base | 1 / 2 / 3 / 4 | B / Y / X / A |
-| Skip the close-play replay or move on after a play | J | A |
+| Encore during a Player Spotlight | Q on gold | LB on gold |
+| Skip the replay or celebration, or move on after a play | J | A |
 | Switch team | Tab | Back |
 | Debug overlay | ` (backtick) or F1 | R-stick click outside a chase |
 | Pause menu (resume, settings, restart, quit to menu) | Esc | Start |
@@ -311,10 +312,31 @@ Tab / Back leaves the run. F / LT also works before the ball starts.
 [![Show after a no-look double play](docs/fielding/show.jpg)](docs/fielding/show.jpg)
 
 The crowd reacts to extra-base hits and completed defensive highlights.
-A routine double play earns 15 Show. Complete both forces on a clean
-no-look turn for 35. The crowd level rises at 35, 70 and 105. The meter
-lasts one exhibition and appears during live plays after you score Show.
-It leaves the baseball score, player ratings and random rolls alone.
+A routine double play starts at 15 Show. Complete both forces on a clean
+no-look turn for 35. The player responsible adds up to 20% through
+Charisma. The crowd gets louder at 35, 70 and 105. The meter lasts one
+exhibition. Show never changes runs, outs or player ratings.
+
+**Encore** is an optional timing challenge after a highlight. Let the replay
+finish. During the close-up, tap **Q / LB once** when the marker reaches
+gold to earn 10 more Show. An early or late press keeps the original award.
+J / A skips ahead. The player with the most Show earns **Fan Favorite**
+on the final card. Quick Hands and Power Throw awards keep play moving
+without a close-up. Glove Rush has selected celebrations with no Encore
+or changes to the run score.
+
+[![Junie Paskett after a no-look double play](docs/fielding/spotlight.jpg)](docs/fielding/spotlight.jpg)
+
+**Read the opponent** on the matchup HUD and in the [dugout](docs/fielding/scout.jpg).
+The same tendencies follow a player into the next exhibition.
+[Watch the four celebrations](docs/fielding/signatures.webp).
+
+| Style | What to watch for | Celebration |
+| --- | --- | --- |
+| Technician | Lays off pitches outside the zone, works the edges from the mound | Cap Salute |
+| Sparkplug | Attacks early strikes, tests your arm on the bases | Fist Pump |
+| Enforcer | Swings for power when ahead, favors close plays at the plate | Power Flex |
+| Showman | Jumps on the first pitch, likes breaking balls with two strikes | Wings Up |
 
 #### Fielding Practice
 

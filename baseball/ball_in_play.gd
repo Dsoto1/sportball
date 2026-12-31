@@ -17,6 +17,7 @@ var outs_before: int
 var bases_before: Array[StringName]
 var tuning: BaseballTuning
 ## Runner id -> m/s from ratings; the batting team's run aggression.
+var runner_risk := {}
 var runner_speeds: Dictionary = {}
 var runner_aggression: float = 0.0
 ## A steal: start base -> meters off the bag when the catcher has the ball.
@@ -127,6 +128,8 @@ func _read_roster(state: MatchState, roster: MatchRoster) -> void:
 			players[pos] = roster.player(state.defense[state.fielding_team()][pos])
 		for id in [batter_id] + Array(bases_before):
 			if id != &"":
+				if roster.player(id) != null:
+					runner_risk[id] = PlayerIdentity.risk(PlayerIdentity.role(roster.player(id)))
 				runner_speeds[id] = Ratings.runner_speed(roster.player(id), tuning)
 		runner_aggression = roster.teams[state.batting_team()].runner_aggression
 	else:
@@ -156,6 +159,8 @@ func start_live(auto_secure: bool = true, rng: MatchRng = null) -> LivePlay:
 	var play := LivePlay.new(bases_before, batter_id, outs_before, contact.launch_angle, trajectory, fielding, tuning, auto_secure,
 		fielders, runner_speeds, runner_aggression)
 	play.rng = rng
+	for r in play.runners:
+		r.risk = runner_risk.get(r.id, 0.0)
 	if contact.is_bunt:
 		play.start_bunt()
 	return play

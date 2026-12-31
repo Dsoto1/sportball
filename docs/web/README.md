@@ -4,6 +4,23 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ![The browser menu at dusk](home-screen.png)
 
+## Player identity
+
+The same four signature moves and their mirrored versions ship in the
+browser animation library. See [Show and Encore](../../README.md#show-in-exhibition).
+The local Dec 31 export measured 9,848,820 bytes for the game pack
+and 49,807,496 bytes for the uncompressed build.
+
+```sh
+python3 tools/web/benchmark.py build/web --width 960 --mesa --quality balanced --seed 3575 --contact --shots build/identity/browser
+```
+
+Chromium reached the first pitch and recorded a single with one park build,
+no browser errors and no warnings. The loading card was up for 109 seconds
+on this software renderer with other tests running. This check exercises
+the route and the scouting HUD. Measure cold startup and frame pacing on
+hardware separately. The native scripted replay covers Encore timing.
+
 ## Glove Rush
 
 ```sh

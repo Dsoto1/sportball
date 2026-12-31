@@ -1,0 +1,34 @@
+extends RefCounted
+## Player-local wrist targets. Keep both cleats down, load the hips before
+## the gesture and let the eyes lead the turn toward the dugout.
+static func _pose(drop: float, sway: float, chest: Vector3, head: Vector3, right: Vector3, left: Vector3) -> Dictionary:
+	return {
+		"foot_l": PoseBaker.P(-0.24, 0.1, 0.11), "foot_r": PoseBaker.P(0.26, 0.1, -0.09),
+		"knee_l": PoseBaker.P(-0.22, 0, 1), "knee_r": PoseBaker.P(0.25, 0, 1),
+		"toe_l": 14.0, "toe_r": -17.0,
+		"drop": drop, "shift": PoseBaker.P(sway, 0, 0),
+		"hips": Vector3(0, chest.y * 0.32, 0), "chest": chest, "head": head,
+		"hand_r": PoseBaker.P(right.x, right.y, right.z),
+		"hand_l": PoseBaker.P(left.x, left.y, left.z),
+		"elbow_r": PoseBaker.P(0.8, -0.6, -0.75), "elbow_l": PoseBaker.P(-0.8, -0.6, -0.75)
+	}
+
+
+static func moves() -> Dictionary:
+	var low := Vector3(-0.34, 1.0, 0.21)
+	var ready := _pose(0.07, 0.03, Vector3(12, -12, 0), Vector3(-8, 12, 0), Vector3(0.24, 1.12, 0.37), low)
+	var hold := _pose(0.03, -0.04, Vector3(1, 5, 3), Vector3(0, -10, 0), Vector3(0.31, 0.95, 0.12), low)
+	var tip := _pose(0.05, -0.05, Vector3(5, 12, -3), Vector3(7, -15, 0), Vector3(0.12, 1.71, 0.23), low)
+	var salute := _pose(0.02, -0.06, Vector3(-2, 12, -5), Vector3(-7, -17, 0), Vector3(0.51, 1.88, 0.32), low)
+	var reach := _pose(0.03, -0.05, Vector3(-5, 21, -6), Vector3(-8, -23, 0), Vector3(0.39, 2.04, 0.18), low)
+	var pump := _pose(0.16, 0.06, Vector3(23, -16, 12), Vector3(-6, 14, -5), Vector3(0.33, 1.14, 0.32), Vector3(-0.44, 1.17, 0.32))
+	var cross := _pose(0.11, 0.01, Vector3(14, 8, 0), Vector3(9, -9, 0), Vector3(-0.09, 1.29, 0.47), Vector3(0.05, 1.03, 0.34))
+	var flex := _pose(0.05, -0.02, Vector3(-8, -6, 0), Vector3(-6, 8, 0), Vector3(0.48, 1.76, 0.26), Vector3(-0.48, 1.76, 0.26))
+	var spread := _pose(0.04, -0.06, Vector3(-6, -12, -9), Vector3(-9, 22, 3), Vector3(0.91, 1.49, 0.05), Vector3(-0.91, 1.49, 0.05))
+	var bank := _pose(0.04, 0.06, Vector3(-5, 14, 10), Vector3(-4, -21, -2), Vector3(0.88, 1.29, 0.03), Vector3(-0.9, 1.66, 0.07))
+	return {
+		"Salute": {"keys": [[0.0, ready], [0.24, tip], [0.41, tip], [0.60, salute], [0.79, salute], [1.0, hold]]},
+		"Pump": {"keys": [[0.0, ready], [0.24, reach], [0.32, reach], [0.46, pump], [0.58, pump], [0.78, reach], [1.0, hold]]},
+		"Flex": {"keys": [[0.0, ready], [0.26, cross], [0.46, flex], [0.77, flex], [1.0, hold]]},
+		"Wings": {"keys": [[0.0, ready], [0.19, cross], [0.39, spread], [0.51, spread], [0.78, bank], [1.0, hold]]},
+	}

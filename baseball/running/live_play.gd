@@ -44,6 +44,7 @@ const PERFECT_TRANSFER_BONUS := 0.14
 class Runner:
 	extends RefCounted
 	var id: StringName
+	var risk := 0.0
 	var start_base: int
 	var is_batter := false
 	## Meters along the base path from home plate (0) to scoring (4 * BASE).
@@ -603,7 +604,7 @@ func _ai_runner(r: Runner) -> void:
 		if not tagging and not scramble and not (ball == Ball.FLIGHT and flight["base"] != next):
 			return
 		var slack := ball_eta(next) - runner_eta(r, next) - _tag_margin()
-		if slack > (tuning.runner_safety_margin if scramble else tuning.runner_take_base_margin) - runner_aggression:
+		if slack > (tuning.runner_safety_margin if scramble else tuning.runner_take_base_margin) - runner_aggression - r.risk:
 			_set_target(r, next, tuning.runner_read_delay)
 			events.append({"type": "advance", "runner": r.id, "base": next})
 	elif r.state == State.RUNNING:
@@ -612,7 +613,7 @@ func _ai_runner(r: Runner) -> void:
 		if time < _scramble_until and dir > 0.0 and cur < HOME_PLATE and not _blocked(r, cur + 1) and not inning_over():
 			# The ball got away: keep going past the base if it is there to take.
 			var slack_on := ball_eta(cur + 1) - runner_eta(r, cur + 1) - tuning.base_turn_penalty - _tag_margin()
-			if slack_on > tuning.runner_safety_margin - runner_aggression:
+			if slack_on > tuning.runner_safety_margin - runner_aggression - r.risk:
 				_set_target(r, cur + 1, 0.0)
 				events.append({"type": "advance", "runner": r.id, "base": cur + 1})
 				return
@@ -804,7 +805,11 @@ func ai_defense_action() -> Dictionary:
 			# Read the second out before committing. A defender already
 			# beside first takes the sure bag. With two outs, take the
 			# quickest force instead of hunting a relay.
-			if b == FieldLayout.SECOND and forced and not appeal and outs_now < 2 and _turn_possible(eta):
+			var turn := b == FieldLayout.SECOND and forced and not appeal and outs_now < 2 and _turn_possible(eta)
+			var f := _first_fielder()
+			if not human_defense and holder_cover == -1 and f != null and f.personality >= 0 and outs_now < 2:
+				score += PlayerIdentity.defense_bias(f.personality, b, turn and margin > 0.70)
+			if turn:
 				# A runner with a jump can erase most of the pivot cushion.
 				score += 0.85 * smoothstep(0.70, 1.20, margin)
 			if b == HOME_PLATE:
