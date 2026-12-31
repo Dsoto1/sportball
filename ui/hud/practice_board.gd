@@ -7,6 +7,7 @@ const GOLD := Color("ffd461")
 const ICE := Color("b5cce6")
 const BACK := 6
 const RETRY := 7
+const RUSH := 8
 var session: Practice
 
 
@@ -16,6 +17,8 @@ func _init() -> void:
 
 
 func box(i: int) -> Rect2:
+	if i == RUSH:
+		return Rect2(602, 746, 396, 52)
 	if i >= BACK:
 		return Rect2(246 if i == BACK else 1074, 746, 280, 52)
 	return Rect2(246 + i % 2 * 564, 228 + floori(i / 2.0) * 131, 544, 113)
@@ -23,6 +26,8 @@ func box(i: int) -> Rect2:
 
 func hit(at: Vector2) -> int:
 	var point := get_global_transform_with_canvas().affine_inverse() * at - size * 0.5 + Vector2(800, 450)
+	if box(RUSH).has_point(point):
+		return RUSH
 	for i in 8 if session.mode else 7:
 		if box(i).has_point(point):
 			return i
@@ -76,6 +81,8 @@ func _draw() -> void:
 		_label(Vector2(390, 685), tip, 19, ICE, true)
 	else:
 		_label(Vector2(246, 658), "Choose a drill. Move when ready to put the ball in play.", 22, ICE, true)
+	MenuStyle.draw_panel(self, box(RUSH), AQUA, ICE, 2, 0.1, false)
+	_label(box(RUSH).position + Vector2(66, 7), "GLOVE RUSH   /   9 PLAYS", 31, INK)
 	for i in [BACK, RETRY]:
 		if i == RETRY and not session.mode:
 			continue

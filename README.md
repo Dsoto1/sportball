@@ -17,7 +17,7 @@ for the original vertical slice.
 [Run the browser build workflow](https://github.com/Dsoto1/sportball/actions/workflows/web.yml)
 or run `bash tools/build_web.sh` on Linux x86-64. Serve the extracted files
 or `build/web/` over HTTP. Choose any of the 18 clubs for an exhibition
-at the Halo Dome, or start the wall catch drill directly from the menu.
+at the Halo Dome, or go straight to [Glove Rush](#glove-rush) or the wall catch drill.
 
 [Setup, controls, screenshots and performance results](docs/web/README.md)
 
@@ -202,6 +202,8 @@ On defense, Rookie assist also makes your fielder a little quicker with
 more reach, and if you let go of the stick he runs to the ball himself.
 The field camera cuts on contact. A dotted line points to the projected
 intercept. The gold target turns green when you get within glove reach.
+Sprint early and the marker can move up to a catch before the first bounce.
+A white ring closes on the marker as the predicted transfer window opens.
 Watch the ball too. A short hop or a missed dive can change the play.
 Teammates cover bases, line up for a cutoff and back up the chase. If the
 ball gets through, control can pass to a defender with a quicker route.
@@ -243,6 +245,12 @@ normally. Late releases add 8% speed and risk a wild throw. At 0.60 seconds
 the throw queues automatically. A direct base button overrides the charge.
 Use a regular tap for an immediate throw.
 
+**Cannon** combines the two timing windows. Start charging before pickup.
+Aim toward the base and release on gold in the last 0.16 seconds before
+the catch. From 45 to 72 meters, a clean, perfect throw goes straight to
+the bag with a 32% speed boost. Beyond that range the cutoff still applies.
+A centered, automatic throw cannot trigger it.
+
 **Quick throws** reward picking a base before the catch. Aim and throw
 or press a base button early for a 0.22-second transfer. Time it within
 the last 0.16 seconds before a clean catch for **PERFECT RELEASE**,
@@ -267,6 +275,46 @@ early still gives the defense time to double you off.
 | [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
+
+#### Glove Rush
+
+Choose **Glove Rush** from the title menu. To pick your defense first, go
+to **Play Now**, change the visiting team, then open **Fielding Practice**
+and choose **Glove Rush** (E / RB on the practice board).
+
+[![Glove Rush challenge card](docs/fielding/rush.png)](docs/fielding/rush.png)
+
+Start with Space / A. Each ball waits for your first move or another
+Space / A. Let go of movement between plays. The goal and button hints
+change each time. Look for a steal on play five, a diving stop on seven,
+a chance to end the inning on eight and a robbery at the wall on nine.
+Tab / Back leaves the run. F / LT also works before the ball starts.
+
+- Make the play for 800 points, or 400 if a teammate fields it. Standing
+  idle scores zero. Each consecutive success adds 100 more, up to 400.
+- Style adds 250 for moves like a leaping catch or a perfect transfer.
+  Earn 500 for a no-look turn, a throw from one knee, a Cannon or a robbery.
+  A miss breaks the streak. Random bobbles and wild throws are off in this mode.
+- Bronze starts at 3,000, Silver at 5,500 and Gold at 8,000. Only finished
+  runs can set a local record. Records are separate for each matchup and
+  park. Using Rookie assist at any point puts the run in the assisted group.
+- Choose **Same Nine** (Q / LB) to repeat the feeds and see the cumulative
+  difference against your last run with the same assist setting. **New Run**
+  deals a fresh card. F / LT takes you to individual drills.
+
+| [Sprint to intercept](docs/fielding/rush-gap.png) | [Results and retry](docs/fielding/rush-results.png) |
+| --- | --- |
+| ![Right fielder closing on the gap](docs/fielding/rush-gap.png) | ![Nine results with streak and style](docs/fielding/rush-results.png) |
+
+#### Show in exhibition
+
+[![Show after a no-look double play](docs/fielding/show.jpg)](docs/fielding/show.jpg)
+
+The crowd reacts to extra-base hits and completed defensive highlights.
+A routine double play earns 15 Show. Complete both forces on a clean
+no-look turn for 35. The crowd level rises at 35, 70 and 105. The meter
+lasts one exhibition and appears during live plays after you score Show.
+It leaves the baseball score, player ratings and random rolls alone.
 
 #### Fielding Practice
 

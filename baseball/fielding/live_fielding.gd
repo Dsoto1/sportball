@@ -68,6 +68,7 @@ var chasers := {}
 var support: Dictionary = {}
 var _first_time := 0.0
 var _next_read := 0.0
+var _next_route_read := 0.0
 var _handoff_until := 0.0
 const SECOND_CHASER_WINDOW := 0.70
 const READY_STEPS := 2.5
@@ -138,15 +139,21 @@ func _assign_support(first: int) -> void:
 ## Used on button presses and throttled loose-ball reads, never per tick.
 func _intercept(i: int) -> float:
 	var f := fielders[i]
+	# Do not hand off a ball that the active defender can beat on a sprint.
+	var speed := f.speed * (tuning.assist_fielder_speed_scale if assist and i == controlled else 1.0)
+	var burst := _burst_left if sprinting(i) else 0.0
+	var extra := speed * (tuning.sprint_burst_scale - tuning.sprint_hold_scale)
+	if sprinting(i):
+		speed *= tuning.sprint_hold_scale
 	var dt := 0.0
 	var end := minf(6.0, maxf(0.0, trajectory.end_time() - time))
 	while dt < end:
 		var p := trajectory.position_at(time + dt)
-		if p.y <= tuning.catch_max_height and _gap(positions[i], p) <= f.reach + dt * f.speed:
+		if p.y <= tuning.catch_max_height and _gap(positions[i], p) <= f.reach + dt * speed + minf(dt, burst) * extra:
 			return dt
 		dt += 0.08
 	var last := trajectory.position_at(time + end)
-	return maxf(end, (_gap(positions[i], last) - f.reach) / maxf(f.speed, 0.1))
+	return maxf(end, (_gap(positions[i], last) - f.reach - burst * extra) / maxf(speed, 0.1))
 
 
 func _best_route(exclude: int) -> int:
@@ -167,6 +174,27 @@ func route_target() -> Vector3:
 		return _targets[controlled]
 	var p := trajectory.position_at(time + 0.25)
 	return Vector3(p.x, 0, p.z)
+
+
+## Remaining time to the marked play, for the closing ring on the grass.
+func route_time() -> float:
+	return _target_times[controlled] - time if controlled >= 0 else INF
+
+
+func _read_route() -> void:
+	if controlled < 0 or projection.is_wall_jump or time < _next_route_read or is_diving(controlled) or planting(controlled):
+		return
+	# On a good first step a would-be single can turn into a fly out.
+	# Keep a steady marker once the fly is in reach. On a miss, lead the
+	# rolling ball instead of pointing at its current position.
+	var bounce := trajectory.first_bounce_time
+	if route_time() <= 0.0 or (sprinting(controlled) and time < bounce and _target_times[controlled] >= bounce):
+		_next_route_read = time + 0.12
+		var eta := time + _intercept(controlled)
+		if route_time() <= 0.0 or eta < bounce:
+			var p := trajectory.position_at(eta)
+			_targets[controlled] = Vector3(p.x, 0, p.z)
+			_target_times[controlled] = eta
 
 
 func _send_backup() -> void:
@@ -370,6 +398,7 @@ func step(dt: float, move: Vector2 = Vector2.ZERO, dive: bool = false, jump: boo
 		return
 	if not airborne:
 		_auto_switch(ball)
+	_read_route()
 	if ball.y > tuning.catch_max_height:
 		return
 	var best := -1

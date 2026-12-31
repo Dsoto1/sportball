@@ -69,6 +69,13 @@ var _seed := 0
 ## returning to the card after the play or its replay.
 var _before_drill: MatchState
 const Practice := preload("res://app/field_practice.gd")
+const Rush := preload("res://app/glove_rush.gd")
+const ShowMeter := preload("res://app/show_meter.gd")
+var _rush := Rush.new()
+var _show := ShowMeter.new()
+var _rush_rng: MatchRng
+var _rush_engaged := false
+var _rush_ready := false
 var _practice: Practice
 var _practicing := false
 var _before_side := MatchState.AWAY
@@ -199,6 +206,10 @@ func start_match(seed_value: int, preview: bool = false) -> void:
 	_dive_drill = false
 	_waiting_for_break = false
 	_practicing = false
+	_rush = Rush.new()
+	_show = ShowMeter.new()
+	_rush_rng = MatchRng.new(seed_value ^ 623751)
+	_hud.arcade.hide()
 	_practice = Practice.new(seed_value)
 	_hud.practice_board.hide()
 	_steals.clear()
@@ -264,16 +275,53 @@ func _show_pregame_card() -> void:
 
 
 func _show_practice() -> void:
+	_rush.panel = false
+	_hud.arcade.hide()
 	_hud.practice_board.session = _practice
 	_hud.practice_board.show()
 	_hud.practice_board.queue_redraw()
 	var retry := "    {show_play} Retry last ball" if _practice.mode else ""
-	_hud.show_prompt("{move} Choose    {swing_contact} Start%s    {switch_fielder} Back" % retry)
+	_hud.show_prompt("{move} Choose    {swing_contact} Start    {pitch_next} Glove Rush%s    {switch_fielder} Back" % retry)
+
+
+func open_rush() -> void:
+	_rush = Rush.new()
+	var matchup := "%s_%s_%s" % [roster.teams[0].id, roster.teams[1].id, park.id if park != null else "default"]
+	_rush.configure(matchup, tuning.rookie_assist)
+	_show_rush()
+
+
+func _show_rush() -> void:
+	_hud.practice_board.hide()
+	_rush.panel = true
+	_hud.arcade.present(_rush, roster.teams[0])
+	var again := "    {show_play} Same nine" if _rush.complete() else ""
+	_hud.show_prompt("{pitch_primary} New run%s    {switch_fielder} Practice" % again)
+
+
+func _choose_rush(click: Vector2i) -> void:
+	var ui := _hud.arcade
+	if click != NO_CLICK and click.x < 0:
+		return
+	if click.x == ui.BACK or Input.is_action_just_pressed(&"switch_fielder"):
+		_show_practice()
+		return
+	var again := _rush.complete() and (click.x == ui.REPEAT or Input.is_action_just_pressed(&"show_play"))
+	if again or click.x == ui.PLAY or Input.is_action_just_pressed(&"pitch_primary"):
+		var same_assist := _rush.assisted == tuning.rookie_assist
+		_rush.configure(_rush.key, tuning.rookie_assist)
+		_rush.start(_rush.seed_value if again else _rush_rng.pick_index(2147483647), again and same_assist)
+		ui.hide()
+		_view.sfx.play(&"ui_confirm")
+		_start_drill(false, true)
 
 
 func _choose_drill(click: Vector2i) -> void:
 	var board := _hud.practice_board
 	if click != NO_CLICK and click.x < 0:
+		return
+	if click.x == board.RUSH or Input.is_action_just_pressed(&"pitch_next"):
+		open_rush()
 		return
 	if click.x == board.BACK or Input.is_action_just_pressed(&"switch_fielder"):
 		board.hide()
@@ -300,6 +348,9 @@ func _choose_drill(click: Vector2i) -> void:
 func _process_pregame() -> void:
 	var click := _card_click
 	_card_click = NO_CLICK
+	if _rush.panel:
+		_choose_rush(click)
+		return
 	if _hud.practice_board.visible:
 		_choose_drill(click)
 		return
@@ -395,7 +446,11 @@ func _start_drill(dive: bool, practice := false) -> void:
 	_dive_drill = dive
 	_waiting_for_break = dive or practice
 	_dive_cue = false
-	if practice:
+	if _rush.active:
+		_rush_engaged = false
+		_rush_ready = false
+		_contact = _rush.prepare(state, tuning)
+	elif practice:
 		_contact = _practice.prepare(state, tuning)
 	elif dive:
 		_contact = ContactResult.new()
@@ -409,6 +464,18 @@ func _start_drill(dive: bool, practice := false) -> void:
 	_hud.show_card([])
 	_view.reset_for_pitch(state)
 	_start_ball_in_play()
+	if _rush.active:
+		var index := _rush.rows.size()
+		if _live == null or (_rush.deck.mode == Practice.WALL and not _live.jump_available()):
+			_abort_rush("Change the visiting team or park for a reachable play.")
+			return
+		if _rush.deck.mode == Practice.HOME:
+			_runner_requests.append({"base": 3, "advance": true})
+		if index == Rush.HIT_RUN:
+			_play.set_running_start(1, LivePlay.steal_head_start(_play.runner(state.bases[0]).speed, 0.48, 0.15, tuning))
+		_hud.arcade.live(_rush, true)
+		_hud.show_callout(Rush.NAMES[index], Rush.GOALS[index], 60)
+		return
 	if practice:
 		if _live == null or (_practice.mode == Practice.WALL and not _live.jump_available()):
 			_practice.notice = "No reachable play for this defense. Try another drill or change the visiting team."
@@ -430,6 +497,14 @@ func _start_drill(dive: bool, practice := false) -> void:
 	_hud.show_callout("WALL CATCH DRILL", _name(cf.player_id), 1.8)
 
 
+func _abort_rush(message := "") -> void:
+	_rush.notice = message
+	_rush.active = false
+	_practicing = false
+	_finish_drill()
+	_show_rush()
+
+
 func _finish_drill() -> void:
 	var feedback := ""
 	if _dive_drill and not _waiting_for_break and _play != null:
@@ -444,7 +519,11 @@ func _finish_drill() -> void:
 		else:
 			feedback = "Try a dive and queue first"
 	var practice := _practicing
-	if practice and _outcome != null and not _waiting_for_break:
+	if _rush.active:
+		var own := _live != null and _live.controlled == _bip.fielding.fielder_index
+		_rush.record(_outcome, _bip.fielding, own, _rush_engaged)
+		_hud.arcade.hide()
+	elif practice and _outcome != null and not _waiting_for_break:
 		_practice.score(_outcome, _bip.fielding)
 	_practicing = false
 	user_team = _before_side
@@ -461,8 +540,17 @@ func _finish_drill() -> void:
 	_view.clear_debug_play()
 	_view.reset_for_pitch(state)
 	_view.set_camera_mode(MatchView.CameraMode.FIELD)
+	if _rush.active and not _rush.complete():
+		_rush.deal()
+		_start_drill(false, true)
+		return
 	_show_pregame_card()
-	if practice:
+	if _rush.active:
+		_rush.active = false
+		_rush.save_best()
+		_view.cheer(0.85 if _rush.medal() != "" else 0.25)
+		_show_rush()
+	elif practice:
 		_show_practice()
 	if feedback != "":
 		_hud.show_prompt("%s    {switch_fielder} Retry    {swing_contact} Bat    {swing_power} Field    {move} Teams    {show_play} Wall catch" % feedback)
@@ -555,7 +643,12 @@ func _input(event: InputEvent) -> void:
 	if loading:
 		return
 	if state != null and _phase == Phase.PREGAME and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_card_click = Vector2i(_hud.practice_board.hit(event.position), 0) if _hud.practice_board.visible else _hud.matchup_hit(event.position)
+		if _rush.panel:
+			_card_click = Vector2i(_hud.arcade.hit(event.position), 0)
+		elif _hud.practice_board.visible:
+			_card_click = Vector2i(_hud.practice_board.hit(event.position), 0)
+		else:
+			_card_click = _hud.matchup_hit(event.position)
 	# Prompts follow whichever device the player is using.
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
 		_hud.set_gamepad(true)
@@ -684,7 +777,11 @@ func _handle_global_input() -> void:
 			_live.assist = tuning.rookie_assist
 			_play.error_scale = tuning.assist_error_scale if _live.assist else 1.0
 		_hud.show_callout("ROOKIE ASSIST %s" % ("ON" if tuning.rookie_assist else "OFF"), "batting: slower pitches, wider window · fielding: quicker, longer reach, auto-runs to the ball")
-		if _hud.practice_board != null and _hud.practice_board.visible:
+		if _rush.panel:
+			if not _rush.complete():
+				_rush.configure(_rush.key, tuning.rookie_assist)
+			_show_rush()
+		elif _hud.practice_board != null and _hud.practice_board.visible:
 			_show_practice()
 		else:
 			_hud.show_prompt(_hud_prompt_suffix())
@@ -1026,7 +1123,9 @@ func _apply_call() -> String:
 # --- Ball in play ---------------------------------------------------------
 
 func _start_ball_in_play() -> void:
-	if _practicing:
+	if _rush.active:
+		_bip = BallInPlay.create(_contact, state, tuning, roster) if _rush.rows.size() == Rush.DIVE else _rush.deck.project(_contact, state, tuning, roster)
+	elif _practicing:
 		_bip = _practice.project(_contact, state, tuning, roster)
 	else:
 		_bip = BallInPlay.create(_contact, state, tuning, roster)
@@ -1050,10 +1149,15 @@ func _start_ball_in_play() -> void:
 			# The human steers whoever the projection says gets there first.
 			_live = LiveFielding.new(_bip.trajectory, _bip.fielders, _bip.fielding, tuning, _bip.fielding.fielder_index)
 			_live.assist = tuning.rookie_assist
-			if _dive_drill:
+			if _dive_drill or (_rush.active and _rush.rows.size() == Rush.DIVE):
 				_live.controlled = tuning.fielder_ids.find(&"ss")
 				_live.switch_after = 1.7
-		_play = _bip.start_live(not human_fields, rng if _before_drill == null else MatchRng.new(_practice.rep_seed if _practicing else _seed))
+		var play_rng := rng
+		if _rush.active:
+			play_rng = null  # Identical execution has no random bobbles on a scored card.
+		elif _before_drill != null:
+			play_rng = MatchRng.new(_practice.rep_seed if _practicing else _seed)
+		_play = _bip.start_live(not human_fields, play_rng)
 		# A deep fly the AI is chasing gets the long-ball camera until it
 		# comes down; a human fielder keeps the field camera to play it.
 		var traj := _bip.trajectory
@@ -1094,6 +1198,17 @@ func _award_home_run() -> void:
 
 
 func _process_ball_in_play() -> void:
+	if _rush.active:
+		if tuning.rookie_assist != _rush.assisted:
+			_rush.previous.clear()
+		if tuning.rookie_assist and not _rush.assisted:
+			_rush.configure(_rush.key, true)
+		if Input.is_action_just_pressed(&"switch_side") or (_waiting_for_break and Input.is_action_just_pressed(&"switch_fielder")):
+			_abort_rush()
+			return
+		if _outcome != null and (_phase_time - _play_done_at >= 1.1 or Input.is_action_just_pressed(&"pitch_primary")):
+			_commit_play()
+			return
 	if _practicing and Input.is_action_just_pressed(&"switch_side"):
 		_finish_drill()
 		return
@@ -1104,8 +1219,13 @@ func _process_ball_in_play() -> void:
 			return
 		_view.show_play(_bip, 0.0, _play, null, _live)
 		_view.set_field_focus(_field_focus(0.0))
-		if Input.is_action_just_pressed(&"pitch_primary") or Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up").length() > 0.25:
+		var moving := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up").length() > 0.25
+		if not moving:
+			_rush_ready = true
+		if Input.is_action_just_pressed(&"pitch_primary") or (moving and (not _rush.active or _rush_ready)):
 			_waiting_for_break = false
+			if _rush.active:
+				_hud.arcade.live(_rush, false)
 			_hud.show_callout("", "", 0.01)
 			_hud.show_prompt(_hud_prompt_suffix())
 		return
@@ -1122,7 +1242,8 @@ func _process_ball_in_play() -> void:
 			_view.show_play(_bip, 0.0, _play, null, _live)
 			_view.set_field_focus(_field_focus(0.0))
 			return
-	if _dive_drill and not _dive_cue and _phase_time >= 1.04 and not _live.is_secured():
+	var dive_lesson := _dive_drill or (_rush.active and _rush.rows.size() == Rush.DIVE)
+	if dive_lesson and not _dive_cue and _phase_time >= 1.04 and _live != null and not _live.is_secured():
 		_dive_cue = true
 		_hud.show_callout("DIVE LEFT!", "Queue first", 0.55)
 	var t := _phase_time
@@ -1165,7 +1286,7 @@ func _process_ball_in_play() -> void:
 	_hud.update_live_field(_play, _live, _view.field_ball_position(), aim, selected)
 	if _play != null:
 		_view.record_field_frame(t, _play)
-	if _outcome == null:
+	if _outcome == null or _rush.active:
 		return
 	var since := t - _play_done_at
 	if (skip and since > 0.0) or since >= PLAY_SETTLE_PAUSE:
@@ -1255,6 +1376,8 @@ func _sample_play_input(move: Vector2) -> void:
 				_power = ""
 			_throw_requested = target
 			_no_look_requested = not charged and target == FieldLayout.FIRST and modifier
+		if _rush.active and (target >= 0 or move.length() > 0.25 or Input.is_action_just_pressed(&"dive")):
+			_rush_engaged = true
 		if _live != null and not _live.is_secured():
 			if Input.is_action_just_pressed(&"switch_fielder"):
 				_live.switch_to_nearest()
@@ -1353,7 +1476,9 @@ func _drain_play_events() -> void:
 						_hud.show_callout("PERFECT RELEASE", "Clean transfer", 0.75)
 					"quick":
 						_hud.show_callout("QUICK THROW", "", 0.55)
-				if e.get("power", "") == "clean":
+				if e.get("cannon", false):
+					_hud.show_callout("CANNON", "Straight to the bag", 0.8)
+				elif e.get("power", "") == "clean":
 					_hud.show_callout("POWER THROW", "On time", 0.65)
 				elif e.get("power", "") == "late":
 					_hud.show_callout("LATE RELEASE", "Accuracy reduced", 0.65)
@@ -1411,9 +1536,7 @@ func _field_focus(t: float) -> Vector3:
 
 ## A timed pivot alone earns no extra cheer. Finish the force at first.
 func _no_look_double_play() -> bool:
-	return _outcome.kind == PlayOutcome.KIND_DOUBLE_PLAY and _outcome.throws.size() == 2 \
-		and _outcome.throws[1].get("no_look", "") == "clean" and not _outcome.throws[1].get("wild", false) \
-		and _outcome.outs[1]["kind"] == PlayOutcome.OUT_FORCE and _outcome.outs[1]["base"] == FieldLayout.FIRST
+	return ShowMeter.no_look(_outcome)
 
 
 func _wall_call() -> String:
@@ -1451,7 +1574,8 @@ func _finish_play(outcome: PlayOutcome) -> void:
 		detail = ", ".join(names)
 	elif _no_look_double_play():
 		text = "NO-LOOK DOUBLE PLAY!"
-		_view.cheer(0.9)
+		if _before_drill != null:
+			_view.cheer(0.9)
 	elif _outcome.kind == PlayOutcome.KIND_DOUBLE_PLAY or _outcome.kind == PlayOutcome.KIND_TRIPLE_PLAY:
 		text += "!"
 	elif _play != null and _play.fielding != null and _play.fielding.is_wall_jump:
@@ -1460,6 +1584,13 @@ func _finish_play(outcome: PlayOutcome) -> void:
 		detail = "%s  ·  %s" % [_name(id), detail]
 	elif _play != null and _play.fielding != null and _play.fielding.is_dive and _play.fielding.caught_in_air:
 		text = "DIVING CATCH!"
+	if _before_drill == null and not _bip.is_runner_play():
+		var gain := _show.award(outcome, _bip.fielding, user_is_batting())
+		if gain > 0:
+			_hud.arcade.crowd(_show)
+			_view.cheer(minf(1.0, 0.45 + _show.points * 0.004 + gain * 0.007))
+	elif _rush.active:
+		_play_done_at = _phase_time
 	_hud.show_callout(text, detail, 2.0)
 	_hud.show_prompt(_hud_prompt_suffix())
 
@@ -1578,11 +1709,13 @@ func _timing_detail() -> String:
 ## Prompt text with {action} tokens; the HUD draws them as the player's own
 ## key or button icons.
 func _field_prompt() -> String:
+	if _waiting_for_break and _rush.active:
+		return "%s    {move} or {pitch_primary} Start    {switch_fielder} Exit" % Rush.HINTS[_rush.rows.size()]
 	if _waiting_for_break and _practicing:
 		return "%s    {move} or {pitch_primary} Start    {switch_fielder} Back" % Practice.TIPS[_practice.mode]
 	if _waiting_for_break:
 		return "Hold {sprint} and move left to start    {switch_fielder} Back"
-	if _dive_drill and _live != null and not _live.is_secured():
+	if (_dive_drill or (_rush.active and _rush.rows.size() == Rush.DIVE)) and _live != null and not _live.is_secured():
 		return "Keep sprinting left    {dive} Dive    {throw_base_1} Queue first just before the catch"
 	if _live != null and not _live.is_secured() and (_live.wall_missed or _live.is_jumping(_live.controlled)):
 		return ""
@@ -1606,10 +1739,13 @@ func _hud_prompt_suffix() -> String:
 				base = "{move} aim   {pitch_prev}{pitch_next} pitch   {pitch_primary} start the meter      {pickoff} pickoff   {slide_step} slide step   {open_subs} pitching change"
 		Phase.BALL_IN_PLAY:
 			if _outcome != null:
+				if _rush.active:
+					return "{pitch_primary} Continue"
 				return "{skip} Skip replay" if _replay_start >= 0.0 else "{skip} Skip"
 			if user_is_batting():
 				return "{runner_advance} Advance    {runner_retreat} Retreat    Hold a base to select"
-			return _field_prompt() + ("    {switch_side} End rep" if _practicing and not _waiting_for_break else "")
+			var exit_hint := "    {switch_side} Exit run" if _rush.active else "    {switch_side} End rep"
+			return _field_prompt() + (exit_hint if _practicing and not _waiting_for_break else "")
 	var assist := "Rookie assist %s {toggle_assist}" % ("ON" if tuning.rookie_assist else "OFF")
 	return "%s\n%s      {switch_side} switch side   {toggle_debug} debug   {restart_match} restart   %s" % [base, role, assist]
 
@@ -1898,6 +2034,7 @@ func _tick_clock(delta: float) -> void:
 
 
 func _end_field() -> void:
+	_hud.arcade.hide()
 	_clear_play_input()
 	_hit_stop = 0.0
 	_replay_start = -1.0
@@ -1923,6 +2060,8 @@ func _set_phase(phase: Phase) -> void:
 		scouting = _repertoire()
 	_hud.show_batting(batting, scouting)
 	if phase == Phase.BALL_IN_PLAY:
+		if _before_drill == null:
+			_hud.arcade.crowd(_show, false)
 		_hud.set_live_field(true)
 		_hud.update_live_field(_play, _live, _view.field_ball_position(), 0, &"")
 

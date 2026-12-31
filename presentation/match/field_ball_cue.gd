@@ -15,6 +15,7 @@ var _guide := false
 var _feet: Vector3
 var _target: Vector3
 var _reach: float
+var _until_glove := INF
 var _leg := 0
 var _world_radius := 0.0
 
@@ -58,11 +59,12 @@ func track(t: float, point: Vector3, world_radius: float, leg: int) -> void:
 
 
 ## Reproject the chase line every frame so the arrow stays on the grass.
-func guide(feet: Vector3, target: Vector3, reach: float) -> void:
+func guide(feet: Vector3, target: Vector3, reach: float, until_glove: float = INF) -> void:
 	_guide = true
 	_feet = feet
 	_target = target
 	_reach = reach
+	_until_glove = until_glove
 
 
 func _draw_guide(camera: Camera3D) -> void:
@@ -84,6 +86,15 @@ func _draw_guide(camera: Camera3D) -> void:
 		draw_polyline(chevron, INK, 8, true)
 		draw_polyline(chevron, color, 4, true)
 	draw_set_transform(to, 0.0, Vector2(1.0, 0.55))
+	# An outer ring meets the marker at the start of the transfer window.
+	if _until_glove > 0.0 and _until_glove < 1.0:
+		var radius := 19.0 + 38.0 * maxf(0.0, _until_glove - LivePlay.PERFECT_TRANSFER_WINDOW)
+		var close := _until_glove <= LivePlay.PERFECT_TRANSFER_WINDOW
+		if close:
+			draw_circle(Vector2.ZERO, 17, Color(color, 0.55), true, -1, true)
+		else:
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, INK, 5, true)
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 48, Color.WHITE, 2.5, true)
 	draw_arc(Vector2.ZERO, 19, 0, TAU, 32, INK, 7, true)
 	draw_arc(Vector2.ZERO, 19, 0, TAU, 32, color, 4, true)
 	draw_set_transform(Vector2.ZERO)

@@ -1228,7 +1228,7 @@ func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, 
 			_chasing = true
 			_chase_feet = feet
 			if not live.is_diving(live.controlled) and not live.planting(live.controlled):
-				_field_ball_cue.guide(feet, live.route_target(), live.fielders[live.controlled].reach)
+				_field_ball_cue.guide(feet, live.route_target(), live.fielders[live.controlled].reach, live.route_time())
 	else:
 		clear_field_ball()
 

@@ -67,6 +67,7 @@ func _build_menus(ui: CanvasLayer) -> void:
 	_menu.sfx = _view.sfx
 	_menu.play_pressed.connect(_play)
 	_menu.drill_pressed.connect(_play.bind(true))
+	_menu.rush_pressed.connect(_play.bind(false, true))
 	_menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	ui.add_child(_menu)
 	_menu._settings.on_change = _apply_gameplay_settings
@@ -108,7 +109,7 @@ func _open_menu() -> void:
 		print("[sportball] menu")
 
 
-func _play(drill: bool = false) -> void:
+func _play(drill: bool = false, rush := false) -> void:
 	if not _menu.visible:
 		return
 	_menu.visible = false
@@ -116,7 +117,9 @@ func _play(drill: bool = false) -> void:
 		_backdrop.stop()
 	_hud.visible = true
 	_director.start_match(_seed_from_args(), WebProfile.enabled())
-	if drill:
+	if rush:
+		_director.open_rush()
+	elif drill:
 		_director.start_wall_drill()
 
 

@@ -72,6 +72,9 @@ func _process(delta: float) -> bool:
 		if _no_look == "early" and state.runner_on(1) != &"nhg_vandermeer":
 			_fail("Expected Vandermeer safe at first")
 			return false
+		if _no_look != "" and _director._show.points != (35 if _no_look == "clean" else 0):
+			_fail("Incorrect Show award after replay")
+			return false
 		print("[fielding] committed once after ", "skip" if _home else "full replay")
 		if _both and not _home:
 			_home = true

@@ -1,8 +1,28 @@
 # Sportball in the browser
 
-The first browser build includes six-inning exhibitions with any two of the 18 clubs and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection and original models.
+The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection and original models.
 
 ![The browser menu at dusk](home-screen.png)
+
+## Glove Rush
+
+```sh
+python3 tools/web/benchmark.py build/web --width 960 --seed 3575 --quality balanced --rush --shots build/rush
+```
+
+The check selects Glove Rush from the browser menu, starts the card, plays
+one grounder, waits for the next ball and leaves for the card. Expect one
+park build, one result and two entries into live play. Repeat with
+`--quality performance`. Measure frame pacing and cold startup separately
+on the device you play on. Software WebGL is useful for checking navigation.
+
+On Dec 31, both presets passed the Glove Rush route in Chromium with Mesa
+software WebGL at 960 × 540. Both built one park and recorded no browser
+errors. The loading card stayed up for 75 seconds on Balanced and 97 on
+Performance. These were separate development exports under CPU contention.
+Use the results for route coverage only. The wait was concentrated between
+loading stage 2 and the first rendered field. Measure again on player
+hardware before tuning defaults.
 
 ## Matchup and loading checks
 

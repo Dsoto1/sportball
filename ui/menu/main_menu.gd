@@ -10,6 +10,7 @@ extends Control
 
 signal play_pressed
 signal drill_pressed
+signal rush_pressed
 signal quit_pressed
 
 enum Screen { HOME, CAREER, CREATOR, SETTINGS }
@@ -56,10 +57,11 @@ func _ready() -> void:
 		column[1] = ["WALL CATCH DRILL", &"cap", "Time a jump at the fence", false, func() -> void: drill_pressed.emit()]
 		column[2] = ["CONTROLS", &"diamond", "Keyboard and controller", false, _open_controls]
 		column[3][2] = "Audio, display and gameplay"
+	column.insert(1, ["GLOVE RUSH", &"trophy", "Nine plays   /   Chase gold", false, func() -> void: rush_pressed.emit()])
 	for i in column.size():
 		var b := MenuTile.new(MenuTile.Kind.WIDE, column[i][0], column[i][1], column[i][2])
 		b.custom_minimum_size = Vector2(516, 110 if i == 0 else 98)
-		b.position = Vector2(82, 214 + i * 120)
+		b.position = Vector2(82, 205 + i * 113)
 		b.size = b.custom_minimum_size
 		b.pressed.connect(column[i][4])
 		b.focus_entered.connect(_tick)

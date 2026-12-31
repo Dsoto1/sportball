@@ -3139,3 +3139,19 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   infield drills to a playable infielder before contact. Keep the catcher
   on an imminent tag unless the human redirects the throw or the defense
   has a chance at an inning-ending force.
+
+## 2026-12-31 - Glove Rush and exhibition Show
+
+* Reuse the fielding, throw and baserunning simulation for nine scored
+  plays. Save the previous cumulative scores only for a same-card retry.
+  Separate the feed seed from exhibition RNG. Suppress random errors in
+  scored runs so the player can compare execution. Keep late release speed
+  and ordinary steals, forces, appeals and tags.
+* A sprint can open an earlier path to a fly ball. Refresh the guide on
+  the play clock, accounting for the burst remaining. The player still
+  steers and commits to the dive. A directed power release inside both
+  timing windows can bypass the cutoff to 72 meters.
+* Count highlights from a settled exhibition result once. A clean no-look
+  turn needs two successful throws and two force outs in order. Reading the
+  outcome leaves the ball, players and random streams untouched. Retain
+  crowd points through innings and clear them on the next match.

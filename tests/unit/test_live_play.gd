@@ -468,3 +468,24 @@ func test_catcher_keeps_the_tag_on_an_early_throw_home() -> void:
 	check_eq(play.legs[0].base, 4)
 	check_eq(play.outs[0].base, 4, "hold for the tag before any throw to first")
 	check_eq(play.outs[0].kind, PlayOutcome.OUT_TAG)
+
+
+func test_empty_base_fly_cancels_buffered_relay() -> void:
+	var play := _play(_bases(), 0, _fielded(Vector3(0, 0, -89), 2.0, true), [37.0, 29.0, 0.0])
+	play.human_defense = true
+	play.step(0.01, {"throw": 2})
+	_step_until(play, 2.2)
+	check(play.is_done(), "no runner left to throw out")
+	check(play.legs.is_empty(), "do not start a relay")
+	check_eq(play.outs.size(), 1)
+
+
+func test_direct_cannon_requires_both_timing_windows_and_range() -> void:
+	for spec in [[60, 0.90, "clean", true], [60, 0.60, "clean", false], [60, 0.90, "late", false], [80, 0.90, "clean", false]]:
+		var play := _play(_bases(), 0, _fielded(Vector3(0, 0, -spec[0]), 1.0))
+		play.human_defense = true
+		_step_until(play, spec[1])
+		play.step(0.01, {"throw": 4, "power": spec[2]})
+		_step_until(play, 1.1)
+		check_eq(play.flight.get("cannon", false), spec[3], str(spec))
+		check_eq(play.flight.base, 4 if spec[3] else LivePlay.CUTOFF, str(spec))

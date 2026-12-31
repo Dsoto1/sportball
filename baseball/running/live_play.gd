@@ -35,6 +35,7 @@ const AUTO_THROW := 0
 ## A planted knee saves only the last part of standing up. Terrain pickup
 ## delay and Bad Knees are still paid, even on a perfect read.
 const KNEE_SAVE := 0.10
+const CANNON_MAX_DISTANCE := 72.0
 const PERFECT_TRANSFER_WINDOW := 0.16
 const QUICK_TRANSFER_BONUS := 0.07
 const PERFECT_TRANSFER_BONUS := 0.14
@@ -466,7 +467,8 @@ func step(dt: float, defense: Dictionary = {}, offense: Dictionary = {}) -> void
 			secure(projection)
 		elif not _went and (time >= minf(trajectory.first_bounce_time, trajectory.fence_time) or outs_before == MatchState.OUTS_PER_HALF - 1):
 			_go_ground()  # with two outs everyone runs on contact
-	if inning_over():  # third-out catch, including one secured by LiveFielding
+	# With nobody to tag up, a buffered throw must not start a relay after the catch.
+	if inning_over() or (runners.size() == 1 and runners[0].is_batter and runners[0].state == State.OUT):
 		_done = true
 		return
 	_apply_offense(offense)
@@ -803,7 +805,8 @@ func ai_defense_action() -> Dictionary:
 			# beside first takes the sure bag. With two outs, take the
 			# quickest force instead of hunting a relay.
 			if b == FieldLayout.SECOND and forced and not appeal and outs_now < 2 and _turn_possible(eta):
-				score += 0.85
+				# A runner with a jump can erase most of the pivot cushion.
+				score += 0.85 * smoothstep(0.70, 1.20, margin)
 			if b == HOME_PLATE:
 				score += tuning.ai_throw_run_prevention_bias
 			if outs_now == MatchState.OUTS_PER_HALF - 1 and forced:
@@ -867,6 +870,11 @@ func _throw(base: int, grade: String = "", power: String = "") -> void:
 	if _holder_on_bag() == base or base < 1 or base > HOME_PLATE:
 		return
 	var route := _route(base)
+	# Only a directed power release in the perfect pickup window can skip the cutoff.
+	var cannon: bool = human_defense and route["cutoff"] and grade == "perfect" and power == "clean" \
+			and holder_pos.distance_to(covers[base]) <= CANNON_MAX_DISTANCE
+	if cannon:
+		route = {"cutoff": false, "to": covers[base]}
 	var to: Vector3 = route["to"]
 	# Don't charge a transfer if the runner beat the throw to second.
 	# The force and the catch must have occurred on the very same tick.
@@ -889,6 +897,8 @@ func _throw(base: int, grade: String = "", power: String = "") -> void:
 		transfer = maxf(0.0, transfer - bonus)
 	var release := maxf(time, busy_until) + transfer
 	var pace := 1.20 if power == "clean" else (1.08 if power == "late" else 1.0)
+	if cannon:
+		pace = 1.32
 	var arrival := release + _holder_flight_time(to) / pace
 	if human_defense and base == FieldLayout.SECOND and holder_cover == -1 and not route["cutoff"]:
 		var assignments := FieldLayout.cover_assignments(tuning, fielding.fielder_index)
@@ -916,12 +926,14 @@ func _throw(base: int, grade: String = "", power: String = "") -> void:
 		flight["no_look"] = turn
 	if power != "":
 		flight["power"] = power
+	if cannon:
+		flight["cannon"] = true
 	flight["windup"] = transfer
 	if grade != "":
 		flight["transfer"] = grade
 	legs.append(flight.duplicate())
 	ball = Ball.FLIGHT
-	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1, "transfer": grade, "power": power})
+	events.append({"type": "throw", "base": aim, "relay_to": base if route["cutoff"] else -1, "transfer": grade, "power": power, "cannon": cannon})
 	if turn != "":
 		events.append({"type": "no_look", "timing": turn})
 

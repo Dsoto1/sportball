@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 363 headless tests.
+(`presentation/`, `ui/`, `app/`). 369 headless tests.
 
 ### Browser playtest
 
@@ -308,9 +308,25 @@ More tools added 2026-11-02..04:
   including steals and pickoffs. Browser export and wall drill passed locally.
   Live deployment of this revision remains unconfirmed.
 
-- [ ] **Next gameplay feature · Show.** See the [roadmap audit](docs/09_MVP_ROADMAP.md).
-  Award a crowd bonus for completing the no-look double play. Keep score
-  and simulation outcomes independent of crowd response.
+- [x] **[Glove Rush](README.md#glove-rush) and exhibition Show.** Nine
+  scored situations, exact retries, local records, a sprint-aware intercept,
+  Cannon throws and persistent crowd reaction within a game. Compare clean
+  and early no-look turns with `tools/fielding_shots.gd`. Only the clean
+  double play earns 35 Show. Run the card with a disposable data directory
+  so the bot cannot set a player's record.
+  ```sh
+  XDG_DATA_HOME="$PWD/build/rush-test" godot --headless --fixed-fps 60 -s res://tools/rush_check.gd -- --web-playtest --seed=3575
+  ```
+  Seed 3575 with eight-way input and assist off made 9/9 for 11,150 points,
+  including one backup. Append `--idle` for the zero-input control, which
+  scored zero. [Browser check](docs/web/README.md#glove-rush).
+  Run `godot --headless -s res://tools/rush_sweep.gd` to check all 18 clubs
+  and parks. The scripted defense made 156 of 162 plays. The six misses
+  were gap shots. Every card finished. Use this as a regression check,
+  with human difficulty and medal thresholds still open for playtesting.
+- [ ] **Next gameplay milestone · Player identity.** Build celebrations,
+  player-specific tendencies and Charisma as a single playable increment.
+  Keep related changes together for owner playtests.
 
 ### Earlier gameplay and art follow-ups
 

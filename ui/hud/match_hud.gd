@@ -59,6 +59,8 @@ var _detail: Label
 var _callout_box: PanelContainer
 const PracticeBoard := preload("res://ui/hud/practice_board.gd")
 var practice_board: PracticeBoard
+const Arcade := preload("res://ui/hud/arcade_overlay.gd")
+var arcade: Arcade
 var power_meter: PowerMeter
 var _prompt: RichTextLabel
 var _prompt_text := ""
@@ -210,6 +212,11 @@ func _ready() -> void:
 	power_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	power_meter.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	power_meter.position = Vector2(size.x * 0.5 - 170, size.y - 169)
+	arcade = Arcade.new()
+	add_child(arcade)
+	arcade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arcade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	arcade.z_index = 5
 	practice_board = PracticeBoard.new()
 	add_child(practice_board)
 	practice_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
