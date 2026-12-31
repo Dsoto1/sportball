@@ -1,7 +1,7 @@
 class_name MatchFx
 extends Node3D
-## Desktop effects use the owner's licensed Binbun3D VFX packs.
-## Web uses procedural streaks and rings. Both draw dust in code.
+## Both targets play Binbun3D impact particles baked into a small sheet.
+## Other bursts use desktop scenes or procedural web streaks and rings.
 ## Browser bursts recycle their mesh and material. Presentation only.
 ##   contact():  the bat meeting the ball, bigger and hotter the better the
 ##               contact;
@@ -11,13 +11,7 @@ extends Node3D
 const WebBurst := preload("res://presentation/match/web_burst.gd")
 const HIT := "res://assets/BinbunVFX_Vol2/StylizedHitFX/effects/"
 const BOOM := "res://assets/BinbunVFX_Vol2/ExplosionFX/effects/"
-## Contact by tier (ContactFeedback.Tier WEAK, OK, SOLID, SWEET): scene, scale.
-const CONTACT := [
-	[HIT + "hit/vfx_hit_01.tscn", 0.16],
-	[HIT + "hit/vfx_hit_03.tscn", 0.22],
-	[HIT + "impact/vfx_impact_02.tscn", 0.34],
-	[HIT + "big_impact/vfx_big_impact_01.tscn", 0.48],
-]
+const RELEASE := HIT + "hit/vfx_hit_01.tscn"
 ## Fireworks: the hit pack's star bursts, blown up in the sky (they read
 ## as shells bursting: rays, a flash, a ring), with a burst explosion now
 ## and then for a bang.
@@ -29,10 +23,19 @@ const GOLD := Color(1.0, 0.82, 0.3)
 
 ## No flashes (GameSettings "reduce_flashes"): contact and fireworks are
 ## skipped; dust stays.
-var reduce_flashes := false
+var _contact := preload("res://presentation/match/contact_fx.gd").new()
+var reduce_flashes := false:
+	set(value):
+		reduce_flashes = value
+		if value:
+			clear_contact()
 static var _scenes := {}
 var _bursts: Array[WebBurst] = []
 var _rng := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	add_child(_contact)
 
 
 func _burst(at: Vector3, kind: WebBurst.Kind, color: Color, radius: float, seconds: float) -> void:
@@ -60,14 +63,15 @@ func warm_up(camera: Camera3D) -> void:
 	if camera == null or not camera.is_inside_tree():
 		return
 	var spot := camera.global_transform * Vector3(0, 0, -1.5)
+	if not reduce_flashes:
+		_contact.play(spot, ContactFeedback.Tier.WEAK, Color.WHITE)
+		_contact.scale = Vector3.ONE * 0.0002
 	if WebProfile.enabled():
 		if not reduce_flashes:
 			_burst(spot, WebBurst.Kind.PITCH, GOLD, 0.0002, 0.1)
 		dust(spot, 0.002)
 		return
-	var paths: Array = []
-	for spec: Array in CONTACT:
-		paths.append(spec[0])
+	var paths: Array = [RELEASE]
 	paths.append_array(FIREWORKS)
 	paths.append_array(STRIKEOUT)
 	for path: String in paths:
@@ -77,21 +81,13 @@ func warm_up(camera: Camera3D) -> void:
 	dust(spot, 0.002)
 
 
-## The bat meeting the ball at `at`, `tier` 0..3 (sweet), tinted toward
-## `color` (the batting club's).
+func clear_contact() -> void:
+	_contact.clear()
+
+
 func contact(at: Vector3, tier: int, color: Color) -> void:
-	if reduce_flashes:
-		return
-	if tier <= ContactFeedback.Tier.MISS:
-		return
-	var spec: Array = CONTACT[clampi(tier - 1, 0, CONTACT.size() - 1)]
-	if WebProfile.enabled():
-		var sweet := tier >= ContactFeedback.Tier.SWEET
-		_burst(at, WebBurst.Kind.SWEET if sweet else WebBurst.Kind.CONTACT, GOLD.lerp(color, 0.4), spec[1], 0.16 + 0.025 * tier)
-		return
-	var fx := _spawn(spec[0], at, spec[1])
-	if fx != null and tier >= ContactFeedback.Tier.SWEET:
-		_tint(fx, Color(1, 1, 1), GOLD.lerp(color, 0.35))
+	if not reduce_flashes and tier > ContactFeedback.Tier.MISS:
+		_contact.play(at, tier, color)
 
 
 ## The pitch leaving the hand: a small burst in the pitch's colour, bigger
@@ -102,10 +98,9 @@ func release(at: Vector3, color: Color, strength: float) -> void:
 	if WebProfile.enabled():
 		_burst(at, WebBurst.Kind.PITCH, color, lerpf(0.04, 0.09, strength), 0.15)
 		return
-	var spec: Array = CONTACT[0]
 	# Small: from the broadcast camera the hand is right in line with the
 	# plate, and a big burst hid the batter's swing.
-	var fx := _spawn(spec[0], at, float(spec[1]) * lerpf(0.15, 0.32, strength))
+	var fx := _spawn(RELEASE, at, 0.16 * lerpf(0.15, 0.32, strength))
 	if fx != null:
 		_tint(fx, color.lightened(0.5), color)
 

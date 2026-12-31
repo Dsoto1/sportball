@@ -41,3 +41,29 @@ func test_slightly_off_is_a_hair_not_perfect() -> void:
 	var c := _contact(window * 0.2, PitchResolver.zone_center(tuning()))
 	var f := ContactFeedback.describe(c, tuning())
 	check(f["detail"].contains("a hair late"), "close but not perfect: %s" % f["detail"])
+
+
+func test_binbun_contact_scales_reuses_and_clears() -> void:
+	var fx := MatchFx.new()
+	var hit := fx._contact
+	var spot := Vector3(0.1, 1.0, 0.0)
+	fx.contact(spot, ContactFeedback.Tier.MISS, Color.WHITE)
+	check(not hit.visible, "no particles on a miss")
+	var width := 0.0
+	for tier in range(ContactFeedback.Tier.WEAK, ContactFeedback.Tier.SWEET + 1):
+		fx.contact(spot, tier, Color.WHITE)
+		check(hit.visible and hit.scale.x > width, "stronger contact spreads farther")
+		check_eq(hit._row, 1 if tier == ContactFeedback.Tier.SWEET else 0, "extra flare only on a barrel")
+		check_eq(hit.position, spot, "burst stays at contact")
+		width = hit.scale.x
+		hit._process(0.05)
+		check(hit._material.uv1_offset.x > 0.0, "animation advances")
+		hit._process(0.25)
+		check(not hit.visible and not hit.is_processing(), "idle after playback")
+	check_eq(fx.get_child_count(), 1, "all hits reuse one surface")
+	fx.contact(spot, ContactFeedback.Tier.SWEET, Color.WHITE)
+	fx.reduce_flashes = true
+	check(not hit.visible, "changing settings clears an active flare")
+	fx.contact(spot, ContactFeedback.Tier.SWEET, Color.WHITE)
+	check(not hit.visible, "reduce flashes silences new hits")
+	fx.free()

@@ -2,7 +2,7 @@ extends MeshInstance3D
 ## A single, camera-facing surface per burst. Bake the rays and broken
 ## ring once, then animate only scale, position and alpha with the game clock.
 
-enum Kind { PITCH, CONTACT, SWEET, STRIKE, FIREWORK }
+enum Kind { PITCH, STRIKE, FIREWORK }
 
 var _surface := ImmediateMesh.new()
 var _paint := _ink()
@@ -42,11 +42,6 @@ func play(at: Vector3, kind: Kind, tint: Color, radius: float, seconds: float) -
 		Kind.FIREWORK:
 			_rays(32, 0.25, 0.022, tint)
 			_ring(tint.lightened(0.4), 0.42)
-		Kind.SWEET:
-			_rays(15, 0.09, 0.060, tint)
-			_ring(tint, 0.72)
-		Kind.CONTACT:
-			_rays(9, 0.04, 0.065, tint)
 		Kind.PITCH:
 			_rays(6, 0.2, 0.078, tint)
 	_surface.surface_end()

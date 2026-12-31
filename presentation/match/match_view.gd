@@ -242,7 +242,6 @@ var _batting_home := false
 var _aim: Node3D
 var _aim_shaft: MeshInstance3D
 var _aim_head: MeshInstance3D
-var _ink := preload("res://presentation/match/contact_ink.gd").new()
 var _contact_sound: ContactSound
 var bench_audio_us := 0
 var _bench_profile := OS.get_cmdline_user_args().has("--bench-profile")
@@ -263,8 +262,6 @@ var reduce_shake := false
 var reduce_flashes := false:
 	set(value):
 		reduce_flashes = value
-		if value:
-			_ink.clear()
 		if fx != null:
 			fx.reduce_flashes = value
 ## Particle effects (MatchFx): contact bursts, home-run fireworks, dust.
@@ -275,11 +272,6 @@ var _replay := preload("res://presentation/match/close_play_replay.gd").new()
 var _last_actor_pos := {}
 var _rundown_focus := Vector3.ZERO
 var _rundown_zoom := false
-
-
-func _init() -> void:
-	_ink.clear()
-	add_child(_ink)
 
 
 func setup(p_tuning: BaseballTuning) -> void:
@@ -334,8 +326,8 @@ const CAMERA_FOV := {CameraMode.BAT: 42.0, CameraMode.PITCH: 23.0, CameraMode.FI
 func set_camera_mode(mode: CameraMode) -> void:
 	if mode != CameraMode.FIELD:
 		clear_field_ball()
-	if mode != _camera_mode:
-		_ink.clear()
+	if mode != _camera_mode and fx != null:
+		fx.clear_contact()
 	_camera_mode = mode
 	_field_cut_at = -1.0
 	if mode == CameraMode.FIELD or mode == CameraMode.FLIGHT:
@@ -582,7 +574,7 @@ func set_debug_visible(value: bool) -> void:
 
 ## Places everyone for the next pitch from the authoritative state.
 func reset_for_pitch(state: MatchState) -> void:
-	_ink.clear()
+	fx.clear_contact()
 	var fielding_color := HOME_COLOR if state.fielding_team() == MatchState.HOME else AWAY_COLOR
 	var batting_color := AWAY_COLOR if state.batting_team() == MatchState.AWAY else HOME_COLOR
 	var fielding_trim := Color(0, 0, 0, 0)
@@ -906,8 +898,7 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 		sfx.play(&"bat", -8.0 + 2.0 * tier, lerpf(0.85, 1.05, tier / 4.0))
 		if _bench_profile:
 			bench_audio_us = Time.get_ticks_usec() - audio_start
-		if tier < ContactFeedback.Tier.SOLID or _camera_mode == CameraMode.FIELD:
-			fx.contact(_contact_spot(location), tier, _batting_color)
+		fx.contact(_contact_spot(location), tier, _batting_color)
 	_contact_tier = tier
 	if tier < ContactFeedback.Tier.SOLID:
 		return
@@ -916,8 +907,6 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 	# Camera punch: a quick zoom-in kick and shake, bigger on the barrel.
 	_punch_start = _view_clock
 	_punch_strength = (1.0 if tier == ContactFeedback.Tier.SWEET else 0.5) * (0.25 if reduce_shake else 1.0)
-	if not reduce_flashes and _camera_mode != CameraMode.FIELD:
-		_ink.strike(_contact_spot(location), tier == ContactFeedback.Tier.SWEET, _bats_left)
 
 
 ## Plays the swing (on contact and on a miss alike): from his stride, the
@@ -1588,7 +1577,6 @@ func _process(delta: float) -> void:
 		_cut_now = true
 	if _camera_mode == CameraMode.FLIGHT and _flight != null:
 		_flight_camera(delta, kick)
-		_ink.follow(_camera, delta)
 		return
 	if _camera_mode == CameraMode.FIELD and _wall_shot:
 		_cut_now = false
@@ -1628,7 +1616,6 @@ func _process(delta: float) -> void:
 	var wanted := (target - _camera.position).normalized()
 	var look := forward.slerp(wanted, weight)
 	_camera.look_at(_camera.position + look, Vector3.UP)
-	_ink.follow(_camera, delta)
 
 
 ## Moves the eased focus toward `goal` (a smooth-damp spring: no

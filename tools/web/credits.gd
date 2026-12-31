@@ -12,6 +12,9 @@ https://kenney.nl/
 Quaternius — Universal Base Characters and Universal Animation Library
 https://quaternius.com/
 
+Binbun3D — Stylized Hit FX (rendered bat contact particles)
+https://bun3d.com/
+
 ambientCG — field and architectural materials
 https://ambientcg.com/
 

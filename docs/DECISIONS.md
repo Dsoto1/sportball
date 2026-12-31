@@ -3094,3 +3094,17 @@ batter's box. Keep speeds and call timing in the rules layer. Past first,
 finish the run-through before the fist pump or slouch. A sliding runner
 keeps the slide and a close replay can cut away early. The mirrored clips
 replace the old generic fall. Rebuild web actors before local preview.
+
+## Binbun3D contact effects
+
+The owner prefers VFX to comic graphics. This supersedes the ink burst
+above. Use the Sparks and Glow layers from Stylized Hit FX Impact 02,
+adding Flashes_02 only for barrels. No star, opaque sphere or screen wash.
+The existing sound, slow motion, swing trail and first-base reactions stay.
+
+Render the two takes from the owner’s CC0 pack with a display using
+`godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 -s res://tools/bake_contact_fx.gd`.
+Commit the resulting sheet with its import settings. All four contact
+tiers share one additive billboard. Web verification requires the baked
+sheet and still rejects the raw pack. The additive sphere shader no
+longer writes PREMUL_ALPHA_FACTOR, which failed to compile on OpenGL.

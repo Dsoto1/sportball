@@ -151,9 +151,11 @@ power swing with the stick up and time it on a pitch over the middle.
 
 ### Reading contact and the call at first
 
-A compact cyan burst marks solid contact. Gold rays and a brief slowdown
-mean you barreled it. The burst opens around the ball so you can track it
-off the bat. **Settings → Gameplay → Reduce flashes** turns off the burst.
+Binbun3D sparks show where the ball meets the bat. Stronger contact
+throws them farther. An amber flare and a brief slowdown mark a barrel.
+**Settings → Gameplay → Reduce flashes** turns off the contact effect.
+
+[Watch the contact effect in slow motion](docs/motion/binbun.webp)
 
 ![A barreled swing at the Halo Dome](docs/motion/barrel.png)
 
