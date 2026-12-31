@@ -2,6 +2,7 @@ extends SceneTree
 ## Helmet and cap fit: a batter and a fielder, front and side, close on
 ## the head. Needs a display:
 ##   godot --path . --resolution 400x400 -s res://tools/headwear_fit.gd -- out.png
+## Append --web-playtest helmet-only for just the browser helmet.
 var _f := 0
 var _a: Array = []
 var _cam: Camera3D
@@ -24,7 +25,7 @@ func _initialize() -> void:
 		a.set_glove_visible(i == 1)
 		_a.append(a)
 	_cam = Camera3D.new()
-	_cam.fov = 22
+	_cam.fov = 26
 	root.add_child(_cam)
 	_cam.make_current()
 func _process(_d: float) -> bool:
@@ -34,11 +35,13 @@ func _process(_d: float) -> bool:
 			_a[i].position = Vector3(i * 2.0, 0, 0)
 			_a[i].face(Vector3(i * 2.0, 0, 5))
 	var views := [[0, Vector3(0, 0.05, 1.3)], [0, Vector3(1.3, 0.05, 0)], [0, Vector3(0.6, 0.1, -1.2)], [1, Vector3(0, 0.05, 1.3)], [1, Vector3(1.3, 0.05, 0)]]
+	if OS.get_cmdline_user_args().has("helmet-only"):
+		views.resize(3)
 	var k := (_f - 4) / 4
 	if _f >= 4 and k < views.size():
 		var a: ActorView = _a[views[k][0]]
 		var sk: Skeleton3D = a._skeleton
-		var head := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin + Vector3(0, 0.08, 0)
+		var head := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin + Vector3(0, 0.14, 0)
 		_cam.look_at_from_position(head + views[k][1], head)
 		if (_f - 4) % 4 == 3:
 			_shots.append(root.get_texture().get_image())

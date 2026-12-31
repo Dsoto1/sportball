@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 354 headless tests.
+(`presentation/`, `ui/`, `app/`). 355 headless tests.
 
 ### Browser playtest
 
@@ -108,7 +108,7 @@ More tools added 2026-11-02..04:
 | `wall_shots.gd -- <dir> [catch\|miss\|carom]` | Use `--fixed-fps 60`. Checks a two-run robbery, the same drive with an early jump and a live rebound. Omit the directory in headless mode. |
 | `fielding_shots.gd -- <dir> [double\|home\|clean\|early]` | Use `--fixed-fps 60`. Defaults to a 6-4-3 and a tag at home. Clean and early compare no-look relays. Headless checks the plays without images. |
 | `pose_strip.gd -- out.png <Move> t1,t2,... [front]` | One actor per time, a baked move frozen at each (time reads left to right). |
-| `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. |
+| `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. Append `--web-playtest helmet-only` for the browser shell. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
 | `glb_shrink_textures.py`, `umpire_shirt.py` | Shrink a Meshy GLB's textures; recolour the umpire's shirt. |

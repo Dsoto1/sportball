@@ -35,3 +35,22 @@ func test_contact_shadow_stays_grounded_during_the_jump_and_tracks_the_mound() -
 	check(slope.basis.y.is_equal_approx(FieldLayout.ground_normal(center)), "tilts with mound")
 	check_near(slope.origin.y - FieldLayout.ground_height(center), on_track.origin.y, 0.001, "height over mound")
 	check(FootPlant.shadow_transform(left, left).basis.determinant() > 0.0, "crossed feet keep a valid basis")
+
+
+func test_browser_helmet_wraps_below_the_brow_and_covers_both_ears() -> void:
+	var hat := WebKit.piece("batting_helmet")
+	var vertices: PackedVector3Array = hat.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var nape := 0.0
+	var bill := 0.0
+	var ears := [false, false]
+	for p in vertices:
+		if p.z < -0.105 and absf(p.x) < 0.035:
+			nape = minf(nape, p.y)
+		if p.z > 0.15:
+			bill = minf(bill, p.y)
+		if p.y < -0.21 and absf(p.x) > 0.085:
+			ears[int(p.x > 0.0)] = true
+	check(bill < -0.09 and bill > -0.13, "bill clears the eyes")
+	check(nape < bill - 0.065, "back drops at least 6.5 cm below the bill")
+	check(ears[0] and ears[1], "both guards reach below the ears")
+	hat.free()

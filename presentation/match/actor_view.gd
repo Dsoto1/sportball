@@ -920,7 +920,7 @@ func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: 
 		shell.material_override = paint
 		# Center the browser crown on the skull. Its visor is part of the
 		# mesh, so it needs less forward offset than the sculpted helmet.
-		shell.position.z = -0.014 if model == "batting_helmet" else 0.006
+		shell.position = Vector3(0, -0.010, -0.019) if model == "batting_helmet" else Vector3(0, 0, 0.006)
 		shell.rotation.x = deg_to_rad(3.0)
 		hat.add_child(shell)
 		_attach(skeleton, bone, hat, Transform3D(Basis.IDENTITY, at))

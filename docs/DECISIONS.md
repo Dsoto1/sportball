@@ -3108,3 +3108,15 @@ Commit the resulting sheet with its import settings. All four contact
 tiers share one additive billboard. Web verification requires the baked
 sheet and still rejects the raw pack. The additive sphere shader no
 longer writes PREMUL_ALPHA_FACTOR, which failed to compile on OpenGL.
+
+## Browser batting helmet
+
+The original browser crown ended at brow height all the way around.
+Detached ear pads left the back of the head exposed. The new shell
+joins both guards to the nape, rolls the rim inward and uses the rim
+profile to paint the binding. The inside is dark from the rear camera.
+The browser mesh stays on a single surface at 384 triangles. Desktop
+still uses its sculpted helmet.
+
+[Front, side and rear fit on the player rig](motion/helmet.png).
+Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwear_fit.gd -- helmet.png --web-playtest helmet-only`.

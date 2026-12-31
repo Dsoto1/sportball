@@ -60,28 +60,65 @@ static func _loft(st: SurfaceTool, color: Color, rows: Array, segments: int = 14
 		last = ring
 
 
+## The shell runs from the brow over both ears to the nape. Rim height
+## from front to back at 15-degree intervals, mirrored across the head.
+const HELMET_RIM: Array[float] = [-0.112, -0.112, -0.112, -0.115, -0.130, -0.202,
+		-0.221, -0.214, -0.190, -0.189, -0.197, -0.204, -0.207]
+
+
+static func _helmet(st: SurfaceTool) -> void:
+	# Start inside the lip, roll out and up, then round off the crown.
+	# Each row is half width, half depth, height and fraction of rim height.
+	var rows := [
+		[0.088, 0.106, 0.004, 1.0], [0.095, 0.113, 0.0, 1.0],
+		[0.101, 0.120, 0.008, 1.0], [0.108, 0.129, -0.092, 0.0],
+		[0.098, 0.119, -0.050, 0.0], [0.075, 0.093, -0.021, 0.0],
+		[0.041, 0.051, -0.005, 0.0], [0.0, 0.0, 0.0, 0.0],
+	]
+	var segments := (HELMET_RIM.size() - 1) * 2
+	var last := PackedVector3Array()
+	for row: Array in rows:
+		var ring := PackedVector3Array()
+		for i in segments:
+			var a := TAU * i / segments
+			var rim: float = HELMET_RIM[mini(i, segments - i)]
+			ring.append(Vector3(row[0] * sin(a), row[2] + rim * row[3], row[1] * cos(a) - 0.007))
+		if not last.is_empty():
+			for i in segments:
+				var j := (i + 1) % segments
+				_shell_vertex(st, last[i], i, segments)
+				_shell_vertex(st, ring[i], i, segments)
+				_shell_vertex(st, last[j], j, segments)
+				if ring[i] != ring[j]:
+					_shell_vertex(st, ring[i], i, segments)
+					_shell_vertex(st, ring[j], j, segments)
+					_shell_vertex(st, last[j], j, segments)
+		last = ring
+	st.set_uv(Vector2.ZERO)
+
+
+static func _shell_vertex(st: SurfaceTool, point: Vector3, i: int, segments: int) -> void:
+	# Paint the binding along the actual edge, including the ear guards.
+	st.set_uv(Vector2(point.y - HELMET_RIM[mini(i, segments - i)], 1.0))
+	st.add_vertex(point)
+
+
 static func _hat(st: SurfaceTool, helmet: bool) -> void:
-	var width := 0.105 if helmet else 0.098
-	var floor_y := -0.114 if helmet else -0.098
-	_loft(st, Color.WHITE, [
-		[floor_y, 0, 0, 0], [floor_y, width, 0.122, -0.003], [-0.068, width, 0.121, -0.004],
-		[-0.035, width * 0.89, 0.107, -0.004], [-0.012, width * 0.55, 0.074, -0.008],
-		[0, 0, 0, -0.008],
-	], 18)
-	# Let the bill emerge from inside the crown. Trim is printed in the
-	# shader so it cannot fight the shell for depth at field distance.
+	var floor_y := HELMET_RIM[0] + 0.009 if helmet else -0.098
+	st.set_color(Color.WHITE)
+	if helmet:
+		_helmet(st)
+	else:
+		_loft(st, Color.WHITE, [
+			[floor_y, 0, 0, 0], [floor_y, 0.098, 0.122, -0.003], [-0.068, 0.098, 0.121, -0.004],
+			[-0.035, 0.098 * 0.89, 0.107, -0.004], [-0.012, 0.098 * 0.55, 0.074, -0.008],
+			[0, 0, 0, -0.008],
+		], 18)
+		_loft(st, Color.WHITE, [[-0.003, 0.012, 0.012, -0.008], [0.005, 0, 0, -0.008]], 8)
 	_loft(st, Color.WHITE, [
 		[floor_y - 0.012, 0, 0, 0.144], [floor_y - 0.008, 0.088, 0.063, 0.135],
 		[floor_y + 0.001, 0.087, 0.064, 0.133], [floor_y + 0.009, 0, 0, 0.091],
 	], 18)
-	if helmet:
-		for side: int in [-1, 1]:
-			_loft(st, Color.WHITE, [
-				[-0.194, 0, 0, 0.006], [-0.18, 0.014, 0.034, 0.007],
-				[-0.145, 0.018, 0.044, 0.004], [-0.111, 0.019, 0.052, 0], [-0.088, 0, 0, 0],
-			], 10, side * 0.089)
-	else:
-		_loft(st, Color.WHITE, [[-0.003, 0.012, 0.012, -0.008], [0.005, 0, 0, -0.008]], 8)
 
 
 static func _shoe(st: SurfaceTool) -> void:
