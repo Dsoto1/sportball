@@ -247,6 +247,7 @@ var _last_ball_position := Vector3.ZERO
 var _pitch_spin: Array = []
 ## Whether the batting side is the home club (home whites, road grays).
 var _batting_home := false
+var _batting_club := &""
 var _aim: Node3D
 var _aim_shaft: MeshInstance3D
 var _aim_head: MeshInstance3D
@@ -591,9 +592,13 @@ func reset_for_pitch(state: MatchState) -> void:
 	fx.clear_contact()
 	var fielding_color := HOME_COLOR if state.fielding_team() == MatchState.HOME else AWAY_COLOR
 	var batting_color := AWAY_COLOR if state.batting_team() == MatchState.AWAY else HOME_COLOR
+	var fielding_club := &""
+	_batting_club = &""
 	var fielding_trim := Color(0, 0, 0, 0)
 	var batting_trim := Color(0, 0, 0, 0)
 	if _roster != null:
+		fielding_club = _roster.teams[state.fielding_team()].id
+		_batting_club = _roster.teams[state.batting_team()].id
 		fielding_color = _roster.teams[state.fielding_team()].primary_color
 		fielding_trim = _roster.teams[state.fielding_team()].secondary_color
 		batting_color = _roster.teams[state.batting_team()].primary_color
@@ -605,7 +610,7 @@ func reset_for_pitch(state: MatchState) -> void:
 	_field.wall_shadow()
 	for i in _fielders.size():
 		_fielders[i].reset_pose()
-		_fielders[i].set_look(fielding_color, String(tuning.fielder_ids[i]).to_upper(), fielding_trim, state.fielding_team() == MatchState.HOME)
+		_fielders[i].set_look(fielding_color, String(tuning.fielder_ids[i]).to_upper(), fielding_trim, state.fielding_team() == MatchState.HOME, fielding_club)
 		var fielder_id: StringName = state.defense[state.fielding_team()].get(tuning.fielder_ids[i], &"") if _roster != null else &""
 		var fielder_def := _roster.player(fielder_id) if fielder_id != &"" else null
 		_fielders[i].personality = PlayerIdentity.role(fielder_def)
@@ -737,7 +742,8 @@ func _place_sideline(state: MatchState, batting_color: Color, batting_trim: Colo
 	var order: Array = state.lineups[team]
 	var next_id: StringName = order[(state.lineup_index[team] + 1) % order.size()]
 	var p := _roster.player(next_id)
-	_on_deck.set_look(batting_color, "", batting_trim, _batting_home)
+	_on_deck.set_look(batting_color, "", batting_trim, _batting_home, _batting_club)
+	_on_deck.personality = PlayerIdentity.role(p)
 	_on_deck.set_player(String(next_id), p.number if p != null else -1, p.body if p != null else &"")
 	_on_deck.set_lefty(p != null and p.bats_left())
 	var side := 1.0 if team == MatchState.HOME else -1.0
@@ -772,7 +778,8 @@ func _place_dugouts(state: MatchState) -> void:
 				_dugout_crowd.append(a)
 			var actor := _dugout_crowd[k]
 			var pd: PlayerDef = bench[i]
-			actor.set_look(club.primary_color, "", club.secondary_color, t == MatchState.HOME)
+			actor.set_look(club.primary_color, "", club.secondary_color, t == MatchState.HOME, club.id)
+			actor.personality = PlayerIdentity.role(pd)
 			actor.set_player(String(pd.id), pd.number, pd.body)
 			# The batting club in helmets, the fielding club in caps.
 			actor.set_headwear(at_bat)
@@ -2355,9 +2362,9 @@ func _runner_actor(id: StringName, color: Color, trim: Color = Color(0, 0, 0, 0)
 	actor.setup(color, String(id).get_slice("_", 1))
 	actor.set_glove_visible(false)
 	if p != null:
-		actor.set_look(color, p.display_name.to_upper(), trim, _batting_home)
+		actor.set_look(color, p.display_name.to_upper(), trim, _batting_home, _batting_club)
 	else:
-		actor.set_look(color, String(id).get_slice("_", 1), trim, _batting_home)
+		actor.set_look(color, String(id).get_slice("_", 1), trim, _batting_home, _batting_club)
 	actor.personality = PlayerIdentity.role(p)
 	actor.set_player(String(id), p.number if p != null else -1, p.body if p != null else &"")
 	_runners[id] = actor

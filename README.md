@@ -10,7 +10,9 @@ for playable features and open work, the [asset manifest](docs/13_ASSET_MANIFEST
 for third-party credits and the [Phase 1 report](docs/PHASE1_REPORT.md)
 for the original vertical slice.
 
-![At bat at sunset in the Halo Dome](docs/fielding/halo-plate.jpg)
+![Roxy Vandermeer at bat at sunset in the Halo Dome](docs/fielding/club-plate.jpg)
+
+[All 18 club hats](docs/fielding/club-caps.jpg) · [Player close-ups](docs/fielding/club-portraits.jpg) · [In motion](docs/fielding/club-action.jpg) · [At the wall](docs/fielding/club-wall.jpg)
 
 [Watch a wall catch in slow motion](docs/fielding/halo-catch.webp) · [See the matchup menu](docs/web/home-screen.png)
 

@@ -42,23 +42,9 @@ const CLEAT := "res://assets/generated/meshy/field/cleat.glb"
 const CLEAT_LENGTH := 0.3
 const CLEAT_SOLE := -0.012
 const CLEAT_Z := 0.016
-## Headwear fit on the head (18 cm wide, its top at 1.81 m in the rest
-## pose): width across (m), the top's height, the cap's crown squashed.
+const Marks := preload("res://presentation/club_marks.gd")
 const HELMET_WIDTH := 0.218
-const HELMET_TOP := 1.833
-## The helmet pitched front-down (degrees), about the back of its rim: its
-## brim parallel with the brow.
-const HELMET_TILT := 10.0
-## The tilt's pivot from the helmet's top (m): the back of its rim.
-const TILT_PIVOT := Vector3(0.0, -0.1, -0.1)
 const CAP_WIDTH := 0.19
-const CAP_TOP := 1.83
-const CAP_SQUASH := 0.82
-## Front to back: the helmet's centre (m, + toward the face), and how far
-## the cap is shifted forward (share of its half depth: its brim's reach,
-## with the crown's front at the forehead's hairline).
-const HELMET_FORWARD := 0.02
-const CAP_FORWARD := 0.2
 ## The ball in the throwing hand (hand-bone space: x toward the palm, y
 ## along the fingers, m).
 const BALL_IN_PALM := Vector3(0.04, 0.085, 0.0)
@@ -103,6 +89,10 @@ var _glove: Node3D
 var _grip: BoneAttachment3D
 var _lefty := false
 var _kit: ShaderMaterial
+var _hats: Array[ShaderMaterial] = []
+var _club_id := &""
+var _eyes: MeshInstance3D
+var _brows: MeshInstance3D
 var _hair: MeshInstance3D
 var _tail: MeshInstance3D
 var _beard: MeshInstance3D
@@ -160,7 +150,13 @@ var idle_move := "":
 var _carried_bat: Node3D
 ## The pitcher winds up (bases empty) instead of pitching from the stretch.
 var full_windup := false
-var _pose := -1
+var _pose := -1:
+	set(value):
+		if _pose == value:
+			return
+		_pose = value
+		if _kit != null:
+			_apply_expression()
 var _ready_grip := 0.0
 var _wall_pocket := Vector3.ZERO
 var _clip := &""
@@ -169,6 +165,27 @@ var _clip := &""
 var _double: BodyDouble
 var _faceplate: MeshInstance3D
 var _body := &""
+
+
+## Driven by the same pose transitions in live play and replay. Positive
+## x narrows the eyes. Positive y smiles, negative y sets the jaw.
+static func expression_for(pose: int) -> Vector2:
+	match pose:
+		Pose.CELEBRATE, Pose.BEAT_IT:
+			return Vector2(0.38, 1.0)
+		Pose.SWING, Pose.DIVE, Pose.THROW, Pose.WALL_JUMP, Pose.KNEE_THROW, Pose.SLIDE:
+			return Vector2(0.90, -1.0)
+		Pose.BAT_STANCE, Pose.CHASE, Pose.PITCH, Pose.LEAD, Pose.BUNT, Pose.SCOOP:
+			return Vector2(0.62, -0.22)
+		Pose.TAKE_STRIKE, Pose.DOWN:
+			return Vector2(0.84, -0.48)
+	return Vector2.ZERO
+
+
+func _apply_expression() -> void:
+	var mood := expression_for(_pose)
+	_kit.set_shader_parameter("expression", mood)
+	_brows.set_blend_shape_value(0, clampf(0.78 - mood.x + maxf(0.0, mood.y), 0.0, 1.0))
 
 
 func setup(color: Color, tag: String) -> void:
@@ -201,6 +218,13 @@ func setup(color: Color, tag: String) -> void:
 	_kit.set_shader_parameter("skin_tex", SKIN_TEX)
 	_kit.set_shader_parameter("skin_normal", SKIN_NORMAL)
 	_mesh.material_override = _kit
+	_eyes = skeleton.get_node("Eyes")
+	_brows = skeleton.get_node("Eyebrows")
+	_eyes.mesh = UniformLook.feature_mesh(_eyes, UniformLook.Region.EYES)
+	_brows.mesh = UniformLook.feature_mesh(_brows, UniformLook.Region.BROWS)
+	_eyes.material_override = _kit
+	_brows.material_override = _kit
+	_apply_expression()
 	# The uniform itself, as cloth standing off the painted body.
 	_cloth = MeshInstance3D.new()
 	_cloth.name = "Uniform"
@@ -209,6 +233,7 @@ func setup(color: Color, tag: String) -> void:
 	skeleton.add_child(_cloth)
 	_cloth.skeleton = NodePath("..")
 	_cloth_mat = UniformLook.cloth_material()
+	_cloth_mat.set_shader_parameter("marks", Marks.ATLAS)
 	_cloth.material_override = _cloth_mat
 	_hair = _wear(skeleton, HAIR, "")
 	_beard = _wear(skeleton, BEARD, "")
@@ -315,9 +340,6 @@ func set_lefty(value: bool) -> void:
 	_grip.bone_name = "hand_l" if value else "hand_r"
 	if _grip_ik != null:
 		_grip_ik.lefty = value
-	# The helmet's ear flap covers the ear toward the pitcher.
-	_helmet.get_node("FlapLeft").visible = not value
-	_helmet.get_node("FlapRight").visible = value
 	_clip = &""
 	_play(_idle_clip(), 1.0, 0.0)
 
@@ -381,7 +403,13 @@ func set_twist(degrees: float) -> void:
 ## The team's kit: jersey, helmet and cap in its main color, sleeve
 ## trim, belt, batting gloves and socks from its second color; home whites
 ## or road grays.
-func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: bool = true) -> void:
+func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: bool = true, club_id: StringName = &"") -> void:
+	if _club_id != club_id:
+		_club_id = club_id
+		var tile := Marks.IDS.find(club_id)
+		_cloth_mat.set_shader_parameter("club", tile)
+		for paint in _hats:
+			paint.set_shader_parameter("club", tile)
 	var second := trim if trim.a > 0.0 else color.darkened(0.35)
 	_kit.set_shader_parameter("jersey", color)
 	_kit.set_shader_parameter("trim", second)
@@ -399,21 +427,19 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 ## The model's own (white) texture tinted to the team: its shading,
 ## seams and stitching stay; the mask's cage stays dark.
 func _tint_gear(color: Color) -> void:
-	for gear: Node3D in [_helmet, _cap, _mask, _chest] + _shins:
+	for paint in _hats:
+		paint.set_shader_parameter("team", color)
+		paint.set_shader_parameter("trim", _kit_trim)
+	for gear: Node3D in [_mask, _chest] + _shins:
 		if gear == null:
 			continue
 		for part: MeshInstance3D in gear.find_children("*", "MeshInstance3D", true, false):
 			if not part.has_meta("gear_part"):
 				continue
-			if part.material_override is ShaderMaterial and gear in [_helmet, _cap]:
-				var shell := part.material_override as ShaderMaterial
-				shell.set_shader_parameter("team", color)
-				shell.set_shader_parameter("trim", _kit.get_shader_parameter("trim"))
-				continue
 			var source := part.mesh.surface_get_material(0) as StandardMaterial3D
 			var tinted: StandardMaterial3D = source.duplicate() if source != null else StandardMaterial3D.new()
-			tinted.albedo_color = color.lightened(0.08) if gear in [_helmet, _cap, _mask] else color.lerp(Color(0.2, 0.2, 0.22), 0.35)
-			tinted.roughness = 0.3 if gear == _helmet else 0.8
+			tinted.albedo_color = color.lightened(0.08) if gear == _mask else color.lerp(Color(0.2, 0.2, 0.22), 0.35)
+			tinted.roughness = 0.8
 			part.material_override = tinted
 
 
@@ -423,6 +449,14 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 	_idle_phase = float(absi(hash(id)) % 101) / 101.0
 	set_body(body)
 	var machine := _faceplate != null and _faceplate.visible
+	# Same rig, different outlines. Keep physical contacts and stride fixed.
+	var build: float = [0.001, -0.011, 0.024, 0.011][personality]
+	if machine or _body != &"":
+		build = 0.0
+	_kit.set_shader_parameter("physique", build)
+	_cloth_mat.set_shader_parameter("physique", build)
+	_kit.set_shader_parameter("eye_black", id in ["nhg_vandermeer", "rwg_calloway"] or posmod(hash(id + "paint"), 3) == 0)
+	_kit.set_shader_parameter("iris", [Color("693821"), Color("345b58"), Color("345073"), Color("8c5424")][posmod(hash(id + "eyes"), 4)])
 	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
 	_kit.set_shader_parameter("textured_skin", not machine)
 	_hair_mat.albedo_color = UniformLook.hair_for(id)
@@ -435,14 +469,17 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 	var tied := not machine and id in ["nhg_vandermeer", "rwg_calloway"]
 	if tied and _tail == null:
 		_tail = preload("res://presentation/match/tied_hair.gd").make()
-		_attach(_skeleton, "Head", _tail, Transform3D(Basis.IDENTITY, Vector3(0, 1.667, -0.092)))
+		_attach(_skeleton, "Head", _tail, Transform3D(Basis.IDENTITY, Vector3(0, 1.647, -0.086)))
 	if _tail != null:
 		_tail.visible = tied
 	if tied:
 		if _beard != null:
 			_beard.visible = false
 		_hair_mat.albedo_color = Color("351913")
+	_kit.set_shader_parameter("brow", _hair_mat.albedo_color.darkened(0.4))
 	_cloth_mat.set_shader_parameter("jersey_number", number)
+	for paint in _hats:
+		paint.set_shader_parameter("jersey_number", number)
 
 
 ## Who takes the field: &"" the person in the kit, &"robot" the robot
@@ -450,6 +487,8 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 ## animation and IK. The robot brings its own cap and plating: the kit,
 ## hair and headwear step aside with the jersey number.
 func set_body(kind: StringName) -> void:
+	_eyes.visible = kind == &""
+	_brows.visible = kind == &""
 	# The browser's robot wears the same kit and follows the same rig.
 	if WebProfile.enabled():
 		if kind == &"robot":
@@ -863,22 +902,28 @@ func _attach(skeleton: Skeleton3D, bone: String, node: Node3D, at: Transform3D) 
 	return attach
 
 
-## Headwear and the catcher's gear: sculpted models (Meshy, white, tinted
-## to the team where they are team-colored), all built facing +Z with +Y
-## up, as the skeleton's rest pose does, so each is placed by its bounds.
-## The batting helmet and a cap on the head; the catcher's mask, chest
-## protector, shin guards and mitt are shown only on the catcher.
+## One fitted shell per role, shared across platforms. The crest, binding
+## and number live on that surface so they follow head turns without fighting.
+func _hat(skeleton: Skeleton3D, helmet: bool) -> Node3D:
+	var hat := Node3D.new()
+	hat.name = "Helmet" if helmet else "Cap"
+	var shell := WebKit.piece("batting_helmet" if helmet else "cap")
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://presentation/match/web_hat.gdshader")
+	paint.set_shader_parameter("helmet", helmet)
+	paint.set_shader_parameter("marks", Marks.ATLAS)
+	paint.set_shader_parameter("digits", _cloth_mat.get_shader_parameter("digits"))
+	_hats.append(paint)
+	shell.material_override = paint
+	hat.add_child(shell)
+	var top := Vector3(0, 1.831, 0.001) if helmet else Vector3(0, 1.823, 0.010)
+	_attach(skeleton, "Head", hat, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(3.0)), top))
+	return hat
+
+
 func _build_headwear(skeleton: Skeleton3D) -> void:
-	# The head is a narrow egg: about 0.17 m wide, 0.23 deep, top at 1.83.
-	_helmet = _gear(skeleton, "batting_helmet", "Head", HELMET_WIDTH, Vector3(0, HELMET_TOP, HELMET_FORWARD), &"top", "main", 0.0, 1.0, HELMET_TILT)
-	_helmet.name = "Helmet"
-	# The sculpted helmet has a flap either side; these stay for callers.
-	for flap in ["FlapLeft", "FlapRight"]:
-		var n := Node3D.new()
-		n.name = flap
-		_helmet.add_child(n)
-	_cap = _gear(skeleton, "cap", "Head", CAP_WIDTH, Vector3(0, CAP_TOP, 0.0), &"top", "main", CAP_FORWARD, CAP_SQUASH)
-	_cap.name = "Cap"
+	_helmet = _hat(skeleton, true)
+	_cap = _hat(skeleton, false)
 	# The browser dresses only the catcher: every other fielder would carry
 	# four hidden pieces that still follow his bones each frame.
 	if not WebProfile.enabled():
@@ -952,28 +997,7 @@ static func _equipment(model: String) -> Node3D:
 ## A gear model on a bone: `width` m across, its `anchor` (its top) at a
 ## rest-pose spot (skeleton space). `back` shifts it forward by that share
 ## of its depth (a brim reaches out in front of the crown it sits on).
-func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: Vector3, anchor: StringName, part: String, back: float = 0.0, squash: float = 1.0, tilt: float = 0.0) -> Node3D:
-	if WebProfile.enabled() and model in ["cap", "batting_helmet"]:
-		var hat := Node3D.new()
-		var shell := WebKit.piece(model)
-		shell.set_meta("gear_part", part)
-		var paint := ShaderMaterial.new()
-		paint.shader = preload("res://presentation/match/web_hat.gdshader")
-		paint.set_shader_parameter("helmet", model == "batting_helmet")
-		shell.material_override = paint
-		# Center the browser crown on the skull. Its visor is part of the
-		# mesh, so it needs less forward offset than the sculpted helmet.
-		if model == "batting_helmet":
-			shell.position = Vector3(0, -0.010, -0.019)
-		else:
-			# Hold the top of the crown on the skull, bring the band
-			# down to the brow and take up the gap behind the head.
-			shell.position = Vector3(0, 0, 0.015)
-			shell.scale = Vector3(0.98, 1.19, 0.98)
-		shell.rotation.x = deg_to_rad(3.0)
-		hat.add_child(shell)
-		_attach(skeleton, bone, hat, Transform3D(Basis.IDENTITY, at))
-		return hat
+func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: Vector3, anchor: StringName, part: String, back: float = 0.0) -> Node3D:
 	var node := _equipment(model)
 	var box := ModelKit._aabb(node)
 	var k := width / maxf(box.size.x, 0.001)
@@ -982,48 +1006,13 @@ func _gear(skeleton: Skeleton3D, model: String, bone: String, width: float, at: 
 	var holder := Node3D.new()
 	holder.name = model
 	holder.add_child(node)
-	var scale := Vector3(k, k * squash, k)
+	var scale := Vector3.ONE * k
 	node.transform = Transform3D(Basis.from_scale(scale), -Vector3(center.x, top, center.z - back * box.size.z * 0.5) * scale)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		mi.set_meta("gear_part", part)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	# `tilt` (degrees, positive: front down) pitches it.
-	# (About the back of its rim, so tipping the front down doesn't lift the
-	# back off the head.)
-	var r := Basis(Vector3.RIGHT, deg_to_rad(tilt))
-	var pivot := at + TILT_PIVOT
-	_attach(skeleton, bone, holder, Transform3D(r, pivot + r * (at - pivot)))
+	_attach(skeleton, bone, holder, Transform3D(Basis.IDENTITY, at))
 	return holder
-
-
-func _helmet_part(parent: Node3D, mesh: Mesh, at: Vector3, size: Vector3, part: String) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = at
-	mi.scale = size
-	mi.set_meta("team_part", part)
-	mi.material_override = GrayboxField._mat(Color.GRAY)
-	parent.add_child(mi)
-	return mi
-
-
-static func _dome(radius: float, height: float) -> SphereMesh:
-	var dome := SphereMesh.new()
-	dome.radius = radius
-	dome.height = height  # a hemisphere's height is the dome's own height
-	dome.is_hemisphere = true
-	dome.radial_segments = 24
-	dome.rings = 8
-	return dome
-
-
-static func _disc(radius: float, thickness: float) -> CylinderMesh:
-	var disc := CylinderMesh.new()
-	disc.top_radius = radius
-	disc.bottom_radius = radius
-	disc.height = thickness
-	disc.radial_segments = 24
-	return disc
 
 
 ## Holds a timed move at a point on its 0..length progress clock.

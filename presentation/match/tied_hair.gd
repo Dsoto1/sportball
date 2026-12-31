@@ -34,10 +34,10 @@ static func _lock(st: SurfaceTool, index: int) -> void:
 			for corner: int in [0, 1, 2, 2, 1, 3]:
 				var t := float(k + (corner >> 1)) / STEPS
 				var theta := TAU * (j + corner % 2) / SIDES
-				var radius := 0.015 + 0.02 * sin(t * PI) - 0.014 * t
+				var radius := 0.011 + 0.013 * sin(t * PI) - 0.010 * t
 				var normal := Vector3(sin(theta), cos(theta), 0.0)
-				var center := Vector3(0, -0.089 * t * t + 0.025 * sin(t * TAU), -t * length)
-				center += spread * (0.011 + 0.044 * sin(t * 2.2))
+				var center := Vector3(0, -0.089 * t * t + 0.012 * sin(t * TAU), -t * length)
+				center += spread * (0.009 + 0.031 * sin(t * 2.2))
 				st.set_uv(Vector2(t, index + 0.5 * cos(theta)))
 				st.set_normal(normal)
 				st.add_vertex(center + normal * radius)

@@ -3220,3 +3220,24 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   widen again on landing using recorded time. Project posed joints onto
   the wall only during the wall shot. The catch reuses the Binbun sheet
   and respects Reduce Flashes. The simulation still owns the catch.
+
+## Fitted club caps, batting helmets and expressions
+
+- Use one cap mesh (360 triangles) and one batting helmet (388 triangles)
+  across desktop and web. The brim shares the crown surface. Both ear
+  guards are part of the helmet and the lower rear edge tapers toward the
+  skull. Keep the original cap and helmet sources in the asset ledger.
+  The desktop robot retains its own head. The browser robot's faceplate
+  tapers under the bill.
+- Use club ID for the front mark and chest patch, even with identical
+  team colors. Use the player's number on both the back of the shirt
+  and the crown. Bind the existing two atlases directly to the materials
+  so the artwork follows each surface without extra geometry.
+- Carry facial coordinates and a body shape weight in the mesh vertex
+  colors. Apply the same displacement to the skin and cloth, fading to
+  zero at the head, hands and feet. Choose the build by player role.
+  The skeleton, IK targets, collision, timings and rules stay unchanged.
+- Drive the brow shape, eyelids and mouth from the recorded pose, including
+  replays. Keep eye color and under-eye paint stable by player ID. Check
+  the [neutral stance](fielding/club-portraits.jpg) and [motion samples](fielding/club-action.jpg)
+  together, especially when changing the base character or the head scale.

@@ -54,3 +54,55 @@ func test_browser_helmet_wraps_below_the_brow_and_covers_both_ears() -> void:
 	check(nape < bill - 0.065, "back drops at least 6.5 cm below the bill")
 	check(ears[0] and ears[1], "both guards reach below the ears")
 	hat.free()
+
+
+func test_each_bill_curves_down_around_the_brow() -> void:
+	for kind in ["cap", "batting_helmet"]:
+		var hat := WebKit.piece(kind)
+		var arrays := hat.mesh.surface_get_arrays(0)
+		var middle := -1.0
+		var corners := [-1.0, -1.0]
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			var p: Vector3 = arrays[Mesh.ARRAY_VERTEX][i]
+			if not arrays[Mesh.ARRAY_TEX_UV][i].is_equal_approx(Vector2.RIGHT):
+				continue
+			if absf(p.x) < 0.001:
+				middle = p.y
+			if absf(p.x) > 0.083:
+				corners[int(p.x > 0.0)] = p.y
+		for y: float in corners:
+			check(y > -0.14 and middle - y > 0.012, "%s turns down on both sides" % kind)
+		hat.free()
+
+
+func test_reused_kit_tracks_club_number_and_pose() -> void:
+	var actor := ActorView.new()
+	actor.setup(Color.WHITE, "")
+	var builds := []
+	for id in [&"gearheads", &"glitterati"]:
+		var club := content().team(id)
+		var player := club.player(&"rwg_calloway" if id == &"gearheads" else &"nhg_vandermeer")
+		# Identical palettes on purpose. The team id determines the logo.
+		actor.set_look(Color.WHITE, "", Color.BLUE, true, id)
+		actor.personality = PlayerIdentity.role(player)
+		actor.set_player(player.id, player.number)
+		check_eq(actor._hats.size(), 2)
+		for material: ShaderMaterial in actor._hats + [actor._cloth_mat]:
+			check_eq(material.get_shader_parameter("club"), MenuStyle.CLUB_IDS.find(id))
+			check_eq(material.get_shader_parameter("jersey_number"), player.number)
+			check_eq(material.get_shader_parameter("marks"), MenuStyle.CLUB_MARKS)
+		check_eq(actor._kit.get_shader_parameter("physique"), actor._cloth_mat.get_shader_parameter("physique"))
+		builds.append(actor._kit.get_shader_parameter("physique"))
+	check(builds[0] < builds[1], "power build broader than speed build")
+	actor._pose = ActorView.Pose.DIVE
+	check(actor._kit.get_shader_parameter("expression").y < 0.0, "effort")
+	var focused := actor._brows.get_blend_shape_value(0)
+	actor._pose = ActorView.Pose.CELEBRATE
+	check(actor._kit.get_shader_parameter("expression").y > 0.0, "smile")
+	check(actor._brows.get_blend_shape_value(0) > focused, "brows relax on celebration")
+	actor.set_look(Color.WHITE, "")
+	actor.set_player("", -1)
+	for hat in actor._hats:
+		check_eq(hat.get_shader_parameter("club"), -1, "reset club")
+		check_eq(hat.get_shader_parameter("jersey_number"), -1, "reset number")
+	actor.free()

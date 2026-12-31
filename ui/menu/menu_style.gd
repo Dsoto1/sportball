@@ -186,12 +186,9 @@ static func _half_disc(c: Vector2, r: float, n: int) -> PackedVector2Array:
 
 ## A single original vector sheet, six columns. Use IDs so team order and
 ## translated display names never change the crest.
-const CLUB_MARKS := preload("res://ui/menu/club_marks.svg")
-const CLUB_IDS := [
-	&"gearheads", &"glitterati", &"bankers", &"gulls", &"comets", &"yetis",
-	&"neutrons", &"lamplighters", &"conductors", &"swans", &"safecrackers", &"kitsune",
-	&"krakens", &"aviators", &"legion", &"vulcans", &"sentinels", &"scorpions",
-]
+const Marks := preload("res://presentation/club_marks.gd")
+const CLUB_MARKS := Marks.ATLAS
+const CLUB_IDS := Marks.IDS
 
 
 static func club_mark(ci: CanvasItem, box: Rect2, club: TeamDef) -> void:

@@ -7,7 +7,7 @@ extends RefCounted
 
 const SHADER := preload("res://presentation/match/uniform.gdshader")
 const CLOTH_SHADER := preload("res://presentation/match/cloth.gdshader")
-enum Region { JERSEY, TRIM, BELT, PANTS, SOCKS, CLEATS, SKIN, HANDS }
+enum Region { JERSEY, TRIM, BELT, PANTS, SOCKS, CLEATS, SKIN, HANDS, EYES, BROWS }
 ## Rest-pose heights (m): jersey tucks in above the belt, pants end below
 ## the knee, sleeves end partway down the upper arm.
 const BELT_TOP := 0.99
@@ -34,6 +34,58 @@ const WEB_SHELL_FAR := "res://web_generated/shell_far.res"
 ## Camera distance (m) where a player changes to the compact copies:
 ## past the pitcher seen from behind the plate, about 70 px tall at 1080p.
 const FAR_FROM := 30.0
+
+
+## RGBA8 keeps head coordinates fixed to the moving skin (RGB) and the
+## build mask in alpha. The same mask on the kit and skin keeps cuffs
+## together. No displacement at hands, feet, head or equipment anchors.
+static func _profile(p: Vector3) -> Color:
+	var weight := smoothstep(0.36, 0.88, p.y) * (1.0 - smoothstep(1.41, 1.53, p.y))
+	weight *= 1.0 - 0.58 * smoothstep(0.14, 0.34, absf(p.x))
+	weight *= 1.0 - smoothstep(0.50, 0.71, absf(p.x))
+	return Color(clampf(0.5 + p.x * 5.0, 0.0, 1.0), clampf((p.y - 1.57) * 4.0, 0.0, 1.0),
+			clampf(p.z * 8.0, 0.0, 1.0), weight)
+
+
+static var _features := {}
+
+
+## The source eyes and brows are separate skinned surfaces. Give them
+## the same rest coordinates and shader as the face, once per mesh.
+static func feature_mesh(source: MeshInstance3D, region: Region) -> ArrayMesh:
+	if not _features.has(region):
+		var arrays := source.mesh.surface_get_arrays(0)
+		# Discard unused secondary import channels (custom float UV sets).
+		for channel in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1):
+			arrays[channel] = null
+		var profile := PackedColorArray()
+		var regions := PackedVector2Array()
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			profile.append(_profile(v))
+			regions.append(Vector2(float(region), 0.0))
+		arrays[Mesh.ARRAY_COLOR] = profile
+		arrays[Mesh.ARRAY_TEX_UV2] = regions
+		var mesh := ArrayMesh.new()
+		var shapes := []
+		if region == Region.BROWS:
+			# Lift the inside corners for an open, relaxed expression.
+			# A rest-space shape follows the head through turns and dives.
+			var raised: Array = []
+			raised.resize(Mesh.ARRAY_MAX)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
+			for i in vertices.size():
+				var inside := 1.0 - smoothstep(0.009, 0.053, absf(vertices[i].x))
+				vertices[i].y += 0.007 * inside
+				vertices[i].z += 0.002 * inside
+			raised[Mesh.ARRAY_VERTEX] = vertices
+			raised[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
+			raised[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
+			mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+			mesh.add_blend_shape("Relax")
+			shapes.append(raised)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+		_features[region] = mesh
+	return _features[region]
 
 
 ## The region-painted copy of the mannequin mesh (same skinning).
@@ -64,6 +116,7 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var per := bones.size() / verts.size()
+		var profile := PackedColorArray()
 		var regions := PackedVector2Array()
 		regions.resize(verts.size())
 		for i in verts.size():
@@ -73,12 +126,14 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 					best = k
 			var bone_name := names[bones[i * per + best]]
 			var region := region_for(bone_name, verts[i])
-			regions[i] = Vector2(float(region), 0.0)
+			regions[i] = Vector2(float(region), float(region == Region.SKIN))
+			profile.append(_profile(verts[i]))
 			if wears_cleats and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
 				# Tucked inside the cleat that covers it (toes included).
 				var v := verts[i]
 				var centre := Vector3(signf(v.x) * FOOT_X, FOOT_MID_Y, FOOT_MID_Z)
 				verts[i] = centre + (v - centre) * FOOT_TUCK
+		arrays[Mesh.ARRAY_COLOR] = profile
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_TEX_UV2] = regions
 		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -130,6 +185,7 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 		var remap := {}
 		var out_v := PackedVector3Array()
 		var out_n := PackedVector3Array()
+		var out_profile := PackedColorArray()
 		var out_b := PackedInt32Array()
 		var out_w := PackedFloat32Array()
 		var out_uv := PackedVector2Array()
@@ -149,6 +205,7 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 					var n: Vector3 = (smooth[Vector3i((verts[i] * 2000.0).round())] as Vector3).normalized()
 					out_v.append(verts[i] + n * _stand_off(region[i], bone_of[i], verts[i]))
 					out_n.append(n)
+					out_profile.append(_profile(verts[i]))
 					for k in per:
 						out_b.append(bones[i * per + k])
 						out_w.append(weights[i * per + k])
@@ -159,6 +216,7 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 		shell.resize(Mesh.ARRAY_MAX)
 		shell[Mesh.ARRAY_VERTEX] = out_v
 		shell[Mesh.ARRAY_NORMAL] = out_n
+		shell[Mesh.ARRAY_COLOR] = out_profile
 		shell[Mesh.ARRAY_BONES] = out_b
 		shell[Mesh.ARRAY_WEIGHTS] = out_w
 		shell[Mesh.ARRAY_TEX_UV] = out_uv

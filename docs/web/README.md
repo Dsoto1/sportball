@@ -1,8 +1,42 @@
 # Sportball in the browser
 
-The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection and original models.
+The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection. Both versions now share fitted player headwear.
 
 ![The browser menu at dusk](home-screen.png)
+
+## Club headwear
+
+[All 18 clubs](../fielding/club-caps.jpg) · [Fit](../fielding/club-portraits.jpg) · [Swing and sprint](../fielding/club-action.jpg) · [Plate](../fielding/club-plate.jpg) · [Replay](../fielding/club-wall.jpg)
+
+The portrait sheets use the actual game rigs in a separate lighting setup.
+The plate and wall captures show the match camera and park lighting.
+Rebuild local web actors before checking the web profile in a native checkout.
+
+```sh
+godot --headless -s res://tools/bake_web_actors.gd
+godot --fixed-fps 60 --resolution 560x560 -s res://tools/club_portraits.gd -- /tmp/fit.png --web-playtest
+godot --fixed-fps 60 --resolution 560x560 -s res://tools/club_portraits.gd -- /tmp/poses.png --web-playtest --motion
+godot --fixed-fps 60 --resolution 360x360 -s res://tools/club_portraits.gd -- /tmp/clubs.png --web-playtest --league
+```
+
+The local export measured **9,918,048 bytes** for the game pack and
+**49,876,724 bytes** total, up 33,356 bytes from the sunset build.
+The existing club and digit atlases supply the graphics. The build
+script bakes the skin and uniform data for both levels of detail.
+
+Local Chromium 156, 960×540, seed 3575, Mesa llvmpipe. Both routes
+finished with no browser warnings or errors.
+
+| Preset | Entry | Play | Mean frame rate |
+|---|---:|---|---:|
+| Balanced | 131.2 s | Contact, ball in play and throw | 4.5 FPS at contact |
+| Performance | 79.6 s | Two wall catches, back to exhibition | 6.1 and 7.3 FPS in the drills |
+
+These were software-rendered checks with substantial stalls. Other tests
+and captures overlapped, especially during Balanced entry. The different
+routes and CPU loads prevent a direct comparison. Measure both on the
+deployed site with the same hardware and play before drawing conclusions.
+The native replay check again logged two 5,460-byte textures at shutdown.
 
 ## Halo Dome at sunset
 

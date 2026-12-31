@@ -1,5 +1,5 @@
 extends RefCounted
-## Browser kit in skeleton-space metres. Each part is one shared surface.
+## Lightweight kit in skeleton-space metres. Both platforms use the hats.
 ## Caps and helmets use the team's tint. Soles, laces and the machine's
 ## visor are vertex colors, so they need no textures or extra draw calls.
 
@@ -62,63 +62,101 @@ static func _loft(st: SurfaceTool, color: Color, rows: Array, segments: int = 14
 
 ## The shell runs from the brow over both ears to the nape. Rim height
 ## from front to back at 15-degree intervals, mirrored across the head.
-const HELMET_RIM: Array[float] = [-0.112, -0.112, -0.112, -0.115, -0.130, -0.202,
-		-0.221, -0.214, -0.190, -0.189, -0.197, -0.204, -0.207]
+const HELMET_RIM: Array[float] = [-0.108, -0.108, -0.109, -0.115, -0.135, -0.205,
+		-0.223, -0.213, -0.182, -0.169, -0.179, -0.187, -0.179]
 
 
-static func _helmet(st: SurfaceTool) -> void:
+## The fitted band runs lower at the temples and curves over the ears.
+const CAP_RIM: Array[float] = [-0.113, -0.114, -0.115, -0.117, -0.116, -0.113,
+		-0.117, -0.126, -0.131, -0.134, -0.134]
+
+
+static func _crown(st: SurfaceTool, helmet: bool) -> void:
 	# Start inside the lip, roll out and up, then round off the crown.
 	# Each row is half width, half depth, height and fraction of rim height.
 	var rows := [
-		[0.088, 0.106, 0.004, 1.0], [0.095, 0.113, 0.0, 1.0],
-		[0.101, 0.120, 0.008, 1.0], [0.108, 0.129, -0.092, 0.0],
-		[0.098, 0.119, -0.050, 0.0], [0.075, 0.093, -0.021, 0.0],
+		[0.088, 0.105, 0.004, 1.0], [0.096, 0.112, 0.0, 1.0],
+		[0.102, 0.120, 0.008, 1.0], [0.107, 0.124, -0.088, 0.0],
+		[0.101, 0.118, -0.046, 0.0], [0.074, 0.092, -0.017, 0.0],
 		[0.041, 0.051, -0.005, 0.0], [0.0, 0.0, 0.0, 0.0],
 	]
-	var segments := (HELMET_RIM.size() - 1) * 2
+	if not helmet:
+		rows = [
+			[0.078, 0.095, 0.004, 1.0], [0.091, 0.109, 0.0, 1.0],
+			[0.094, 0.114, 0.007, 1.0], [0.095, 0.116, -0.064, 0.0],
+			[0.089, 0.109, -0.035, 0.0], [0.069, 0.084, -0.014, 0.0],
+			[0.036, 0.046, -0.003, 0.0], [0.0, 0.0, 0.0, 0.0],
+		]
+	var profile := HELMET_RIM if helmet else CAP_RIM
+	var segments := (profile.size() - 1) * 2
 	var last := PackedVector3Array()
 	for row: Array in rows:
 		var ring := PackedVector3Array()
 		for i in segments:
 			var a := TAU * i / segments
-			var rim: float = HELMET_RIM[mini(i, segments - i)]
-			ring.append(Vector3(row[0] * sin(a), row[2] + rim * row[3], row[1] * cos(a) - 0.007))
+			var rim: float = profile[mini(i, segments - i)]
+			# Roll the back inward below the occiput, without moving the bill.
+			var tuck: float = (0.009 if helmet else 0.008) * row[3] * maxf(0.0, -cos(a))
+			ring.append(Vector3(row[0] * sin(a), row[2] + rim * row[3], row[1] * cos(a) - 0.004 + tuck))
 		if not last.is_empty():
 			for i in segments:
 				var j := (i + 1) % segments
-				_shell_vertex(st, last[i], i, segments)
-				_shell_vertex(st, ring[i], i, segments)
-				_shell_vertex(st, last[j], j, segments)
+				_shell_vertex(st, last[i], profile[mini(i, segments - i)])
+				_shell_vertex(st, ring[i], profile[mini(i, segments - i)])
+				_shell_vertex(st, last[j], profile[mini(j, segments - j)])
 				if ring[i] != ring[j]:
-					_shell_vertex(st, ring[i], i, segments)
-					_shell_vertex(st, ring[j], j, segments)
-					_shell_vertex(st, last[j], j, segments)
+					_shell_vertex(st, ring[i], profile[mini(i, segments - i)])
+					_shell_vertex(st, ring[j], profile[mini(j, segments - j)])
+					_shell_vertex(st, last[j], profile[mini(j, segments - j)])
 		last = ring
 	st.set_uv(Vector2.ZERO)
 
 
-static func _shell_vertex(st: SurfaceTool, point: Vector3, i: int, segments: int) -> void:
+static func _shell_vertex(st: SurfaceTool, point: Vector3, rim: float) -> void:
 	# Paint the binding along the actual edge, including the ear guards.
-	st.set_uv(Vector2(point.y - HELMET_RIM[mini(i, segments - i)], 1.0))
+	st.set_uv(Vector2(point.y - rim, 1.0))
 	st.add_vertex(point)
 
 
 static func _hat(st: SurfaceTool, helmet: bool) -> void:
-	var floor_y := HELMET_RIM[0] + 0.009 if helmet else -0.098
 	st.set_color(Color.WHITE)
-	if helmet:
-		_helmet(st)
-	else:
-		_loft(st, Color.WHITE, [
-			[floor_y, 0, 0, 0], [floor_y, 0.098, 0.122, -0.003], [-0.068, 0.098, 0.121, -0.004],
-			[-0.035, 0.098 * 0.89, 0.107, -0.004], [-0.012, 0.098 * 0.55, 0.074, -0.008],
-			[0, 0, 0, -0.008],
-		], 18)
-		_loft(st, Color.WHITE, [[-0.003, 0.012, 0.012, -0.008], [0.005, 0, 0, -0.008]], 8)
-	_loft(st, Color.WHITE, [
-		[floor_y - 0.012, 0, 0, 0.144], [floor_y - 0.008, 0.088, 0.063, 0.135],
-		[floor_y + 0.001, 0.087, 0.064, 0.133], [floor_y + 0.009, 0, 0, 0.091],
-	], 18)
+	_crown(st, helmet)
+	if not helmet:
+		st.set_uv(Vector2(0.11, 1.0))
+		_loft(st, Color.WHITE, [[-0.003, 0.011, 0.011, -0.004],
+			[0.004, 0.010, 0.010, -0.004], [0.006, 0, 0, -0.004]], 8)
+	_bill(st, helmet)
+
+
+## Sweep a curved cross-section from temple to temple. The inner edge
+## passes through the crown. UV.y separates the visor from the crown,
+## UV.x runs along the bill, with hard normals at its bound edge.
+static func _bill(st: SurfaceTool, helmet: bool) -> void:
+	var last: Array[Vector3] = []
+	for i in 13:
+		var u := sin((i - 6) * PI / 12.0)
+		var bend := u * u
+		var x := u * (0.088 if helmet else 0.084)
+		var y := (-0.092 if helmet else -0.095) - 0.014 * bend
+		var start := Vector3(x, y, 0.094 - 0.057 * bend)
+		var end_z := 0.071 + 0.112 * sqrt(maxf(0.0, 1.0 - bend)) + 0.014 * (1.0 - bend)
+		var tip := Vector3(x, y - 0.005, end_z)
+		var depth := Vector3.DOWN * (0.007 if helmet else 0.006)
+		var strip: Array[Vector3] = [start, tip, tip + depth, start + depth]
+		if i > 0:
+			for j in 3:
+				_bill_quad(st, last[j], strip[j], last[j + 1], strip[j + 1], j)
+		if i == 0:
+			_bill_quad(st, strip[0], strip[1], strip[3], strip[2], 3)
+		if i == 12:
+			_bill_quad(st, strip[1], strip[0], strip[2], strip[3], 3)
+		last = strip
+
+
+static func _bill_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, face: int) -> void:
+	for i in [0, 1, 2, 2, 1, 3]:
+		st.set_uv(Vector2(float(i >= 2), -float(face)))
+		st.add_vertex([a, b, c, d][i])
 
 
 static func _shoe(st: SurfaceTool) -> void:
@@ -132,11 +170,16 @@ static func _shoe(st: SurfaceTool) -> void:
 
 
 static func _face(st: SurfaceTool) -> void:
-	_loft(st, STEEL, [[-0.109, 0, 0, 0.045], [-0.091, 0.061, 0.088, 0.017],
-		[-0.04, 0.095, 0.129, 0.004], [0.072, 0.096, 0.126, 0], [0.106, 0, 0, 0]], 10)
-	_loft(st, VISOR, [[-0.044, 0.079, 0.119, 0.013], [-0.022, 0.101, 0.134, 0.011],
-		[0.045, 0.102, 0.135, 0.006], [0.062, 0.096, 0.122, 0.001]])
-	_loft(st, EYES, [[-0.004, 0.092, 0.112, 0.036], [0.008, 0.092, 0.112, 0.036]])
+	# Taper into the sweatband below both crowns. Keep the top of the
+	# visor behind the curved bill and the chin in front of the base rig.
+	_loft(st, STEEL, [[-0.146, 0, 0, 0.042], [-0.126, 0.060, 0.087, 0.023],
+		[-0.078, 0.080, 0.114, 0.019], [-0.046, 0.094, 0.127, 0.018],
+		[0.005, 0.095, 0.117, 0.001], [0.033, 0.084, 0.104, -0.003],
+		[0.079, 0, 0, 0]], 14)
+	_loft(st, VISOR, [[-0.050, 0.091, 0.131, 0.017], [-0.030, 0.102, 0.134, 0.011],
+		[0.003, 0.101, 0.136, 0.006], [0.014, 0.092, 0.112, 0.002],
+		[0.031, 0.082, 0.103, -0.003]])
+	_loft(st, EYES, [[-0.016, 0.091, 0.115, 0.036], [-0.005, 0.091, 0.115, 0.036]])
 
 
 ## One shared two-triangle contact shadow per player in place of

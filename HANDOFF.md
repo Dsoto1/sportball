@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 383 headless tests.
+(`presentation/`, `ui/`, `app/`). 385 headless tests.
 
 ### Browser playtest
 
@@ -109,6 +109,7 @@ More tools added 2026-11-02..04:
 | `fielding_shots.gd -- <dir> [double\|home\|clean\|early]` | Use `--fixed-fps 60`. Defaults to a 6-4-3 and a tag at home. Clean and early compare no-look relays. Headless checks the plays without images. |
 | `pose_strip.gd -- out.png <Move> t1,t2,... [front]` | One actor per time, a baked move frozen at each (time reads left to right). |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. Append `--web-playtest helmet-only` for the browser shell. |
+| `club_portraits.gd -- out.png --web-playtest` | Use `--resolution 560x560 --fixed-fps 60`. Append `--motion` for running, both swing sides and robot fit. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
 | `glb_shrink_textures.py`, `umpire_shirt.py` | Shrink a Meshy GLB's textures; recolour the umpire's shirt. |
@@ -133,6 +134,15 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Club headwear and player builds** · [Fit](docs/fielding/club-portraits.jpg) ·
+  [Moving poses](docs/fielding/club-action.jpg) · [All clubs](docs/fielding/club-caps.jpg).
+  Both renderers use the same cap and helmet meshes. Their crest and
+  chest patch use the menu atlas. The number comes from the player.
+  The original imported hats stay on disk. Rebuild local web actors
+  with `godot --headless -s res://tools/bake_web_actors.gd` after pulling
+  to pick up the new vertex data on the body, uniform and far copies.
+  See [browser checks](docs/web/README.md#club-headwear).
 
 - **Halo Dome afterglow** · [Plate](docs/fielding/halo-plate.jpg) ·
   [Catch replay](docs/fielding/halo-catch.webp) · [Web checks](docs/web/README.md#halo-dome-at-sunset).
@@ -276,6 +286,9 @@ More tools added 2026-11-02..04:
 
 ### Master list for the next playtest
 
+- [x] **Caps, helmets and faces.** Fitted bills, separate finishes,
+  all 18 crests and player numbers, expression changes, eye black,
+  four player builds and clearance for tied hair and the web faceplate.
 - [x] **Halo Dome visual pass.** New plate and replay framing, cloth and
   helmet lighting, directional contact shadows, the sprint-to-wall pose,
   glove spark and a compact batting HUD. No change to the catch window.

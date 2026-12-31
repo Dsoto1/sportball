@@ -15,10 +15,14 @@ uniform vec4 pants : source_color = vec4(0.93, 0.93, 0.9, 1.0);
 uniform sampler2D digits : filter_linear_mipmap, repeat_disable;
 uniform int jersey_number = -1;
 
+uniform float physique = 0.0;
+uniform sampler2D marks : source_color, filter_linear_mipmap, repeat_disable;
+uniform int club = -1;
 varying vec3 v_rest;
 varying float v_region;
 
 void vertex() {
+	VERTEX += NORMAL * (physique * COLOR.a);
 	v_rest = vec3(UV.x, UV2.y, UV.y);
 	v_region = UV2.x;
 }
@@ -107,7 +111,15 @@ void fragment() {
 		float coverage = 1.0 - smoothstep(0.003, 0.006 + footprint, seam);
 		col = mix(col, mix(trim.rgb, vec3(1.0), 0.38), coverage * min(1.0, 0.012 / footprint));
 	}
-	// Match the diamond on the helmet with a chest badge and two wings.
+	// Ribbed neckline follows the V around to the back.
+	if (r == 0 && abs(p.x) < 0.16) {
+		float front = 1.464 + 0.69 * abs(p.x);
+		float back = 1.498 + 0.38 * abs(p.x);
+		float neck = p.y - mix(back, front, smoothstep(-0.075, 0.0, p.z));
+		float band = smoothstep(-0.003 - footprint, 0.002, neck);
+		col = mix(col, mix(trim.rgb, jersey.rgb * 0.27, smoothstep(0.007, 0.010 + footprint, neck)), band);
+	}
+	// Same front patch as the hat, including the generic kit fallback.
 	if (r == 0 && p.z > 0.04 && abs(p.x) < 0.19) {
 		vec2 patch_pos = p.xy - vec2(0.095, 1.354);
 		float diamond = abs(patch_pos.x) + abs(patch_pos.y);
@@ -118,7 +130,16 @@ void fragment() {
 		float wing = abs(p.y - 1.214 - abs(p.x) * 0.32);
 		float stripe = 1.0 - smoothstep(0.009, 0.012 + footprint, wing);
 		if (abs(p.x) > 0.016) { col = mix(col, trim.rgb, stripe); }
-		col = mix(col, badge, border);
+		if (club < 0) {
+			col = mix(col, badge, border);
+		} else {
+			vec2 uv = vec2(patch_pos.x, -patch_pos.y) / 0.117 + 0.5;
+			if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
+				vec2 cell = vec2(float(club % 6), float(club / 6));
+				vec4 logo = texture(marks, (cell + uv) / vec2(6.0, 3.0));
+				col = mix(col, logo.rgb, logo.a * (1.0 - smoothstep(0.021, 0.055, footprint)));
+			}
+		}
 	}
 	// A fine woven grain.
 	float grain = noise(vec2(p.x + p.z, p.y) * 900.0) - 0.5;
