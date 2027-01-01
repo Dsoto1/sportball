@@ -1963,7 +1963,7 @@ func _flight_camera(delta: float, kick: float) -> void:
 			var actor := _fielders[pitcher]
 			look = actor.position + Vector3.UP * (1.23 + FieldLayout.ground_height(actor.position))
 			var push := 0.0 if reduce_shake else smoothstep(0.0, 1.0, reaction)
-			goal = look + dir * (3.52 - 0.39 * push) + side * 1.38 - Vector3.UP * 0.17
+			goal = look + dir * (3.95 - 0.31 * push) + side * 1.38 - Vector3.UP * 0.17
 			fov = 36.0
 	if _flight_foul and t > 0.35:
 		# A foul: from beside the plate, high, panning after it into the
@@ -1974,6 +1974,9 @@ func _flight_camera(delta: float, kick: float) -> void:
 		fov = 58.0
 	var weight := 1.0 - exp(-delta * (2.5 if shot == 1 or shot == 4 else (7.0 if shot == 0 else 5.0)))
 	if shot != _flight_shot:
+		if shot == 5 or _flight_shot == 5:
+			for actor: ActorView in _fielders + _runners.values():
+				actor.set_tag_visible(shot != 5)
 		# The rise and the chase grow out of the batting camera as one quick
 		# move (a cut there, right off the bat, read as the game skipping);
 		# the wall, the trot and a foul's pan are cuts, each starting framed.

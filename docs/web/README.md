@@ -15,8 +15,8 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 [Neck and collar comparison](../fielding/neck-comparison.jpg) with the
 previous build on top and the revised fit below.
 
-The local export after adding player routines measured **9,881,004 bytes**
-for the game pack and **49,839,680 bytes** total. The near body has
+The local export after adding post-play reactions measured **9,914,956 bytes**
+for the game pack and **49,873,632 bytes** total. The near body has
 6,412 vertices and 10,890 triangles. The compact body has 1,730 vertices
 and 2,721 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.
@@ -29,6 +29,19 @@ same switches as below plus `--hair` for nine rear and side views.
 ```sh
 godot --headless -s res://tools/bake_web_actors.gd
 godot --fixed-fps 60 --resolution 480x480 -s res://tools/club_portraits.gd -- /tmp/cuts.png --web-playtest --hair
+```
+
+[After the play](../fielding/play-reactions.webp) · [Four stills](../fielding/play-reactions.jpg)
+
+The reel shows a frustrated shortstop, a safe runner, teammates celebrating
+a catch and a pitcher watching a homer. Each shot runs for one second in
+the reel with the HUD hidden. Omit `--film` and add `--headless` before
+`-s` to check the director, cameras and actor reset without capturing frames.
+
+```sh
+godot --headless -s res://tools/bake_web_actors.gd
+godot --fixed-fps 30 --resolution 896x504 --rendering-method gl_compatibility -s res://tools/reaction_check.gd -- --web-playtest --seed=3575 --film
+ffmpeg -framerate 30 -i build/reactions/%03d.png -c:v libwebp_anim -quality 78 -loop 0 build/play-reactions.webp
 ```
 
 [Between pitches](../fielding/between-pitches.webp) shows the defender

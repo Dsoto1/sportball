@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 401 headless tests plus the live rig check.
+(`presentation/`, `ui/`, `app/`). 404 headless tests plus the live rig check.
 
 ### Browser playtest
 
@@ -134,6 +134,13 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **After the play** · [Motion](docs/fielding/play-reactions.webp) · [Four shots](docs/fielding/play-reactions.jpg).
+  Start at `e69dca0`. Check the final safe call, a bobble, a spectacular
+  catch and a homer. Run [reaction_check](docs/web/README.md#player-portraits)
+  with the baked actors. It stages the first three results and hits a real
+  homer. Also check a skipped replay and a quick rematch in the game.
+  Keep the cutaways out of live ball handling and the drill clock.
 
 - **Between pitches** · [Motion](docs/fielding/between-pitches.webp) · [Before and after](docs/fielding/set-comparison.jpg) · [Mound](docs/fielding/body-pitcher.jpg).
   Start at `661739d`. Check both sides of the plate, a [called strike](docs/fielding/strike-reactions.webp),

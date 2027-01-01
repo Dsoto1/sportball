@@ -69,7 +69,7 @@ func _stage(i: int) -> void:
 
 
 func _process(_delta: float) -> bool:
-	if director == null:
+	if director == null and frame < 0:
 		director = root.get_node_or_null("Main/MatchDirector")
 		if director != null:
 			director.use_wall_clock = false
@@ -102,6 +102,14 @@ func _process(_delta: float) -> bool:
 		v.show_play(director._bip, t, null, director._outcome)
 		v._flight_camera(1.0 / 30.0, 0.0)
 		_require(v._flight_shot == 5, "Missing pitcher cut")
+		var pitcher := v._fielders[director.tuning.fielder_ids.find(&"p")]
+		_require(not pitcher._tag.visible, "Tag on pitcher close-up")
+		if tick == FRAMES - 1:
+			v.show_play(director._bip, t + 0.1, null, director._outcome)
+			v._flight_camera(1.0 / 30.0, 0.0)
+			_require(v._flight_shot == 3 and pitcher._tag.visible, "Missing trot or tags")
+			v.show_play(director._bip, t, null, director._outcome)
+			v._flight_camera(1.0 / 30.0, 0.0)
 	else:
 		v.spotlight_frame(u)
 	if OS.get_cmdline_user_args().has("--film") or (OS.get_cmdline_user_args().has("--shots") and tick in [7, 11, 16, 21, 25]):

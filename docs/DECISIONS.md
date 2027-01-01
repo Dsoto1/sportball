@@ -3348,3 +3348,19 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
 - Run the live rig check in a separate SceneTree so AnimationPlayer can
   apply seeks. Deferring the input tests by one frame changes tap sampling.
   The rig check covers both pitching hands, recovery and replay.
+
+## 2027-01-01 - Reactions after the play
+
+- [Four shots](fielding/play-reactions.webp) use the same player rig and
+  baked clips as the signature celebrations. Vary the timing and expression
+  by player while keeping the end of the shot fixed.
+- Give the last close safe call priority only when the runner finishes
+  safe. Next consider the fielder who made an error, a secured dive, leap
+  or wall catch, then the pitcher after an extra-base hit. Remember who
+  released a wild throw before the ball reaches the next defender.
+- Use the normal 0.9 s settle pause. After a replay allow a skippable
+  0.9 s shot if there is no Encore. Great catches can bring two teammates
+  into the existing spotlight. Restore their transforms on exit. On a
+  home run, take 1.26 s of the existing trot shot for the pitcher.
+- Keep live inputs, scoring, practice and Glove Rush timing unchanged.
+  Run `tools/reaction_check.gd` after changes to the broadcast cameras.
