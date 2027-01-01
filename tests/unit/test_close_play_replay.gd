@@ -125,3 +125,19 @@ func test_wall_camera_follows_glove_side_and_resets() -> void:
 	check(replay._wall_view == null and replay.wall_fielder() < 0, "no wall framing on the next play")
 	camera.free()
 	actor.free()
+
+
+func test_safe_reaction_tracks_the_last_close_call_and_clears_between_plays() -> void:
+	var play := _play()
+	var replay := Replay.new()
+	play.flight = {"base": 1, "arrival": play.time + 0.07}
+	play.events.append({"type": "safe", "kind": "", "base": 1, "runner": &"bat"})
+	replay.record(0.0, play, Vector3.ZERO, false)
+	check_eq(replay.safe_runner, &"bat")
+	play.runner(&"bat").s = LivePlay.BASE * 2 - 0.3
+	play.events.append({"type": "out", "kind": PlayOutcome.OUT_TAG, "base": 2, "runner": &"bat"})
+	replay.record(0.1, play, Vector3.ZERO, false)
+	check_eq(replay.safe_runner, &"", "tag overrides the earlier safe call")
+	replay.safe_runner = &"bat"
+	replay.clear()
+	check_eq(replay.safe_runner, &"", "no stale celebration")

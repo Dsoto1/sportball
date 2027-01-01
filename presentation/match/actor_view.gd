@@ -720,14 +720,32 @@ func watch_plate(delta: float, windup: float) -> void:
 	_posture.gesture = Posture.read_pitch(personality, _phase(), windup)
 
 
+## Reaction shots share the broadcast clock. Different players can hit
+## the same accent at slightly different times without changing its end.
+func reaction(move: String, progress: float) -> void:
+	var t := clampf(progress, 0.0, 1.0)
+	var accent: float = [0.0, 0.068, -0.054, 0.038][personality]
+	var u := t + accent * sin(PI * t)
+	var happy := move in ["SafeCall", "BackUp", "Pump"]
+	_broadcast_pose(move, u, Pose.CELEBRATE if happy else Pose.DOWN)
+	var intensity := smoothstep(0.03, 0.26, u) * (1.0 - smoothstep(0.80, 1.0, u))
+	var mood := Vector2(0.19, 1.0) if happy else Vector2(1.0, -1.0)
+	_head.express(Vector2(0.42, -0.08).lerp(mood, intensity))
+
+
 func signature(progress: float, paired := false) -> void:
+	_broadcast_pose("Bump" if paired else PlayerIdentity.MOVES[personality], progress, Pose.CELEBRATE)
+
+
+func _broadcast_pose(move: String, progress: float, pose: Pose) -> void:
 	_resume_animation()
-	_pose = Pose.CELEBRATE
+	_pose = pose
+	_model.scale = BUILD
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.pin = false
 	_plant.travel = Vector3.ZERO
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
-	_scrub("Bump" if paired else PlayerIdentity.MOVES[personality], progress, 1.0)
+	_scrub(move, progress, 1.0)
 
 
 ## Drives the body toward a pose. speed (m/s) matches run cycles; juke adds

@@ -5,6 +5,22 @@ extends RefCounted
 ## and runners going down when they are out. Presentation only: nothing
 ## here feeds back into the play. Pure (no nodes), so it can be tested.
 
+## Only react to confirmed outcomes. Replay owns the close-call verdict.
+## Ignore a stale safe call if a second effort got the runner out.
+static func response(result: PlayOutcome, fielding: FieldingResult, safe_runner: StringName) -> String:
+	if safe_runner != &"":
+		for advance in result.advances:
+			if advance.runner_id == safe_runner and advance.safe:
+				return "SafeCall"
+	if not result.errors.is_empty():
+		return "GloveSlap"
+	if fielding != null and fielding.caught_in_air and (fielding.is_wall_jump or fielding.is_dive or fielding.is_leap):
+		return "BackUp"
+	if result.kind in [PlayOutcome.KIND_DOUBLE, PlayOutcome.KIND_TRIPLE, PlayOutcome.KIND_INSIDE_PARK_HR]:
+		return "LongBall"
+	return ""
+
+
 const STRIDE_SPEED := 0.35
 const DOWN_TIME := 0.9
 const TAG_TIME := 0.36

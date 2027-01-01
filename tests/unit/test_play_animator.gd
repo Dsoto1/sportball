@@ -413,3 +413,37 @@ func test_dive_extension_and_recovery_use_contact_time() -> void:
 		check_near(PlayAnimator.dive_clock(lead + 0.3, 0, lead, lead + 0.3, true), 0.95, 0.001, "knee plant")
 		check_near(PlayAnimator.dive_clock(lead + 0.4, 0, lead, lead + 0.4, false), 1.2, 0.001, "standing")
 	check_near(PlayAnimator.glove_clock(ActorView.Pose.SCOOP, 0), 0.25, 0.001, "scoop at ball")
+
+
+func test_reactions_use_the_final_verdict_and_do_not_change_it() -> void:
+	var result := PlayOutcome.new()
+	result.kind = PlayOutcome.KIND_SINGLE
+	result.advances.append({"runner_id": &"bat", "safe": true})
+	var f := _fielded(Vector3.ZERO, 0.7)
+	check_eq(PlayAnimator.response(result, f, &""), "", "routine single")
+	check_eq(PlayAnimator.response(result, f, &"bat"), "SafeCall")
+	check_eq(PlayAnimator.response(result, f, &"other"), "", "wrong runner")
+	result.advances[0].safe = false
+	check_eq(PlayAnimator.response(result, f, &"bat"), "", "out on the next effort")
+	result.errors.append({"type": "bobble"})
+	check_eq(PlayAnimator.response(result, f, &""), "GloveSlap")
+	check_eq(result.errors.size(), 1, "no second error")
+	check_eq(result.kind, PlayOutcome.KIND_SINGLE)
+
+
+func test_highlights_require_a_secured_catch_or_an_extra_base_hit() -> void:
+	var result := PlayOutcome.new()
+	var f := _fielded(Vector3.ZERO, 1.5)
+	f.is_dive = true
+	check_eq(PlayAnimator.response(result, f, &""), "", "dive without a catch")
+	f.caught_in_air = true
+	check_eq(PlayAnimator.response(result, f, &""), "BackUp")
+	f.is_dive = false
+	check_eq(PlayAnimator.response(result, f, &""), "", "routine catch")
+	f.is_wall_jump = true
+	check_eq(PlayAnimator.response(result, f, &""), "BackUp")
+	for hit in [PlayOutcome.KIND_DOUBLE, PlayOutcome.KIND_TRIPLE]:
+		result.kind = hit
+		check_eq(PlayAnimator.response(result, null, &""), "LongBall")
+	result.kind = PlayOutcome.KIND_HOME_RUN
+	check_eq(PlayAnimator.response(result, null, &""), "", "trot owns the home run shot")

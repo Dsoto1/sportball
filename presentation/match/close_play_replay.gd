@@ -14,6 +14,7 @@ const FINISH_LEAD := 0.30
 
 var active := false
 var label := ""
+var safe_runner: StringName = &""
 var actors: Array[ActorView] = []
 var _frames: Array[Dictionary] = []
 var _events_seen := 0
@@ -30,6 +31,7 @@ var _wall: FieldingResult
 func clear() -> void:
 	active = false
 	label = ""
+	safe_runner = &""
 	actors.clear()
 	_frames.clear()
 	_events_seen = 0
@@ -68,6 +70,7 @@ func record(t: float, play: LivePlay, ball: Vector3, tracking: bool) -> void:
 		_events_seen += 1
 		if event["type"] == "catch" and play.fielding != null and play.fielding.is_wall_jump:
 			_wall = play.fielding
+			safe_runner = &""
 			_at = _wall.secure_time
 			label = "HOME RUN ROBBERY" if play.trajectory.result == BallTrajectory.Result.HOME_RUN else "WALL CATCH"
 		if _wall != null:
@@ -78,6 +81,7 @@ func record(t: float, play: LivePlay, ball: Vector3, tracking: bool) -> void:
 		if close_call(play, event):
 			_at = t
 			_base = event["base"]
+			safe_runner = event["runner"] if event["type"] == "safe" else &""
 			label = "%s AT %s" % ["OUT" if event["type"] == "out" else "SAFE", FieldLayout.base_name(_base).to_upper()]
 	if not _frames.is_empty() and t - _frames[-1]["t"] < 1.0 / 60.0 - 0.00001:
 		return

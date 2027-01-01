@@ -604,6 +604,7 @@ func reset_for_pitch(state: MatchState) -> void:
 		batting_color = _roster.teams[state.batting_team()].primary_color
 		batting_trim = _roster.teams[state.batting_team()].secondary_color
 	_animator = PlayAnimator.new()
+	_wild_thrower = -1
 	_last_actor_pos.clear()
 	_rundown_zoom = false
 	_wall_shot = false
@@ -1279,6 +1280,9 @@ func record_field_frame(t: float, play: LivePlay) -> void:
 ## of the play. Keep the lens on the infield side of the wall.
 var _featured: ActorView
 var _teammate: ActorView
+var _support: Array[ActorView] = []
+var _response := ""
+var _wild_thrower := -1
 var _bumped := false
 var _cut_transforms := {}
 var _cut_center := Vector3.ZERO
@@ -1287,17 +1291,44 @@ var _cut_direction := Vector3.ZERO
 var _cut_was_visible := true
 
 
-func start_spotlight(player: PlayerDef, index: int, partner := -1) -> bool:
+func start_response(result: PlayOutcome, fielding: FieldingResult, replayed: bool) -> bool:
+	var runner := _replay.safe_runner if replayed else &""
+	var move := PlayAnimator.response(result, fielding, runner)
+	var index := -1
+	match move:
+		"SafeCall":
+			var actor: ActorView = _runners.get(runner)
+			return actor != null and _start_cut(actor, -1, move, false)
+		"GloveSlap":
+			if result.errors[-1].type == "wild_throw":
+				index = _wild_thrower
+			elif fielding != null:
+				index = fielding.fielder_index
+		"BackUp":
+			index = fielding.fielder_index
+		"LongBall":
+			index = tuning.fielder_ids.find(&"p")
+	if index < 0 or index >= _fielders.size():
+		return false
+	return _start_cut(_fielders[index], -1, move, move == "BackUp")
+
+
+func start_spotlight(player: PlayerDef, index: int, partner := -1, great_catch := false) -> bool:
 	var actor: ActorView = _fielders[index] if index >= 0 and index < _fielders.size() else _runners.get(player.id)
 	if actor == null:
 		return false
+	actor.personality = PlayerIdentity.role(player)
+	return _start_cut(actor, partner, "", great_catch and index >= 0 and partner < 0)
+
+
+func _start_cut(actor: ActorView, partner: int, move: String, group: bool) -> bool:
 	clear_replay()
+	_response = move
 	# Scored runners have already stepped out of the live play.
 	_cut_was_visible = actor.visible
 	actor.show()
 	clear_field_ball()
 	_featured = actor
-	actor.personality = PlayerIdentity.role(player)
 	actor.set_twist(0.0)
 	actor.set_crouch(false)
 	actor.carry_bat(false)
@@ -1310,7 +1341,7 @@ func start_spotlight(player: PlayerDef, index: int, partner := -1) -> bool:
 	_cut_direction = _cut_direction.normalized()
 	_cut_center = actor.position
 	_cut_transforms[actor] = actor.transform
-	if partner >= 0 and partner < _fielders.size() and partner != index:
+	if partner >= 0 and partner < _fielders.size() and _fielders[partner] != actor:
 		# Broadcast cut to the middle infield after play is dead. The
 		# camera and both players share one ground-level point of contact.
 		_teammate = _fielders[partner]
@@ -1326,9 +1357,25 @@ func start_spotlight(player: PlayerDef, index: int, partner := -1) -> bool:
 		_teammate.face(actor.position)
 	else:
 		actor.face(actor.position + _cut_direction)
+	if group:
+		# Stage two outfielders on the field side of the wall. They
+		# flank the catch without occluding the player in the middle.
+		var right := Vector3.UP.cross(_cut_direction)
+		for slot in [&"lf", &"rf", &"cf"]:
+			var i := tuning.fielder_ids.find(slot)
+			if i < 0 or _fielders[i] == actor or not _fielders[i].visible:
+				continue
+			var mate := _fielders[i]
+			_cut_transforms[mate] = mate.transform
+			var offset := -1.53 if _support.is_empty() else 1.53
+			mate.position = _cut_center + right * offset + _cut_direction * 0.29
+			mate.face(_cut_center + _cut_direction * 1.35)
+			_support.append(mate)
+			if _support.size() == 2:
+				break
 	for other: ActorView in _fielders + _runners.values():
 		other.set_tag_visible(false)
-		if other != actor and other != _teammate and other.visible and other.position.distance_to(actor.position) < 5.0:
+		if not _cut_transforms.has(other) and other.visible and other.position.distance_to(actor.position) < 5.0:
 			_cut_hidden.append(other)
 			other.hide()
 	for node: Node3D in [_umpire, _ball, _ball_shadow, _control_ring, _landing_hint, _throw_target, _bat_pivot]:
@@ -1340,7 +1387,13 @@ func start_spotlight(player: PlayerDef, index: int, partner := -1) -> bool:
 
 
 func spotlight_frame(u: float) -> void:
-	_featured.signature(u, _teammate != null)
+	if _response.is_empty():
+		_featured.signature(u, _teammate != null)
+	else:
+		_featured.reaction(_response, u)
+	for i in _support.size():
+		var delayed := clampf((u - 0.08 - 0.12 * i) / 0.80, 0.0, 1.0)
+		_support[i].reaction("BackUp" if i == 0 else "Pump", delayed)
 	if _teammate != null:
 		_teammate.signature(u, true)
 		if not _bumped and u >= 0.43:
@@ -1349,7 +1402,10 @@ func spotlight_frame(u: float) -> void:
 	var ease := smoothstep(0.0, 0.85, u)
 	var axis := _cut_direction.rotated(Vector3.UP, lerpf(-0.29, 0.10, ease) if not reduce_shake else -0.13)
 	var at := _cut_center + Vector3.UP * (1.12 + FieldLayout.ground_height(_cut_center))
-	_camera.position = at + axis * (3.95 if reduce_shake else lerpf(4.45, 3.84, ease)) - Vector3.UP * 0.25
+	var distance := 3.95 if reduce_shake else lerpf(4.45, 3.84, ease)
+	if not _support.is_empty():
+		distance += 0.85
+	_camera.position = at + axis * distance - Vector3.UP * 0.25
 	_camera.fov = 39.0
 	_camera.look_at(at, Vector3.UP)
 
@@ -1360,6 +1416,8 @@ func end_spotlight() -> void:
 	for actor: ActorView in _cut_transforms:
 		actor.transform = _cut_transforms[actor]
 	_cut_transforms.clear()
+	_support.clear()
+	_response = ""
 	_teammate = null
 	_featured.visible = _cut_was_visible
 	for node in _cut_hidden:
@@ -1507,7 +1565,14 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 	if play == null:
 		# A home run has no live throw decisions, but the defense is still
 		# chasing the ball and backing up the play.
-		for actor in _fielders:
+		var pitcher := tuning.fielder_ids.find(&"p")
+		var reaction := _homer_response(t)
+		for i in _fielders.size():
+			var actor := _fielders[i]
+			if i == pitcher and reaction >= 0.0:
+				actor.face(_flight_land)
+				actor.reaction("LongBall", reaction)
+				continue
 			var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
 			_track_fielder(actor, step, delta)
 		return
@@ -1515,6 +1580,8 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 	var now := maxf(t, play.time) if play.is_done() else play.time
 	var knee := play.knee_throw_pending() and not play.is_done()
 	var thrower := _actor_for_cover(_animator.thrower_cover, fielding, covers, cutoff)
+	if thrower >= 0 and play.ball == LivePlay.Ball.FLIGHT and play.flight.get("wild", false):
+		_wild_thrower = thrower
 	var stretching: int = covers.get(_animator.stretch_cover, -1)
 	# Whoever a throw is coming to gives a target with his glove as it
 	# arrives.
@@ -1834,6 +1901,14 @@ func _ease_focus(goal: Vector3, delta: float) -> void:
 	_focus_eased = goal + (change + temp) * decay
 
 
+## Borrow part of the existing trot shot after the ball has landed.
+func _homer_response(t: float) -> float:
+	if not _flight_hr or _flight == null:
+		return -1.0
+	var u := (t - _flight_land_t - 2.2) / 1.26
+	return u if u >= 0.0 and u < 1.0 else -1.0
+
+
 ## The long-ball shots. 0 rise: from behind and above the plate as it leaves
 ## the bat. 1 chase: trailing it out over the field, leading it a little.
 ## For a homer, 2 the wall: a cut to the warning track to watch it sail
@@ -1855,6 +1930,10 @@ func _flight_camera(delta: float, kick: float) -> void:
 		shot = 2
 	if _flight_hr and t > _flight_land_t + 2.2:
 		shot = 3
+	var pitcher := tuning.fielder_ids.find(&"p")
+	var reaction := _homer_response(t)
+	if reaction >= 0.0 and pitcher >= 0:
+		shot = 5
 	var goal: Vector3
 	var look: Vector3
 	var fov := 50.0
@@ -1880,6 +1959,12 @@ func _flight_camera(delta: float, kick: float) -> void:
 			goal = Vector3(26.0, 20.0, 16.0)
 			look = Vector3(-4.0, 0.0, -16.0)
 			fov = 50.0
+		5:
+			var actor := _fielders[pitcher]
+			look = actor.position + Vector3.UP * (1.23 + FieldLayout.ground_height(actor.position))
+			var push := 0.0 if reduce_shake else smoothstep(0.0, 1.0, reaction)
+			goal = look + dir * (3.52 - 0.39 * push) + side * 1.38 - Vector3.UP * 0.17
+			fov = 36.0
 	if _flight_foul and t > 0.35:
 		# A foul: from beside the plate, high, panning after it into the
 		# seats (or back over the screen).

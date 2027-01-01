@@ -83,6 +83,7 @@ const FEATURE_TIME := 1.46
 var _featured_player: PlayerDef
 var _feature_index := -1
 var _feature_at := -1.0
+var _response_at := -1.0
 var _rush_rng: MatchRng
 var _rush_engaged := false
 var _rush_ready := false
@@ -1280,7 +1281,8 @@ func _performer(outcome: PlayOutcome) -> PlayerDef:
 
 
 func _finish_broadcast(skip: bool) -> void:
-	if skip or _featured_player == null or not _view.start_spotlight(_featured_player, _feature_index, _partner_index):
+	var group := _bip != null and _outcome != null and PlayAnimator.response(_outcome, _bip.fielding, &"") == "BackUp"
+	if skip or _featured_player == null or not _view.start_spotlight(_featured_player, _feature_index, _partner_index, group):
 		_commit_play()
 		return
 	_feature_at = _phase_time
@@ -1288,6 +1290,20 @@ func _finish_broadcast(skip: bool) -> void:
 	_partner = roster.player(_bip.fielders[_partner_index].player_id) if _partner_index >= 0 else null
 	_hud.show_spotlight(_featured_player, roster.team_of(_featured_player.id), null if _rush.active else _show, _partner, _shared_turns)
 	_hud.show_prompt("{skip} Skip" if _rush.active else "{show_play} Encore on gold    {skip} Skip")
+
+
+## Ordinary reactions use the existing settle pause. A photo finish
+## gets one skippable beat after its replay. Never stack it with Encore.
+func _try_response(replayed: bool) -> bool:
+	if _before_drill != null or _rush.active or _featured_player != null or _play == null:
+		return false
+	if not _view.start_response(_outcome, _bip.fielding, replayed):
+		return false
+	_response_at = _phase_time if replayed else _play_done_at
+	_replay_start = -1.0
+	_hud.set_live_field(false)
+	_hud.show_prompt("{skip} Skip")
+	return true
 
 
 func _step_spotlight() -> void:
@@ -1361,8 +1377,15 @@ func _process_ball_in_play() -> void:
 		_hud.show_callout("DIVE LEFT!", "Queue first", 0.55)
 	var t := _phase_time
 	var skip := Input.is_action_just_pressed(&"swing_contact") or Input.is_action_just_pressed(&"pitch_primary")
+	if _response_at >= 0.0:
+		var progress := (t - _response_at) / PLAY_SETTLE_PAUSE
+		if skip or progress >= 1.0:
+			_commit_play()
+		else:
+			_view.spotlight_frame(progress)
+		return
 	if _replay_start >= 0.0:
-		if skip or not _view.play_replay_frame(t - _replay_start):
+		if skip or (not _view.play_replay_frame(t - _replay_start) and not _try_response(true)):
 			_finish_broadcast(skip)
 		return
 	# J and A are also throw controls. A last-second throw tap cannot
@@ -1404,6 +1427,8 @@ func _process_ball_in_play() -> void:
 	var since := t - _play_done_at
 	if (skip and since > 0.0) or since >= PLAY_SETTLE_PAUSE:
 		_finish_broadcast(skip)
+	elif since >= 0.0 and _view.replay_label().is_empty() and _try_response(false):
+		return
 	elif since >= REPLAY_LEAD_IN and _play != null and _view.begin_close_replay():
 		_replay_start = t
 		var label := _view.replay_label()
@@ -2182,6 +2207,7 @@ func _end_field() -> void:
 	_shared_turns = 0
 	_featured_player = null
 	_feature_at = -1.0
+	_response_at = -1.0
 	_view.end_spotlight()
 	_hud.show_prompt("")
 	_hud.arcade.hide()
