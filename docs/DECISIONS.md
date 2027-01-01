@@ -3306,3 +3306,22 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   changes. Counterturn the head, store the drive in replay samples and
   clear it on contact. No changes to ball physics, timing windows or
   runner speed.
+
+## 2027-01-01 - Footwork and weight transfer
+
+- Match each step to distance traveled during the current animation
+  cycle. Roll from heel contact to push-off, keeping the toe planted
+  as the heel rises. During a [cut](fielding/footwork.webp), lower the
+  pelvis and widen the outside step. Save travel and plant strength
+  for replay. Player speed, ball physics and catch windows stay intact.
+- In a straight 3.6 m/s jog on the native web rig, we sampled forward
+  toe position every 1% of the cycle from 6% through 19% relative to
+  each foot's strike. The range was about 402 mm with the clip alone
+  and under 1 mm with foot placement. This measures the supported part
+  of a steady stride. Check changes of speed and direction separately.
+- [Fielding poses](fielding/fielding-poses.jpg) show the split step,
+  low pickup, throw off the back toe, dive, slide and wall grab.
+  Pitch the ankles independently so the trailing leg can extend.
+  The [web cleats](fielding/cleat-comparison.jpg) keep one surface
+  per shoe and add a shaped heel, sole edge and eight studs.
+  Desktop retains its original footwear mesh.

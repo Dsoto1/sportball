@@ -457,18 +457,23 @@ static var CATCH_MID := _with(READY, {
 	"hand_r": P(0.06, 1.22, 0.4), "elbow_r": P(1, -0.3, 0),
 })
 # Plant at the padding, drive a knee up and reach with the glove over
-# the coping. The body rises separately to match the actual ball height.
+# the coping. The trailing toe points down at full stretch. Tuck and
+# flatten both feet before the landing. The body rises separately to
+# match the actual ball height.
 static var WALL_LOAD := _with(READY, {
+	"heel_r": 16.0,
 	"drop": 0.28, "hips": Vector3(18, -15, 0), "chest": Vector3(4, 0, 0), "head": Vector3(-56, 16, 0),
 	"foot_l": P(-0.13, 0.1, 0.18), "foot_r": P(0.19, 0.15, -0.37),
 	"hand_l": P(-0.32, 0.87, 0.33), "hand_r": P(0.33, 0.81, -0.23),
 })
 static var WALL_DRIVE := _with(WALL_LOAD, {
+	"heel_l": 11.0, "heel_r": -12.0,
 	"drop": 0.04, "hips": Vector3(2, -22, 0), "chest": Vector3(-9, 4, -5), "head": Vector3(-38, 20, 0),
 	"foot_l": P(-0.12, 0.13, -0.18), "foot_r": P(0.2, 0.52, 0.39),
 	"knee_r": P(0.3, 1, 1), "hand_l": P(-0.22, 1.8, 0.47), "hand_r": P(0.38, 1.1, 0.41),
 })
 static var WALL_REACH := _with(WALL_DRIVE, {
+	"heel_l": 21.0, "heel_r": 54.0, "toe_l": 23.0, "toe_r": -20.0,
 	"hips": Vector3(8, -12, 0), "chest": Vector3(-4, 0, -6), "head": Vector3(-49, 26, 0),
 	"foot_l": P(-0.34, 0.54, 0.19), "foot_r": P(0.43, 0.22, -0.43),
 	"knee_l": P(-0.66, 1.0, 1.0), "knee_r": P(0.45, 0.5, 1.0),
@@ -476,6 +481,7 @@ static var WALL_REACH := _with(WALL_DRIVE, {
 	"hand_r": P(0.98, 1.24, -0.18), "elbow_r": P(1, -0.3, -0.2),
 })
 static var WALL_TUCK := _with(WALL_DRIVE, {
+	"heel_l": 18.0, "heel_r": -9.0,
 	"hips": Vector3(2, -12, 0), "chest": Vector3(6, 5, 0), "head": Vector3(-1, 10, 0),
 	"foot_l": P(-0.2, 0.15, -0.15), "foot_r": P(0.23, 0.28, 0.19),
 	"hand_l": P(-0.12, 1.38, 0.29), "hand_r": P(0.05, 1.3, 0.31),
@@ -486,6 +492,7 @@ static var WALL_LAND := _with(GATHER, {
 })
 # Glove-side lunge, body flat out toward the ball.
 static var DIVE := {
+	"heel_l": 91.0, "heel_r": 108.0, "toe_l": 14.0, "toe_r": -22.0,
 	"drop": 0.62, "hips": Vector3(75, 0, -15), "chest": Vector3(10, 0, 0), "head": Vector3(-60, 0, 0),
 	"foot_l": P(-0.15, 0.25, -0.62), "foot_r": P(0.18, 0.32, -0.55),
 	"knee_l": P(0, -1, 0), "knee_r": P(0, -1, 0),
@@ -501,6 +508,7 @@ static var DIVE_LOAD := _with(READY, {
 	"hand_l": P(-0.2, 0.55, 0.6), "hand_r": P(0.2, 0.6, 0.4),
 })
 static var DIVE_LAUNCH := {
+	"heel_l": 68.0, "heel_r": 85.0,
 	"drop": 0.28, "hips": Vector3(72, 0, -12), "chest": Vector3(8, 0, 0), "head": Vector3(-60, 0, 0),
 	"foot_l": P(-0.15, 0.55, -0.55), "foot_r": P(0.2, 0.4, -0.7),
 	"knee_l": P(0, -1, 0), "knee_r": P(0, -1, 0),
@@ -594,12 +602,14 @@ static var LEAD_SHUFFLE := _with(LEAD, {"drop": 0.2, "foot_l": P(-0.3, 0.12, 0.0
 # Feet first. The sim tracks the runner to the bag, so the hips fall
 # behind his spot and the front cleat reaches that spot, not beyond it.
 static var SLIDE_IN := _with(LEAD, {
+	"heel_l": -24.0, "toe_r": -29.0,
 	"drop": 0.32, "shift": P(0, 0, -0.35), "hips": Vector3(-23, 0, 0),
 	"chest": Vector3(-6, 0, 0), "head": Vector3(25, 0, 0),
 	"foot_l": P(-0.08, 0.22, -0.01), "foot_r": P(0.14, 0.1, -0.56),
 	"hand_l": P(-0.41, 1.22, -0.36), "hand_r": P(0.33, 0.72, -0.82),
 })
 static var SLIDE := {
+	"heel_l": -48.0, "toe_l": 6.0, "toe_r": -61.0,
 	"drop": 0.74, "shift": P(0, 0, -0.83), "hips": Vector3(-58, 0, 0),
 	"chest": Vector3(-5, 0, 0), "head": Vector3(50, 0, 0),
 	"foot_l": P(-0.05, 0.12, -0.05), "knee_l": P(0, 1, 0),
@@ -608,6 +618,7 @@ static var SLIDE := {
 	"hand_r": P(0.32, 0.3, -1.52), "elbow_r": P(1, 0, 0),
 }
 static var SLIDE_STOP := _with(SLIDE, {
+	"heel_l": -26.0, "toe_r": -38.0,
 	"drop": 0.69, "shift": P(0, 0, -0.72), "hips": Vector3(-27, 0, 0),
 	"chest": Vector3(5, 0, 0), "head": Vector3(20, 0, 0),
 	"hand_l": P(-0.35, 0.8, -0.62), "hand_r": P(0.28, 0.18, -1.09),

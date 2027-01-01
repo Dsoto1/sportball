@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 394 headless tests.
+(`presentation/`, `ui/`, `app/`). 397 headless tests.
 
 ### Browser playtest
 
@@ -134,6 +134,14 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Footwork** · [Cut](docs/fielding/footwork.webp) · [Cleats before and after](docs/fielding/cleat-comparison.jpg) · [Six poses](docs/fielding/fielding-poses.jpg).
+  Start with `d5bfec3` and keep the following airborne ankle keys.
+  Run `godot --headless -s res://tools/bake_web_actors.gd` before
+  [capturing motion](docs/web/README.md#player-portraits). Check a cut
+  against the turf markings, the rear heel during a throw and both
+  ankles on the wall replay. The straight jog test isolates push-off.
+  It doesn't measure slide during turns or sudden stops.
 
 - **Athletic movement** · [Loop](docs/fielding/athletes.webp) · [Before and after](docs/fielding/body-comparison.jpg) · [Mound](docs/fielding/body-pitcher.jpg).
   Start with `7185b0c` for the new arms and stride. Keep the subsequent

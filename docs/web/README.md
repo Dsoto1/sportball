@@ -8,14 +8,16 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 [All 18 clubs](../fielding/roster.jpg) · [Haircuts](../fielding/hairstyles.jpg) · [Expressions](../fielding/roster-close.jpg) · [Swing and sprint](../fielding/roster-motion.jpg) · [Batting](../fielding/roster-plate.jpg) · [Scouting](../fielding/roster-scout.jpg) · [Wall catch](../fielding/roster-wall.jpg)
 
+[Change of direction](../fielding/footwork.webp) · [Fielding poses](../fielding/fielding-poses.jpg) · [Cleats before and after](../fielding/cleat-comparison.jpg)
+
 [Ready stance, sprint and throw](../fielding/athletes.webp) · [Body comparison](../fielding/body-comparison.jpg) · [Pitching camera](../fielding/body-pitcher.jpg)
 
 [Neck and collar comparison](../fielding/neck-comparison.jpg) with the
 previous build on top and the revised fit below.
 
-The local export after the arm and motion pass measured **9,866,908 bytes**
-for the game pack and **49,825,584 bytes** total. The near body has
-6,412 vertices and 10,890 triangles. The compact body has 1,728 vertices
+The local export after the footwork pass measured **9,875,564 bytes**
+for the game pack and **49,834,240 bytes** total. The near body has
+6,412 vertices and 10,890 triangles. The compact body has 1,730 vertices
 and 2,721 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.
 The batting and scouting cards show one shared 192×192 cap portrait.
@@ -35,7 +37,15 @@ down to show the elbow lead, release and mitt clearance.
 
 ```sh
 godot --fixed-fps 30 --resolution 1200x480 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/motion" --web-playtest
-ffmpeg -framerate 30 -i build/motion/%03d.png -c:v libwebp_anim -quality 84 -loop 0 build/motion.webp
+ffmpeg -framerate 24 -i build/motion/%03d.png -c:v libwebp_anim -quality 82 -loop 0 build/motion.webp
+```
+
+For the tracking shot, compare each footfall with the stationary tick
+marks. Both clips play at 80% speed for inspection.
+
+```sh
+godot --fixed-fps 30 --resolution 768x512 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/cut" --web-playtest --cut
+ffmpeg -framerate 24 -i build/cut/%03d.png -c:v libwebp_anim -quality 82 -loop 0 build/cut.webp
 ```
 
 Check the batting strip on the first pitch, switch to scouting and

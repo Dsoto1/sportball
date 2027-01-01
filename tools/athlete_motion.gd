@@ -3,6 +3,7 @@ extends SceneTree
 ## strides and a slowed throw on the same timeline for fit checks.
 ## Run with --fixed-fps 30 --resolution 1200x480 -s tools/athlete_motion.gd
 ## followed by -- /absolute/path/to/frames --web-playtest
+## Add --cut for a tracking shot of a fielder changing direction.
 
 const PLAYERS := [
 	["gearheads", "rwg_calloway", true, -17, ActorView.Pose.IDLE],
@@ -13,6 +14,9 @@ const FRAMES := 60
 var actors: Array[ActorView] = []
 var frame := -8 # settle animation blends before capturing
 var output: String
+var cut := OS.get_cmdline_user_args().has("--cut")
+var camera := Camera3D.new()
+var path := PackedVector3Array()
 
 
 func _initialize() -> void:
@@ -37,13 +41,14 @@ func _initialize() -> void:
 	_light(Vector3(-32, 28, 0), Color("ffebd2"), 1.16)
 	_light(Vector3(-24, -135, 0), Color("78cdff"), 2.1)
 	root.msaa_3d = Viewport.MSAA_4X
-	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 2.4
 	root.add_child(camera)
 	camera.look_at_from_position(Vector3(0, 1.84, 6), Vector3(0, 0.99, 0))
 	camera.make_current()
-	for i in PLAYERS.size():
+	if cut:
+		_build_lane()
+	for i in (1 if cut else PLAYERS.size()):
 		var view: Array = PLAYERS[i]
 		var actor := ActorView.new()
 		root.add_child(actor)
@@ -59,6 +64,58 @@ func _initialize() -> void:
 		actor.set_glove_visible(view[2])
 		actor.set_lefty(false)
 		actor._player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+
+## Precompute a two-second S curve with constant arc speed. The lane
+## markers repeat once around the loop so the camera can follow each
+## footfall across the frame boundary.
+func _build_lane() -> void:
+	camera.size = 2.38
+	path.append(Vector3.ZERO)
+	for i in FRAMES:
+		var heading := 0.78 * sin(TAU * i / FRAMES)
+		path.append(path[-1] + Vector3.RIGHT.rotated(Vector3.UP, heading) * ActorView.SPRINT_SPEED * 2.0 / FRAMES)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(60, 60)
+	ground.mesh = plane
+	var paint := ShaderMaterial.new()
+	paint.shader = Shader.new()
+	paint.shader.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform float length_m;
+varying vec2 field;
+void vertex() {
+	field = VERTEX.xz;
+}
+void fragment() {
+	float x = field.x / length_m;
+	float stripe = smoothstep(-0.035, 0.035, sin(x * 37.6991));
+	vec3 grass = mix(vec3(0.038,0.267,0.21), vec3(0.051,0.31,0.238), stripe);
+	float sideline = abs(abs(field.y + 1.662) - 2.50);
+	float mark = 1.0 - smoothstep(0.02, 0.038, sideline);
+	float tick = abs(fract(x * 24.0 + 0.5) - 0.5);
+	mark = max(mark, (1.0 - smoothstep(0.025,0.05,tick)) * (1.0 - smoothstep(0.16,0.19,sideline)));
+	ALBEDO = mix(grass, vec3(0.62,0.86,0.70), mark) * (0.48 + 0.52 * smoothstep(-7.0,0.0,field.y));
+}
+"""
+	paint.set_shader_parameter("length_m", path[-1].x)
+	ground.material_override = paint
+	root.add_child(ground)
+
+
+func _cut_frame(actor: ActorView) -> void:
+	var i := posmod(frame, FRAMES)
+	var direction := path[i + 1] - path[i]
+	actor.position = path[i] - (path[-1] if frame < 0 else Vector3.ZERO)
+	actor.face(actor.position + direction)
+	actor.animate(ActorView.Pose.CHASE, 2.0 / FRAMES, ActorView.SPRINT_SPEED)
+	if frame < 0:
+		actor._player.advance(2.0 / FRAMES)
+	actor._player.seek(fposmod(i * 3.0 / FRAMES, 1.0) * actor._player.current_animation_length, true)
+	var center := actor.position + Vector3(0.12, 0.95, 0)
+	camera.look_at_from_position(center + Vector3(0.3, 1.74, 5.0), center)
 
 
 func _light(angles: Vector3, color: Color, energy: float) -> void:
@@ -82,6 +139,9 @@ func _process(_delta: float) -> bool:
 	var t := maxf(0.0, float(frame) / FRAMES)
 	for i in actors.size():
 		var actor := actors[i]
+		if cut:
+			_cut_frame(actor)
+			continue
 		var pose: ActorView.Pose = PLAYERS[i][4]
 		actor.animate(pose, 1.84 / FRAMES, 7.0, false, smoothstep(0.03, 0.93, t))
 		var player := actor._player
