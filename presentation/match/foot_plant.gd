@@ -319,7 +319,10 @@ func _step_leg(sk: Skeleton3D, xf: Transform3D, side: String, sign_x: float, pha
 	if blend > 0.0:
 		var step := planted_foot(phase, sign_x, travel)
 		var rest := sk.get_bone_global_rest(foot).basis
-		var rotation := ankle.basis.slerp(step.basis * rest, blend)
+		# Captured ankles can inherit a small amount of scale. Blend
+		# rotations only so the cleat stays stable through toe-off.
+		var from := ankle.basis.orthonormalized()
+		var rotation := from.slerp((step.basis * rest).orthonormalized(), blend)
 		at = at.lerp(step.origin, blend)
 		# Meet the mound at the supporting end of the sole, even
 		# during the ease into heel strike and out of toe-off.
