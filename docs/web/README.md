@@ -4,9 +4,36 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ![The browser menu at dusk](home-screen.png)
 
+## Fielding footwork
+
+[Charge to first and pivot to second](../fielding/throws.webp)
+
+In Fielding Practice, select **Turn two**. Queue second before the
+pickup and first while the ball travels. Repeat with Q / LB and
+approach from the other side. Look for the cleat to hold its spot
+while the hips and shoulders rotate. The ball should come up with
+the glove and leave the bare hand.
+
+These scripted plays use the movement and base buttons. Run them
+at 30, 60 and 120 fps. For a close-up, drop `--headless` and add
+`--out=build/throws` after the seed. Use `--side` with a second
+output folder to see the feet from above.
+
+```sh
+godot --headless --fixed-fps 60 -s tools/field_throw_check.gd -- --web-playtest --seed=3575
+```
+
 ## Pitching and batting
 
 [Delivery from the throwing side](../fielding/delivery.webp) · [Four corners with the same hitter](../fielding/corners.webp)
+
+[Batting grip in slow motion](../fielding/wrists.webp)
+
+Check both hands on a middle strike and all four corners with
+`godot --headless -s tests/check_wrist_fit.gd -- --web-playtest`.
+The check covers six stances on each side of the plate. It measures
+the wrist after the feet and grip have settled and checks the gap
+between each palm and the handle at contact.
 
 Try a low pitch away, then one high and tight. Look for the front
 cleat to stay planted while the hands change height and extension.

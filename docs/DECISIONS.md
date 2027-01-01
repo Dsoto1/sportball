@@ -3438,3 +3438,31 @@ The live rig checks both hands, the rubber and plant, extension at
 release, replay, grip and the barrel over five locations from both
 sides for all six stances. The duel fixture checks the step between
 the actual button press and the first frame of the batted ball.
+
+## 2027-01-01 - Field the hop, set the feet and throw
+
+Use the fielder's last few steps on the play clock to predict where
+the ball will enter reach. Take the first reachable hop and move the
+hips, both hands and feet toward it. A queued throw can skip the held
+state, so sample the catch explicitly before the hands separate.
+
+Keep the destination, incoming speed and angle for each throw.
+Carry a charge through the plant. Brace and turn on a reversal.
+Use a lower arm slot on short feeds and more stride on long throws.
+The lead foot stays fixed through release. Sample the throwing hand
+at release even when the frame spans that instant, then blend into
+the simulated path before the receiving glove takes over. Keep the
+existing input windows, reach, errors and flight times.
+
+The two shortstop plays in `tools/field_throw_check.gd` showed over
+a metre between ball and glove at pickup and nearly half a metre
+between ball and palm before release. Both gaps measured under a
+millimetre at 30, 60 and 120 fps after the change. The rig check
+also covers left-handed throws, higher catches and replay.
+
+Fit the bat by solving through the palm, letting the forearm roll
+before limiting wrist bend. Reorienting the hand after solving the
+arm could fold it back at contact. Across six stances, both sides
+and five pitch locations the largest hand-to-forearm angle at
+contact fell from 145.4 to 37.1 degrees. Both grips stayed on the
+handle. Keep `tests/check_wrist_fit.gd` in the headless suite.

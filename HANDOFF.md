@@ -135,6 +135,14 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Fielding footwork and batting grip** · [Two throws](docs/fielding/throws.webp) · [Grip close-up](docs/fielding/wrists.webp).
+  See `8940d63`. FieldMotion tracks the approach on the play clock.
+  Keep its plant and release in world space and reset it each pitch.
+  Check both ends of an early throw with the [shortstop fixture](docs/web/README.md#fielding-footwork).
+  BatGrip fits the palm with forearm roll. The wrist check measures
+  the final hand pose after all modifiers. Try quick releases and
+  reversals with a controller on hardware at 30 and 60 Hz.
+
 - **Drive and pitch location** · [Pitcher](docs/fielding/delivery.webp) · [All four corners](docs/fielding/corners.webp).
   See `28f0856` and `03a8799`. The meter stop commits the stride.
   MatchView samples the release hand and uses a separate clock for

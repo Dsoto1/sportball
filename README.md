@@ -302,6 +302,15 @@ same base again won’t improve the timing. A bobble cancels the bonus
 but keeps the throw queued.
 Rookie assist halves your fielders’ error chances.
 
+**Fielding on the move** · [Watch two shortstop throws](docs/fielding/throws.webp)
+
+Charge through a grounder toward first and the shortstop carries the
+last step into the throw. Throw behind the play and watch the outside
+foot brake, the hips turn and the glove foot plant toward the bag.
+A short feed comes from a lower arm angle than a deep throw. Try
+**Turn two** in Fielding Practice and use Q / LB to play the same
+grounder again with a different approach.
+
 When you are batting, runners decide for themselves until you give them
 an order. Advance or retreat on its own orders everyone. Hold a base
 button first to order just the runner on, heading to, or just off that
