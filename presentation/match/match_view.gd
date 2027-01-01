@@ -207,7 +207,7 @@ var _swing_path: SwingPath
 ## Share of the time to contact over which the swing path takes over the
 ## hands from the load.
 const PATH_TAKEOVER := 0.7
-const PATH_RELEASE := 0.09
+const PATH_RELEASE := 0.13
 ## The button is judged immediately. Leave several frames for the
 ## hands to lead the barrel into the zone even at 30 Hz.
 const DRIVE_SECONDS := 0.125
@@ -2188,7 +2188,12 @@ func _swing_progress() -> float:
 	var at := _swing_to_contact
 	if t <= at:
 		return t / at * BattingStyles.CONTACT_AT
-	return BattingStyles.CONTACT_AT + (t - at) / SWING_TIME * (_swing_mph / PlayerSwing.LEAGUE_BAT_SPEED)
+	# Let the barrel lead through extension. Running the captured
+	# finish flat out here adds a second burst just past the ball.
+	var finish := 1.0 - BattingStyles.CONTACT_AT
+	var elapsed := (t - at) * (_swing_mph / PlayerSwing.LEAGUE_BAT_SPEED)
+	var u := clampf(elapsed / (SWING_TIME * finish), 0.0, 1.0)
+	return BattingStyles.CONTACT_AT + finish * u * (0.5 + 0.5 * u)
 
 
 ## The last swing in Statcast terms: {bat_speed mph, attack_angle deg}.

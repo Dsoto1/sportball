@@ -201,7 +201,10 @@ func through_zone(t: float, side: float, choke: float) -> Transform3D:
 	square = square.slerp(m, 0.18)
 	var reach := BatMesh.LENGTH - SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM
 	var hand := contact - square * (reach - 0.105 + 0.12 * loc.x + low * (0.16 - 0.075 * loc.x))
-	var angle := clampf((t - to_contact) * _omega, -2.45, 1.96)
+	var angle := maxf((t - to_contact) * _omega, -2.45)
+	if angle > 0.0:
+		# Shed angular speed gradually through extension.
+		angle = 2.5 * tanh(angle / 2.5)
 	var spin := m.cross(u).normalized()
 	var axis := square.rotated(spin, angle)
 	var radius := m * 0.36

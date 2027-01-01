@@ -27,7 +27,8 @@ var release := 0.0
 ## Hands choked up the handle (m): the knob sits this far below the
 ## bottom hand.
 var choke := 0.0
-## Where the middle of the grip must be (world), and how much that wins
+## Target grip (bottom palm on captured swings, midpoint on procedural
+## swings) in world space, and how much that wins
 ## over where the animation brought the hands (0..1): the swing path's
 ## hands on the way into contact.
 var anchor := Vector3.ZERO
@@ -45,9 +46,8 @@ var cocked := 0.0
 ## already bends it (the wrist only moves onto the handle), so it can't
 ## flip or fold into the body.
 var follow_elbows := false
-## The hands are motion capture and already together on a (captured) bat:
-## nothing moves the arms or turns the hands; the bat is fitted to them,
-## along the line through both grips, and only the fingers close round it.
+## Start from the captured grip. Anchor and direction take over for
+## the drive through contact, then return control to the capture.
 var from_hands := false
 var ready_weight := 0.0
 var waggle := 0.0
@@ -168,6 +168,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		# current pose, after the knees, waist and shoulders have moved.
 		var w := anchor_weight * (1.0 - release)
 		var target := (xf.basis.inverse() * direction).normalized()
+		var captured_gap := d.dot(top - bottom)
 		var q := Quaternion().slerp(Quaternion(d, target), w)
 		d = (q * d).normalized()
 		bottom = bottom.lerp(xf.affine_inverse() * anchor, w)
@@ -175,7 +176,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 			var hand := sk.find_bone("hand_" + side)
 			var g := sk.get_bone_global_pose(hand)
 			var palm := _grip_point(sk, side)
-			var along := d.dot(palm - bottom)
+			var along := 0.0 if side == bottom_side else captured_gap
 			var grip := 0.0 if side == bottom_side else gap / (xf.basis * d).length()
 			var goal := bottom + d * lerpf(along, grip, w)
 			_reach(sk, side, goal + q * (g.origin - palm))
@@ -197,6 +198,10 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 			_reach(sk, side, sk.get_bone_global_pose(hand).origin - off)
 			var parent_g := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side))
 			sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * hand_g).get_rotation_quaternion())
+	# A fully extended lead arm sets the reach limit on the way out.
+	# Keep the knob with the palm as control passes back to the clip.
+	if anchor_weight > 0.0:
+		bottom = bottom.lerp(_grip_point(sk, bottom_side), 1.0 - smoothstep(0.83, 1.0, anchor_weight))
 	if OS.has_environment("GRIP_PROBE"):
 		var gb := _grip_point(sk, bottom_side)
 		var gt := _grip_point(sk, top_side)
