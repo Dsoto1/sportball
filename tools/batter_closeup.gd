@@ -215,7 +215,7 @@ func _swing_sequence(at: Vector3) -> bool:
 		_view._windup = float(_frames - WINDUP_FROM) / (PITCH_FROM - WINDUP_FROM)
 	elif _frames >= PITCH_FROM:
 		_view._windup = -1.0
-		_view._pitch_u = minf(float(_frames - PITCH_FROM) / 30.0, 0.6)
+		_view._pitch_u = minf(float(_frames - PITCH_FROM) / (PRESS - PITCH_FROM), 1.0)
 	var bunt := OS.get_cmdline_user_args().has("bunt")
 	var strike := OS.get_cmdline_user_args().has("strike")
 	if _frames == PRESS:

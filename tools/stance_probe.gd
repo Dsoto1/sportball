@@ -35,7 +35,7 @@ func _process(_d: float) -> bool:
 		_view._windup = float(_frames - 90) / 60.0
 	if _frames == 150:
 		_view._windup = -1.0
-		_view._pitch_u = 0.6
+		_view._pitch_u = 1.0
 	if _frames == 176:
 		_view.swing_bat()
 	var marks := [80, 148, 175, 177, 178, 179, 180, 181, 215]

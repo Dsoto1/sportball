@@ -211,7 +211,7 @@ const PATH_RELEASE := 0.09
 const STEER_RELEASE := 0.15
 ## A swing that meets the ball reaches it in this window after the press
 ## (s), so bat and ball arrive together (the usual is 0.06).
-const MEET_MIN := 0.03
+const MEET_MIN := SWING_TIME * BattingStyles.CONTACT_AT
 const MEET_MAX := 0.09
 var _trail_mesh: ImmediateMesh
 var _trail_points: Array = []
@@ -940,7 +940,7 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 
 
 ## Plays the swing (on contact and on a miss alike): from his stride, the
-## barrel reaches the zone CONTACT_AT into it, right on the press.
+## barrel reaches the zone CONTACT_AT into it. Timing is judged on the press.
 func swing_bat(power: bool = false, aim: Vector2 = Vector2(0.0, SwingPath.DEFAULT_HEIGHT), meets_in: float = -1.0) -> void:
 	_bat_swing_start = _view_clock
 	# A swing that meets the ball gets there with it: `meets_in` s from now
@@ -982,6 +982,9 @@ func show_windup(progress: float) -> void:
 		for f: ActorView in _fielders:
 			f.relaxed = false
 	if progress < 0.0 and _windup >= 0.0:
+		# The first show_pitch call is next frame. Bridge the release so
+		# the hitter stays loaded across the change of clocks.
+		_pitch_u = 0.0
 		_follow_start = _view_clock
 		# Where his hand let go: the ball's drawn flight starts there.
 		var pi := tuning.fielder_ids.find(&"p")
@@ -1054,6 +1057,9 @@ func _release_lead(at: float) -> Vector3:
 
 
 func show_pitch_marker(pitch: PitchResult) -> void:
+	# The call closes the late-input window. Until then a take and a
+	# last-instant swing need exactly the same planted starting pose.
+	_pitch_u = -1.0
 	_pitch_marker.position = Vector3(pitch.location.x, pitch.location.y, 0.02)
 	_pitch_marker.visible = debug_visible
 
@@ -2050,16 +2056,15 @@ func _update_bat() -> void:
 		batter.carry_bat(false)
 	var style: StringName = batter.style if batter != null else &"classic"
 	var side := -1.0 if _bats_left else 1.0
-	# The approach: he loads as the pitcher delivers and strides as the ball
-	# comes, then holds, cocked. A take lets it go and settles back.
+	# Gather through release, stride with the pitch, settle just before
+	# the decision. On a take blend back to idle without rewinding the kick.
 	var target := 0.0
 	if _windup >= 0.0:
-		target = BattingStyles.LOAD_AT * smoothstep(0.35, 1.0, _windup)
+		target = BattingStyles.LOAD_AT * smoothstep(0.21, 1.0, _windup)
 	elif _pitch_u >= 0.0:
-		target = lerpf(BattingStyles.LOAD_AT, 1.0, clampf(_pitch_u / 0.5, 0.0, 1.0))
-		if _pitch_u >= 1.0 and _bat_swing_start < 0.0:
-			target = 0.0
-	_approach = move_toward(_approach, target, delta * (6.0 if target > _approach else 2.5))
+		var flight := clampf(_pitch_u / 0.93, 0.0, 1.0)
+		target = lerpf(BattingStyles.LOAD_AT, 1.0, lerpf(flight, smoothstep(0.0, 1.0, flight), 0.35))
+	_approach = move_toward(_approach, target, delta * 6.0) if target > 0.0 else 0.0
 	var bat := BattingStyles.approach_bat(style, _approach, _view_clock)
 	var gap := SWING_GRIP
 	var one_hand := false
@@ -2073,7 +2078,7 @@ func _update_bat() -> void:
 		set_up = 0.0
 		if batter != null:
 			batter.animate(ActorView.Pose.BUNT, delta)
-	elif _bat_swing_start >= 0.0:
+	elif _bat_swing_start >= 0.0 and _view_clock >= _bat_swing_start:
 		var p := _swing_progress()
 		set_up = 1.0 - smoothstep(0.0, BattingStyles.CONTACT_AT * 0.6, p)
 		cocked = 1.0

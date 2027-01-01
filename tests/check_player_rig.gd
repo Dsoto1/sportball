@@ -14,7 +14,7 @@ func _check() -> void:
 	for failure in suite.failures:
 		printerr("FAIL ", failure)
 	if suite.failures.is_empty():
-		print("ok   player rig, release and recovery replay")
+		print("ok   player rig, swing, release and recovery replay")
 	quit(0 if suite.failures.is_empty() else 1)
 
 
@@ -26,6 +26,8 @@ class RigCheck extends TestCase:
 		var sk := actor._skeleton
 		for lefty in [false, true]:
 			actor.set_lefty(lefty)
+			if BaseballMoves.has_mocap():
+				_check_swing(actor, lefty)
 			for full in [false, true]:
 				actor.full_windup = full
 				actor.animate(ActorView.Pose.PITCH, 0.05)
@@ -52,3 +54,76 @@ class RigCheck extends TestCase:
 			actor.reset_pose()
 			check_eq(actor._posture.gather, 0.0, "next player starts fresh")
 		actor.free()
+
+
+	func _sole(sk: Skeleton3D, leg: String, point: Vector3) -> Vector3:
+		var bone := sk.find_bone("foot_" + leg)
+		var ankle := sk.get_bone_global_pose(bone)
+		var turn := ankle.basis * sk.get_bone_global_rest(bone).basis.inverse()
+		return sk.global_transform * (ankle.origin + turn * point)
+
+
+	func _check_swing(actor: ActorView, lefty: bool) -> void:
+		actor.face(Vector3.LEFT if lefty else Vector3.RIGHT)
+		var front := "r" if lefty else "l"
+		var back := "l" if lefty else "r"
+		var sk := actor._skeleton
+		var hips := sk.find_bone("pelvis")
+		for style: StringName in BattingStyles.ORDER:
+			actor.style = style
+			var label := "%s %s" % [style, front]
+			actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, 0.5)
+			actor._plant._process_modification_with_delta(0.0)
+			var load := sk.global_transform * sk.get_bone_global_pose(hips).origin
+			var pivot := _sole(sk, back, FootPlant.TOE)
+			check(_sole(sk, front, FootPlant.TOE).y > 0.02, label + " stride clears dirt")
+			actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, 1.0)
+			actor._plant._process_modification_with_delta(0.0)
+			var plant := _sole(sk, front, FootPlant.TOE)
+			var brace := sk.global_transform * sk.get_bone_global_pose(hips).origin
+			check(load.z - brace.z > 0.10, label + " weight travels toward pitcher")
+			check_near(plant.y, 0.0, 0.003, label + " landed before press")
+			var start := actor._player.current_animation_position
+			for p: float in [0.0, 0.1, BattingStyles.CONTACT_AT, 0.4, 0.6, 0.8, 1.0]:
+				actor.animate(ActorView.Pose.SWING, 0.016, 0.0, false, p)
+				actor._plant._process_modification_with_delta(0.0)
+				check(_sole(sk, front, FootPlant.TOE).distance_to(plant) < 0.004, label + " front toe")
+				check(_sole(sk, back, FootPlant.TOE).distance_to(pivot) < 0.004, label + " rear pivot")
+				check_near(_sole(sk, front, FootPlant.HEEL).y, 0.0, 0.004, label + " lead heel")
+				if p == 0.0:
+					check_near(actor._player.current_animation_position, start, 0.001, label + " seamless press")
+				if p == BattingStyles.CONTACT_AT:
+					check(_sole(sk, back, FootPlant.HEEL).y > 0.06, label + " heel turns")
+					check_near(actor._player.current_animation_position, BaseballMoves.swing_for(style)[2], 0.001, label + " contact key")
+			_check_barrel(actor, label)
+		actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, 0.76)
+		var early := actor._plant.batting
+		actor.animate(ActorView.Pose.SWING, 0.016)
+		check_near(actor._plant.batting, early, 0.001, "early press keeps stride")
+		actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, 1.0)
+		actor.animate(ActorView.Pose.BAT_STANCE, 0.016)
+		check(actor._plant.recover > 0.8, "take steps back")
+		actor.animate(ActorView.Pose.BAT_STANCE, ActorView.TAKE_BLEND)
+		check_eq(actor._plant.recover, 0.0, "back in stance")
+		actor.reset_pose()
+		check_eq(actor._plant.batting, -1.0, "release legs for running")
+
+
+	# A separating top hand used to switch the bat to a bunt grip for
+	# one frame, reversing the barrel partway through the finish.
+	func _check_barrel(actor: ActorView, label: String) -> void:
+		var bat := Node3D.new()
+		actor.add_child(bat)
+		var previous := Vector3.ZERO
+		for step in range(20, 101, 2):
+			var p := step * 0.01
+			actor.animate(ActorView.Pose.SWING, 0.016, 0.0, false, p)
+			var solo := bool(BattingStyles.BAT[actor.style]["one_hand"]) and p > BattingStyles.ONE_HAND_RELEASE
+			actor.grip_bat(bat, Vector3.FORWARD, MatchView.SWING_GRIP, solo)
+			actor._grip_ik._process_modification_with_delta(0.0)
+			var axis := -bat.global_basis.z.normalized()
+			if previous != Vector3.ZERO:
+				check(axis.dot(previous) > 0.75, label + " barrel reversal at " + str(step))
+			previous = axis
+		actor.grip_bat(null)
+		bat.free()

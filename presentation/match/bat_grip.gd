@@ -21,6 +21,9 @@ var gap := 0.1
 var lefty := false
 ## The top hand has let go (a one-hand finish).
 var one_hand := false
+## Captured swings that release the top hand ease onto the bottom
+## wrist while the hands are still together.
+var release := 0.0
 ## Hands choked up the handle (m): the knob sits this far below the
 ## bottom hand.
 var choke := 0.0
@@ -138,7 +141,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		sk.set_bone_pose_rotation(hand, _wrist_limited(sk.get_bone_rest(hand).basis.orthonormalized(), local).get_rotation_quaternion())
 	var bottom := _grip_point(sk, bottom_side)
 	var top := _grip_point(sk, top_side)
-	var solo := one_hand
+	var solo := one_hand or release >= 1.0
 	if carry and bottom.distance_to(top) > CARRY_BOTH:
 		# Carried in the top hand alone.
 		solo = true
@@ -147,15 +150,17 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 	# A fist holds the handle across its knuckles (pinky side to index
 	# side): the bat runs along both fists' own axis, toward the barrel.
 	var d := _fist_axis(sk, bottom_side)
-	if not solo and bottom.distance_to(top) > SPREAD_HANDS:
+	# Only a bunt uses the line between the hands. During a follow-through
+	# that line can reverse as the free hand crosses over the knob.
+	if not solo and gap > SPREAD_HANDS and bottom.distance_to(top) > SPREAD_HANDS:
 		# Hands spread (a bunt, the top hand up the barrel): along them.
 		d = (top - bottom).normalized()
 		if d.dot(_fist_axis(sk, bottom_side)) < 0.0:
 			d = -d
 	elif not solo:
-		d = (d + _fist_axis(sk, top_side)).normalized()
+		d = (d + _fist_axis(sk, top_side) * (1.0 - release)).normalized()
 		# Through the middle of both grips.
-		var mid := (bottom + top) * 0.5
+		var mid := bottom.lerp(top, 0.5 * (1.0 - release))
 		bottom = mid - d * d.dot(mid - bottom)
 	d = d.normalized()
 	var xf := sk.global_transform
@@ -177,7 +182,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		# so as the hands turn through the follow-through it stays the same
 		# small wrist adjustment instead of twisting the bat.
 		var hb := sk.get_bone_global_pose(sk.find_bone("hand_" + bottom_side)).basis.orthonormalized()
-		var w := clampf(steer_weight, 0.0, 1.0)
+		var w := clampf(steer_weight, 0.0, 1.0) * (1.0 - release)
 		var q := Quaternion().slerp((hb * Basis(steer_turn) * hb.inverse()).get_rotation_quaternion(), w)
 		var turned := q * d
 		var floor_elev := asin(clampf(d.y, -1.0, 1.0)) - deg_to_rad(steer_max_drop)
@@ -202,6 +207,8 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 			var hand := sk.find_bone("hand_" + side)
 			var at := _grip_point(sk, side)
 			var off := (at - bottom) - d * d.dot(at - bottom)
+			if side == top_side:
+				off *= 1.0 - release
 			if off.length() < 0.002:
 				continue
 			var hand_g := sk.get_bone_global_pose(hand).basis

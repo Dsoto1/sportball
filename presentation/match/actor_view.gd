@@ -153,6 +153,8 @@ var _pose := -1:
 		if _kit != null:
 			_apply_expression()
 var _ready_grip := 0.0
+var _swing_entry := 1.0
+const TAKE_BLEND := 0.30
 var _wall_pocket := Vector3.ZERO
 var _clip := &""
 ## A body worn over the skeleton instead of the person in the kit (the
@@ -520,6 +522,8 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.gap = gap
 	_grip_ik.lefty = _lefty
 	_grip_ik.one_hand = one_hand
+	# Only the compact capture finishes with both hands together.
+	_grip_ik.release = 0.0 if style == &"slap" else smoothstep(1.32, 1.50, _plant.batting)
 	_grip_ik.choke = choke
 	_grip_ik.anchor = anchor
 	_grip_ik.anchor_weight = anchor_weight
@@ -605,6 +609,7 @@ func reset_pose() -> void:
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.travel = Vector3.ZERO
 	_plant.pin = false
+	_plant.batting = -1.0
 	_sway = 0.0
 	_model.position = Vector3.ZERO
 	_model.scale = BUILD
@@ -650,7 +655,8 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
-		"travel": _plant.travel, "pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
+		"travel": _plant.travel, "batting": _plant.batting, "rest": Vector2(_plant.settle, _plant.recover),
+		"pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
 		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
@@ -670,6 +676,12 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_posture.gesture = (a["gesture"] as Vector4).lerp(b["gesture"], weight) if a["pose"] == b["pose"] else frame["gesture"]
 	_posture.gather = lerpf(a["gather"], b["gather"], weight) if a["pose"] == b["pose"] else frame["gather"]
 	_plant.pin = frame["pin"]
+	_plant.batting = lerpf(a["batting"], b["batting"], weight) if a["pose"] == b["pose"] else frame["batting"]
+	_plant.lefty = _lefty
+	_plant.style = style
+	var rest: Vector2 = (a["rest"] as Vector2).lerp(b["rest"], weight) if a["pose"] == b["pose"] else frame["rest"]
+	_plant.settle = rest.x
+	_plant.recover = rest.y
 	_plant.travel = frame["travel"]
 	if a["clip"] == b["clip"]:
 		_plant.travel = (a["travel"] as Vector3).lerp(b["travel"], weight)
@@ -744,6 +756,7 @@ func _broadcast_pose(move: String, progress: float, pose: Pose) -> void:
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.pin = false
 	_plant.travel = Vector3.ZERO
+	_plant.batting = -1.0
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
 	_scrub(move, progress, 1.0)
 
@@ -762,6 +775,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
 	if pose == Pose.APPROACH:
 		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
+	if pose in [Pose.BAT_STANCE, Pose.APPROACH, Pose.SWING, Pose.FINISH] and BaseballMoves.has_mocap():
+		_batting_phase(pose, previous, progress, delta)
+	else:
+		_plant.batting = -1.0
 	var ready := 1.0 if pose in [Pose.IDLE, Pose.LEAD] else _ready_grip
 	_posture.step(rotation.y, delta, pose in [Pose.RUN, Pose.CHASE], ready,
 			_phase(), pose == Pose.IDLE, speed)
@@ -833,14 +850,12 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			_scrub("Slide", progress, 1.0)
 		Pose.SWING:
 			if BaseballMoves.has_mocap():
-				var sw := BaseballMoves.swing_for(style)
-				_scrub("Bat_Swing_%s" % sw[0], _swing_time(progress, sw[2], sw[3]), sw[3])
+				_scrub_batter()
 			else:
 				_scrub("Swing_%s" % style, progress, 1.0)
 		Pose.APPROACH:
 			if BaseballMoves.has_mocap():
-				var sw := BaseballMoves.swing_for(style)
-				_scrub("Bat_Approach_%s" % sw[0], progress * float(sw[1]), sw[1])
+				_scrub_batter()
 			else:
 				_scrub("Approach_%s" % style, progress, 1.0)
 		Pose.FINISH:
@@ -888,7 +903,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			if fresh or _clip != walk:
 				_play(walk, BaseballMoves.WALKUP_SPEED, BLEND, true)
 		Pose.BAT_STANCE:
-			_play(BaseballMoves.clip("Bat_Stance" if BaseballMoves.has_mocap() else "Stance_%s" % style, _lefty), 1.0)
+			_play(BaseballMoves.clip("Bat_Stance" if BaseballMoves.has_mocap() else "Stance_%s" % style, _lefty), 1.0, TAKE_BLEND if previous == Pose.APPROACH else BLEND)
 		Pose.BUNT:
 			if BaseballMoves.has_mocap():
 				# The capture squares around in about 0.4 s, then holds.
@@ -915,7 +930,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	if pose == Pose.BAT_STANCE or pose == Pose.APPROACH:
 		var coil := Posture.beat(personality, _phase() + 0.32)
 		var strength: float = ENERGY[personality] * _ready_grip
-		load = _ready_grip * 0.012 + 0.030 * strength * coil
+		if _plant.batting < 0.0:
+			load = _ready_grip * 0.012 + 0.030 * strength * coil
+		else:
+			_plant.settle = strength * coil
 		_posture.drive.y += (0.5 - coil) * 0.15 * strength * (-1.0 if _lefty else 1.0)
 	_model.scale = BUILD * Vector3(1.0 + load * 0.35, 1.0 - load, 1.0 + load * 0.35)
 	var target := sin(_clock * 9.0) * 0.22 if juke else 0.0
@@ -1075,13 +1093,56 @@ func _scrub(move: String, progress: float, length: float) -> void:
 	_player.seek(clampf(progress, 0.0, length), true)
 
 
+## The first quarter of the captured turn is still the stride. Play
+## that part with the pitch so the front foot bears weight at the press.
+const PLANTED := 1.0 + 0.25 * BattingStyles.CONTACT_AT
+
+
+func _batting_phase(pose: Pose, previous: int, progress: float, delta: float) -> void:
+	# One continuous capture clock. Even an early press picks up the
+	# actual stride in progress. Contact and the finish retain their keys.
+	_plant.lefty = _lefty
+	_plant.style = style
+	_plant.settle = 0.0
+	if pose != Pose.BAT_STANCE:
+		_plant.recover = 0.0
+	match pose:
+		Pose.APPROACH:
+			_plant.batting = progress * PLANTED
+		Pose.SWING:
+			if previous != Pose.SWING:
+				_swing_entry = _plant.batting if previous == Pose.APPROACH else PLANTED
+			var u := progress / BattingStyles.CONTACT_AT
+			_plant.batting = lerpf(_swing_entry, 1.0 + BattingStyles.CONTACT_AT, u) if u < 1.0 else 1.0 + minf(progress, 1.0)
+			_ready_grip = 1.0 - smoothstep(0.56, 1.0, _plant.batting / PLANTED)
+		Pose.FINISH:
+			_plant.batting = 2.0
+		Pose.BAT_STANCE:
+			if previous != pose:
+				_plant.recover = 1.0 if previous == Pose.APPROACH else 0.0
+			_plant.recover = maxf(0.0, _plant.recover - delta / TAKE_BLEND)
+			_ready_grip = 1.0 - smoothstep(0.0, 1.0, _plant.recover)
+			_plant.batting = 0.0
+
+
+func _scrub_batter() -> void:
+	var sw := BaseballMoves.swing_for(style)
+	var phase := _plant.batting
+	if phase < 1.0:
+		_scrub("Bat_Approach_%s" % sw[0], phase * float(sw[1]), sw[1])
+	else:
+		_scrub("Bat_Swing_%s" % sw[0], _swing_time(phase - 1.0, sw[2], sw[3]), sw[3])
+
+
 ## Swing progress (0..1, contact at BattingStyles.CONTACT_AT) to the
 ## captured swing's time, so its contact frame lands on contact.
 static func _swing_time(p: float, contact: float, length: float) -> float:
 	var c := BattingStyles.CONTACT_AT
 	if p <= c:
 		return p / c * contact
-	return lerpf(contact, length, (p - c) / (1.0 - c))
+	# Carry the barrel through the ball and ease into the finish.
+	var u := clampf((p - c) / (1.0 - c), 0.0, 1.0)
+	return lerpf(contact, length, u + u * u * (1.0 - u))
 
 
 ## Standing still: catchers squat, gloved fielders sit in their ready

@@ -65,7 +65,7 @@ func _process(_d: float) -> bool:
 		_view._windup = float(frame - WINDUP_FROM) / (PITCH_FROM - WINDUP_FROM)
 	elif frame >= PITCH_FROM:
 		_view._windup = -1.0
-		_view._pitch_u = minf(float(frame - PITCH_FROM) / 30.0, 0.6)
+		_view._pitch_u = minf(float(frame - PITCH_FROM) / (PRESS - PITCH_FROM), 1.0)
 	if frame == PRESS - 2:
 		Engine.time_scale = SLOW
 	if frame == PRESS:
@@ -118,7 +118,8 @@ func _clip_time() -> float:
 	if not BaseballMoves.has_mocap() or _view._bat_swing_start < 0.0:
 		return -1.0
 	var sw := BaseballMoves.swing_for(_style)
-	return ActorView._swing_time(_view._swing_progress(), sw[2], sw[3])
+	var batter: ActorView = _view._runners[_view._batter_id]
+	return ActorView._swing_time(maxf(0.0, batter._plant.batting - 1.0), sw[2], sw[3])
 
 
 ## The middle of his two hands (world).

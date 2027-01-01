@@ -41,6 +41,35 @@ func _capture(label: String) -> void:
 		_check(root.get_texture().get_image().save_png(output + label + ".png") == OK, label)
 
 
+# Side-on view of the final plate appearance. Keep the actual player,
+# pitch and input. Hide the targeting aids that intersect the lead leg.
+func _side_view() -> void:
+	var view := d._view
+	var actor: ActorView = view._runners.get(view._batter_id)
+	if actor == null:
+		return
+	var cam := view._camera
+	var old := cam.global_transform
+	var fov := cam.fov
+	d._hud.hide()
+	view._timing_ring.hide()
+	view._zone.hide()
+	view._cursor.hide()
+	view._cursor_inner.hide()
+	var at := actor.global_position + Vector3(0, 1.04, -0.05)
+	var side := -1.0 if view._bats_left else 1.0
+	cam.global_position = at + Vector3(4.4 * side, 0.28, -1.15)
+	cam.look_at(at)
+	cam.fov = 32.0
+	cam.force_update_transform()
+	RenderingServer.force_draw()
+	var path := output + "side-%03d.png" % film_frame
+	_check(root.get_texture().get_image().save_png(path) == OK, path)
+	cam.global_transform = old
+	cam.fov = fov
+	film_frame += 1
+
+
 func _process(delta: float) -> bool:
 	frames += 1
 	if failed or stage == 10 or frames * delta > 26.0:
@@ -60,7 +89,9 @@ func _process(delta: float) -> bool:
 		return false
 	var phase := d.current_phase()
 	var t := d.phase_time()
-	if OS.get_cmdline_user_args().has("--film"):
+	if OS.get_cmdline_user_args().has("--side") and stage == 9 and (phase != Phase.PRE_PITCH or t > 1.05):
+		_side_view()
+	elif OS.get_cmdline_user_args().has("--film"):
 		var delivery := stage in [2, 3, 4, 5]
 		var swing := stage == 9 and (phase != Phase.PRE_PITCH or t > 1.05)
 		if delivery or swing:
@@ -122,9 +153,12 @@ func _process(delta: float) -> bool:
 				stage = 9
 		9:
 			if phase == Phase.PITCH_FLIGHT:
+				if t <= delta * 2.0:
+					_check(d._view._approach >= 0.45, "Batter lost the load at release")
 				d._pitch.location = Vector2(0.235, 0.8)
 				d._pitch.in_zone = true
 				if d._pending_swing == SwingIntent.Type.NONE and t + delta * 0.5 >= d._pitch.travel_time:
+					_check(d._view._approach > 0.96, "Lead foot still moving at the plate")
 					_capture("track")
 					_tap(&"swing_contact")
 			elif phase in [Phase.CALL, Phase.BALL_IN_PLAY] and t > 0.22:

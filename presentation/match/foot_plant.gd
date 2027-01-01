@@ -36,6 +36,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if sk == null:
 		return
 	var xf := sk.global_transform
+	if batting >= 0.0:
+		_batting_stance(sk, xf)
+		return
 	var root_world := xf.origin
 	if travel != Vector3.ZERO and player != null and player.current_animation_length > 0.0:
 		_stride(sk, xf, player.current_animation_position / player.current_animation_length)
@@ -101,6 +104,73 @@ func _process_modification_with_delta(_delta: float) -> void:
 # moves past the player. Compute it from phase so a seek has no history.
 const TOE := Vector3(0, -0.104, 0.168)
 const HEEL := Vector3(0, -0.104, -0.063)
+
+
+# Capture phase in the box. 0..1 is the approach, 1..2 the swing.
+# Negative disables the solve for other plays.
+var batting := -1.0
+var lefty := false
+var settle := 0.0
+var recover := 0.0
+var style: StringName = &"classic"
+
+
+func _batting_stance(sk: Skeleton3D, xf: Transform3D) -> void:
+	# In this skeleton +Z faces the plate, +X the pitcher for a righty.
+	# Compress through bent knees, then brace against the stride leg. The
+	# hands must be exactly on their authored contact frame for bat steer.
+	var coil := maxf(smoothstep(0.06, 0.58, batting), smoothstep(0.0, 1.0, recover))
+	var land := smoothstep(0.74, 1.04, batting)
+	var drive := smoothstep(0.95, 1.0 + BattingStyles.CONTACT_AT, batting)
+	var press := lerpf(0.022 + 0.018 * settle, 0.056, coil) + 0.005 * land
+	var side := -1.0 if lefty else 1.0
+	var shift := Vector3(-side * 0.028 * coil * (1.0 - land) * (1.0 - recover), -press, 0) * (1.0 - drive)
+	var pelvis := sk.find_bone("pelvis")
+	var parent := sk.get_bone_global_pose(sk.get_bone_parent(pelvis)).basis
+	sk.set_bone_pose_position(pelvis, sk.get_bone_pose_position(pelvis) + parent.inverse() * shift)
+	var front := _batting_leg(sk, "r" if lefty else "l", side, true, shift)
+	var back := _batting_leg(sk, "l" if lefty else "r", side, false, shift)
+	if shadow != null:
+		shadow.global_transform = shadow_transform(xf * front, xf * back)
+
+
+func _batting_leg(sk: Skeleton3D, side: String, direction: float, lead: bool, shift: Vector3) -> Vector3:
+	var foot := sk.find_bone("foot_" + side)
+	var ankle := sk.get_bone_global_pose(foot)
+	var rest := sk.get_bone_global_rest(foot).basis
+	var rot := ankle.basis * rest.inverse()
+	# Keep the captured toe-out. Roll over the rear studs as the hips
+	# clear, leaving the front sole flat through extension.
+	var flat := Basis.looking_at(-rot.z.slide(Vector3.UP).normalized(), Vector3.UP)
+	# The big power capture carries the hips farther toward the pitcher.
+	# Set its pivot closer in so the back leg can reach through the finish.
+	var power := style in [&"wrap", &"leg_kick"]
+	var rear := 0.205 if power else 0.295
+	var toe := Vector3(direction * -rear, 0.0, 0.19)
+	if lead:
+		var lift := smoothstep(0.14, 0.42, batting)
+		var land := maxf(smoothstep(0.80, 1.025, batting), smoothstep(0.15, 0.85, recover))
+		var free := lift * (1.0 - land)
+		var captured := ankle.origin - shift + rot * TOE
+		var feet: Dictionary = BattingStyles.FEET[style]
+		var open := deg_to_rad(float(feet["open"]))
+		var width := float(feet["width"]) / sk.global_basis.x.length()
+		var stride := float(feet["stride"]) * 0.5
+		var start := width * cos(open) - rear
+		var forward := 0.224 - 0.5 * width * sin(open)
+		toe = Vector3(direction * lerpf(start, minf(start + stride, 0.49), land), 0.0, lerpf(forward, 0.224, land))
+		toe = toe.lerp(captured, free)
+		toe.y = free * (0.042 + maxf(captured.y, 0.0)) + 0.036 * sin(PI * recover)
+		rot = flat.slerp(rot, free)
+		var pivot := Basis(Vector3.UP, direction * deg_to_rad(BattingStyles.LEAD_TOE))
+		rot = rot.slerp(pivot, land)
+	else:
+		var roll := smoothstep(1.025, 1.24, batting)
+		var finish := smoothstep(1.21, 1.70, batting)
+		rot = flat * Basis(Vector3.RIGHT, (0.74 if power else 0.50) * roll + 0.31 * finish)
+	var target := toe - rot * TOE
+	_reach(sk, side, target, rot * rest)
+	return target
 
 
 static func planted_foot(phase: float, side: float, cycle: Vector3) -> Transform3D:
