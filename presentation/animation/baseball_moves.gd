@@ -319,12 +319,27 @@ static var THROW_COCK := {
 	"hand_l": P(-0.22, 1.42, 0.48), "elbow_l": P(-0.5, 0.2, 0),
 	"hand_r": P(0.38, 1.62, -0.4), "elbow_r": P(1, -0.4, -0.4),
 }
+# The front foot braces and the belt opens while the forearm lays back.
+static var THROW_DRIVE := _with(THROW_COCK, {
+	"drop": 0.105, "shift": P(0, 0, 0.035),
+	"hips": Vector3(4, -17, 0), "chest": Vector3(-9, -33, 7), "head": Vector3(6, 48, -7),
+	"hand_l": P(-0.27, 1.28, 0.34), "elbow_l": P(-1, -0.15, 0.1),
+	"hand_r": P(0.39, 1.68, -0.31), "elbow_r": P(1, 0.25, 0.45),
+})
 static var THROW_RELEASE_POSE := _with(THROW_COCK, {
 	"drop": 0.12, "hips": Vector3(8, 10, 0), "chest": Vector3(20, 25, 0), "head": Vector3(-20, -30, 0),
 	"hand_r": P(0.1, 1.55, 0.5), "elbow_r": P(1, 0.2, 0),
 	"hand_l": P(-0.22, 1.1, 0.16), "elbow_l": P(-1, -0.4, 0),
 })
+# Unwind across the front knee. Relax the fingers once the ball is gone.
+static var THROW_SWEEP := _with(THROW_RELEASE_POSE, {
+	"drop": 0.155, "shift": P(-0.03, 0, 0.08), "curl_r": 0.16,
+	"hips": Vector3(13, 21, 0), "chest": Vector3(30, 36, 6), "head": Vector3(-32, -45, -6),
+	"foot_r": P(0.10, 0.16, -0.17), "toe_r": -37.0,
+	"hand_r": P(-0.23, 1.06, 0.67), "elbow_r": P(0.25, -0.4, 1),
+})
 static var THROW_FOLLOW := _with(THROW_RELEASE_POSE, {
+	"curl_r": 0.42,
 	"drop": 0.16, "hips": Vector3(14, 25, 0), "chest": Vector3(32, 30, 0), "head": Vector3(-30, -25, 0),
 	"foot_r": P(0.18, 0.22, 0.05), "toe_r": 0.0,
 	"hand_r": P(-0.26, 0.82, 0.44), "elbow_r": P(0, -0.2, 1),
@@ -335,10 +350,22 @@ static var READY := {
 	"drop": 0.14, "hips": Vector3(22, 0, 0), "chest": Vector3(14, 0, 0), "head": Vector3(-30, 0, 0),
 	"foot_l": P(-0.3, 0.1, 0.03), "foot_r": P(0.3, 0.1, 0.0), "toe_l": 12.0, "toe_r": -12.0,
 	"knee_l": P(-0.3, 0, 1), "knee_r": P(0.3, 0, 1),
-	"hand_l": P(-0.2, 0.7, 0.34), "hand_r": P(0.2, 0.7, 0.34),
-	"elbow_l": P(-1, 0, 0), "elbow_r": P(1, 0, 0),
+	"hand_l": P(-0.12, 0.81, 0.46), "hand_r": P(0.16, 0.95, 0.425),
+	"elbow_l": P(-1, -0.45, -0.38), "elbow_r": P(1, -0.5, -0.5),
 }
-static var READY_BOB := _with(READY, {"drop": 0.17, "hand_l": P(-0.2, 0.67, 0.36), "hand_r": P(0.2, 0.67, 0.36)})
+# Load each leg in turn with the bare hand poised above the pocket.
+# Keep these offsets local to the loop. Many actions inherit READY.
+static var READY_SET := _with(READY, {"curl_r": 0.42})
+static var READY_LOAD := _with(READY_SET, {
+	"drop": 0.18, "shift": P(0.048, 0, 0.018), "chest": Vector3(17, -5, 3),
+	"head": Vector3(-34, 5, -3), "hand_l": P(-0.04, 0.74, 0.46),
+	"hand_r": P(0.18, 0.87, 0.47), "curl_r": 0.23,
+})
+static var READY_PUSH := _with(READY_SET, {
+	"drop": 0.16, "shift": P(-0.042, 0, 0.012), "chest": Vector3(13, 4, -3),
+	"head": Vector3(-30, -4, 3), "hand_l": P(-0.19, 0.77, 0.44),
+	"hand_r": P(0.09, 0.92, 0.44), "curl_r": 0.31,
+})
 # Down to the dirt: feet wide, glove out in front of the glove-side foot,
 # the bare hand over it.
 static var SCOOP := _with(READY, {
@@ -573,8 +600,10 @@ static var MOVES := {
 		[0.58, _with(SLOUCH, {"head": Vector3(-5, -24, 0)})]]},
 	"KneeThrow": {"keys": [[0.0, DIVE_KNEE], [0.15, KNEE_COCK], [THROW_RELEASE, KNEE_RELEASE],
 		[0.55, KNEE_FOLLOW], [1.0, READY]]},
-	"Throw": {"keys": [[0.0, THROW_COCK], [THROW_RELEASE, THROW_RELEASE_POSE], [1.0, THROW_FOLLOW]]},
-	"Ready": {"keys": [[0.0, READY], [0.7, READY_BOB], [1.4, READY]], "loop": true},
+	"Throw": {"keys": [[0.0, THROW_COCK], [0.15, THROW_DRIVE], [THROW_RELEASE, THROW_RELEASE_POSE],
+		[0.49, THROW_SWEEP], [1.0, THROW_FOLLOW]]},
+	"Ready": {"keys": [[0.0, READY_SET], [0.44, READY_LOAD], [0.88, READY_SET],
+		[1.36, READY_PUSH], [1.84, READY_SET]], "loop": true},
 	# Played from CATCH_LEAD (0.3 s) before he has it: down by then, up into
 	# the gather as he comes out of it.
 	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},

@@ -440,6 +440,7 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 	_kit.set_shader_parameter("physique", build)
 	_cloth_mat.set_shader_parameter("physique", build)
 	_head.dress(id)
+	_kit.set_shader_parameter("sleeves", posmod(hash("sleeve/" + id), 4))
 	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
 	_kit.set_shader_parameter("textured_skin", not machine)
 	_cloth_mat.set_shader_parameter("jersey_number", number)
@@ -632,7 +633,7 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
-		"angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
+		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
 
@@ -646,6 +647,7 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	transform = (a["transform"] as Transform3D).interpolate_with(b["transform"], weight)
 	_model.transform = (a["body"] as Transform3D).interpolate_with(b["body"], weight)
 	_pose = frame["pose"]
+	_posture.drive = (a["drive"] as Vector2).lerp(b["drive"], weight)
 	_posture.angles = (a["angles"] as Vector3).lerp(b["angles"], weight)
 	var clip: StringName = frame["clip"]
 	var at: float = frame["time"]
@@ -692,7 +694,7 @@ func watch_plate(delta: float, windup: float) -> void:
 func signature(progress: float, paired := false) -> void:
 	_resume_animation()
 	_pose = Pose.CELEBRATE
-	_posture.angles = Vector3.ZERO
+	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.pin = false
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
 	_scrub("Bump" if paired else PlayerIdentity.MOVES[personality], progress, 1.0)

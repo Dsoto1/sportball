@@ -154,3 +154,27 @@ func test_neck_follows_the_shirt_at_the_base_and_head_at_the_top() -> void:
 	check_eq(upper, UniformLook.SIDES)
 	check_eq(base, UniformLook.SIDES)
 	body.free()
+
+
+func test_arms_share_body_surface_and_blend_at_each_joint() -> void:
+	var body := _body()
+	var arrays := UniformLook.mesh_for(body).surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var blends := {}
+	for i in colors.size():
+		if colors[i].g > 0.5:
+			continue
+		var total := 0.0
+		for k in 4:
+			var slot := i * 4 + k
+			var w := weights[slot]
+			total += w
+			if w > 0.15 and w < 0.85:
+				blends[String(body.skin.get_bind_name(bones[slot]))] = true
+		check_near(total, 1.0, 0.001, "normalized skinning")
+	for side in ["_l", "_r"]:
+		for joint in ["clavicle", "upperarm", "lowerarm", "hand"]:
+			check(blends.has(joint + side), "blended at %s%s" % [joint, side])
+	body.free()

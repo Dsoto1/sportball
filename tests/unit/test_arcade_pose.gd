@@ -12,6 +12,7 @@ func test_bank_tracks_the_turn_and_clears_on_contact() -> void:
 	check(absf(layer.angles.z) <= Posture.MAX_BANK, "abrupt reversal stays bounded")
 	layer.step(0.0, 0.016, false, 0, 0, false)
 	check_eq(layer.angles, Vector3.ZERO, "no leftover tilt in a catch or swing")
+	check_eq(layer.drive, Vector2.ZERO, "stride twist clears on contact")
 	layer.free()
 
 
@@ -33,4 +34,5 @@ func test_first_stride_drives_low_then_settles_at_each_frame_rate() -> void:
 			if frame == roundi(fps * 0.15):
 				check(layer.angles.x > 0.26, "launch lean at %d FPS" % fps)
 		check_near(layer.angles.x, 0.18, 0.002, "settles at sprint speed")
+		check_near(layer.drive.x, 0.145, 0.001, "full stride drives the shoulders")
 		layer.free()

@@ -17,6 +17,7 @@ extends RefCounted
 ##   drop: float, meters the pelvis sinks. shift: P offset of the pelvis.
 ##   hand_l, hand_r, foot_l, foot_r: P targets (wrist / ankle).
 ##   elbow_l, elbow_r, knee_l, knee_r: P pole directions for the bend.
+##   curl_l, curl_r: finger grip, rest (0) to closed (1, the default).
 ##   toe_l, toe_r: float, foot yaw in degrees (default: follows the hips).
 
 const SKELETON_PATH := "Armature/Skeleton3D"
@@ -103,6 +104,20 @@ func solve(pose: Dictionary) -> Dictionary:
 				g.basis = Basis(hips * chest * Quaternion.IDENTITY.slerp(head, 0.4)) * _rest_global[i].basis
 			"Head":
 				g.basis = Basis(hips * chest * head) * _rest_global[i].basis
+			"clavicle_l", "clavicle_r":
+				# Move the shoulder girdle in the chest frame before IK.
+				# Reaching across the body rolls the shoulder forward,
+				# reaching overhead lifts it. Both wrists keep their targets.
+				var suffix := bone.right(2)
+				var wrist := "hand" + suffix
+				if pose.has(wrist):
+					var frame := Basis(hips * chest)
+					var side := 1.0 if suffix == "_l" else -1.0
+					var shoulder := g * _rest_local[_skeleton.find_bone("upperarm" + suffix)].origin
+					var reach: Vector3 = frame.inverse() * (pose[wrist] - shoulder)
+					var lift := clampf(reach.y * 0.46, -0.085, 0.26)
+					var roll := clampf(reach.z * 0.32 - reach.x * side * 0.10, -0.13, 0.19)
+					g.basis = Basis(frame.y, -side * roll) * Basis(frame.z, side * lift) * g.basis
 			"upperarm_l", "upperarm_r", "thigh_l", "thigh_r":
 				var end := "hand" + bone.right(2) if bone.begins_with("upper") else "foot" + bone.right(2)
 				if pose.has(end):
@@ -145,7 +160,20 @@ func bake(keys: Array, loop: bool = false, length: float = -1.0) -> Animation:
 	for bone: String in _fist:
 		var t := anim.add_track(Animation.TYPE_ROTATION_3D)
 		anim.track_set_path(t, NodePath("%s:%s" % [SKELETON_PATH, bone]))
-		anim.rotation_track_insert_key(t, 0.0, _fist[bone])
+		var curl := "curl" + bone.right(2)
+		var finger := bone.get_slice("_", 0) in ["index", "middle", "ring", "pinky", "thumb"]
+		var animate_grip := false
+		if finger:
+			for key: Array in keys:
+				if key[1].has(curl):
+					animate_grip = true
+					break
+		if animate_grip:
+			var rest := _rest_local[_skeleton.find_bone(bone)].basis.get_rotation_quaternion()
+			for key: Array in keys:
+				anim.rotation_track_insert_key(t, key[0], rest.slerp(_fist[bone], key[1].get(curl, 1.0)))
+		else:
+			anim.rotation_track_insert_key(t, 0.0, _fist[bone])
 	return anim
 
 

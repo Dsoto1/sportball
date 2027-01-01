@@ -312,3 +312,35 @@ func test_first_base_calls_read_in_silhouette() -> void:
 		check(pump[fist].origin.y > pump["Head"].origin.y, "fist clears the helmet")
 		check(slump["Head"].origin.y < pump["Head"].origin.y - 0.15, "head sinks on the out")
 	model.free()
+
+
+func test_shoulder_follows_reach_before_ik_on_both_sides() -> void:
+	var model := _rig()
+	for side in ["_l", "_r"]:
+		var hand: String = "hand" + side
+		var arm: String = "upperarm" + side
+		var low := Vector3(0.27 if side == "_l" else -0.27, 1.16, 0.13)
+		var high := low + Vector3(0, 0.53, 0.13)
+		var down := _posed(model, {hand: low})
+		var up := _posed(model, {hand: high})
+		var delta: Vector3 = up[arm].origin - down[arm].origin
+		check(delta.y > 0.025 and delta.z > 0.002, "shoulder lifts and advances")
+		check(up[hand].origin.distance_to(high) < 0.002, "wrist still hits the target")
+	model.free()
+
+
+func test_throw_opens_the_correct_hand_after_release() -> void:
+	var model := _rig()
+	var player := model.find_child("AnimationPlayer") as AnimationPlayer
+	var lib := BaseballMoves.library(model.find_child("Skeleton3D") as Skeleton3D, player)
+	for lefty in [true, false]:
+		var clip := lib.get_animation(&"Throw_L" if lefty else &"Throw")
+		var finger := "index_02_l" if lefty else "index_02_r"
+		var path := NodePath("%s:%s" % [PoseBaker.SKELETON_PATH, finger])
+		var track := clip.find_track(path, Animation.TYPE_ROTATION_3D)
+		check(track >= 0, "throw has a finger track")
+		if track >= 0:
+			var grip := clip.rotation_track_interpolate(track, BaseballMoves.THROW_RELEASE)
+			check(grip.angle_to(clip.rotation_track_interpolate(track, 0.0)) < 0.01, "grip holds through release")
+			check(grip.angle_to(clip.rotation_track_interpolate(track, 0.49)) > 0.1, "fingers open after release")
+	model.free()

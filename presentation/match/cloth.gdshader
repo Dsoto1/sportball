@@ -2,11 +2,11 @@ shader_type spatial;
 render_mode cull_disabled;
 // The uniform as cloth over the mannequin (UniformLook.shell_for). UV is
 // the rest-pose position across the body (x, z: +Z the front), UV2 the
-// region (jersey, sleeve trim, belt, pants) and rest height. On top of the
+// region (jersey, belt, pants) and rest height. On top of the
 // team colors: a woven fabric grain, folds where kits gather (the waist,
-// behind the knee, the blousing over the socks, the inside of the elbow),
+// behind the knee, the blousing over the socks),
 // the button placket down the jersey's front, and piping down the pants'
-// sides. Inside a sleeve or a pant leg it is in shadow.
+// sides. Inside a pant leg it is in shadow.
 
 uniform vec4 jersey : source_color = vec4(0.2, 0.3, 0.7, 1.0);
 uniform vec4 trim : source_color = vec4(1.0, 0.8, 0.2, 1.0);
@@ -19,12 +19,10 @@ uniform float physique = 0.0;
 uniform sampler2D marks : source_color, filter_linear_mipmap, repeat_disable;
 uniform int club = -1;
 varying vec3 v_rest;
-varying float v_region;
 
 void vertex() {
 	VERTEX += NORMAL * (physique * COLOR.a);
 	v_rest = vec3(UV.x, UV2.y, UV.y);
-	v_region = UV2.x;
 }
 
 float hash(vec2 p) {
@@ -39,22 +37,19 @@ float noise(vec2 p) {
 }
 
 void fragment() {
-	int r = int(round(v_region));
 	vec3 p = v_rest;
-	// The region blends across a triangle, and one spanning the jersey and
-	// the pants passed through the trim and belt colors on the way (a
-	// jagged gold and brown band at the waist). Off the sleeves, the torso
-	// and legs go by rest height instead: jersey, belt band, pants.
-	if (r != 1 || abs(p.x) < 0.3) {
-		// The belt sits at the waist above the seat, slim: lower, a crouch
-		// stretched it over the whole seat.
-		r = p.y >= 1.025 ? 0 : (p.y >= 0.99 ? 2 : 3);
-		if (r == 0 && abs(p.x) > 0.3) { r = int(round(v_region)) == 1 ? 1 : 0; }
-	}
+	// Assign the belt by height, avoiding jagged interpolated regions.
+	int r = p.y >= 1.025 ? 0 : (p.y >= 0.99 ? 2 : 3);
 	vec3 col = jersey.rgb;
 	float rough = 0.82;
-	if (r == 1) { col = trim.rgb; }
-	else if (r == 2) { col = trim.rgb * 0.55; rough = 0.4; }
+	if (r == 2) {
+		col = mix(vec3(0.018, 0.022, 0.045), jersey.rgb, 0.23);
+		if (p.z > 0.04 && abs(p.x) < 0.03) {
+			float edge = max(abs(p.x)*0.53, abs(p.y - 1.0075));
+			col = mix(col, mix(trim.rgb, vec3(0.92), 0.52), smoothstep(0.009, 0.012, edge));
+		}
+		rough = 0.4;
+	}
 	else if (r == 3) { col = pants.rgb; rough = 0.88; }
 	// Folds: soft bands across the body, strongest where the kit gathers.
 	float gather = 0.0;
@@ -100,16 +95,13 @@ void fragment() {
 			col = mix(col, mix(jersey.rgb * 0.22, face, ink.r), ink.a);
 		}
 	}
-	// Contrasting sleeve bands and a narrow shoulder seam. Fade threads
-	// smaller than a pixel so distant players do not sparkle in motion.
+	// Side panels taper from under the arms to the belt.
 	float footprint = max(length(fwidth(p)), 0.0001);
-	if (r == 0 && abs(p.x) > 0.19) {
-		float seam = abs(abs(p.x) - 0.245);
-		// Two racing stripes cut across the sleeve, a dark cuff below.
-		float band = abs(abs(p.x) - 0.277);
-		col = mix(col, trim.rgb, 1.0 - smoothstep(0.010, 0.013 + footprint, band));
-		float coverage = 1.0 - smoothstep(0.003, 0.006 + footprint, seam);
-		col = mix(col, mix(trim.rgb, vec3(1.0), 0.38), coverage * min(1.0, 0.012 / footprint));
+	if (r == 0) {
+		float panel_edge = abs(p.z + 0.026) - mix(0.045, 0.090, smoothstep(1.03, 1.35, p.y));
+		float side = smoothstep(0.10, 0.15, abs(p.x)) * (1.0 - smoothstep(1.33, 1.43, p.y));
+		col *= 1.0 - 0.36 * side * (1.0 - smoothstep(-footprint, footprint, panel_edge));
+		col = mix(col, trim.rgb, side * closeup * (1.0 - smoothstep(0.002, 0.006, abs(panel_edge))));
 	}
 	// Ribbed neckline follows the V around to the back.
 	if (r == 0 && abs(p.x) < 0.16) {
@@ -144,7 +136,7 @@ void fragment() {
 	// A fine woven grain.
 	float grain = noise(vec2(p.x + p.z, p.y) * 900.0) - 0.5;
 	col *= 1.0 + grain * 0.06 * (1.0 - smoothstep(0.0005, 0.002, footprint));
-	// Seen from behind: inside a sleeve or pant leg, a little shaded; and
+	// Seen from behind: inside a pant leg, a little shaded; and
 	// where a deep bend (the seat in a crouch, behind the knee) folds the
 	// cloth over, the fold must still read as the same cloth (darker read
 	// as a brown patch on the pants).

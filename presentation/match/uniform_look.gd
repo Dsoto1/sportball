@@ -5,6 +5,7 @@ extends RefCounted
 ## and its rest-pose height, read by the uniform shader. Built once and
 ## shared; each player's colors live in his own material.
 
+const Arms := preload("res://presentation/match/player_arms.gd")
 const SHADER := preload("res://presentation/match/uniform.gdshader")
 const CLOTH_SHADER := preload("res://presentation/match/cloth.gdshader")
 enum Region { JERSEY, TRIM, BELT, PANTS, SOCKS, CLEATS, SKIN, HANDS }
@@ -42,7 +43,8 @@ static func _profile(p: Vector3) -> Color:
 	var weight := smoothstep(0.36, 0.88, p.y) * (1.0 - smoothstep(1.41, 1.53, p.y))
 	weight *= 1.0 - 0.58 * smoothstep(0.14, 0.34, absf(p.x))
 	weight *= 1.0 - smoothstep(0.50, 0.71, absf(p.x))
-	return Color(1, 1, 1, weight)
+	# Pack rest coordinates for the glove and socks before skinning.
+	return Color(1, 1, absf(p.x) if p.y > 1.27 else minf(p.y, 1.0), weight)
 
 
 ## The region-painted copy of the mannequin mesh (same skinning).
@@ -84,6 +86,7 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 					best = k
 			var bone_name := names[bones[i * per + best]]
 			var region := region_for(bone_name, verts[i])
+			verts[i] = Arms.tuck(verts[i])
 			if region == Region.SKIN and verts[i].y > 1.46 and absf(verts[i].x) < 0.15:
 				# Close the shirt under the new collar. Retain the shoulder
 				# weights below it, but tuck the old throat into the torso.
@@ -107,10 +110,13 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 		for i in range(0, indices.size(), 3):
 			if original[indices[i]].y > 1.553 and original[indices[i + 1]].y > 1.553 and original[indices[i + 2]].y > 1.553:
 				continue
+			if Arms.inside_arm(original[indices[i]]) and Arms.inside_arm(original[indices[i+1]]) and Arms.inside_arm(original[indices[i+2]]):
+				continue
 			for j in 3:
 				kept.append(indices[i + j])
 		var compact := _compact(arrays, kept)
 		_add_neck(compact, names)
+		Arms.add_to(compact, names, Region.SKIN)
 		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, compact)
 	return _mesh
 
@@ -162,9 +168,8 @@ static func _add_neck(arrays: Array, names: PackedStringArray) -> void:
 				arrays[Mesh.ARRAY_INDEX].append(corner)
 
 
-## The uniform as cloth: the jersey, sleeve trim, belt and pants of the
-## mannequin copied out and stood off the skin (looser at the waist, the
-## sleeve cuffs and above the socks, where real kits blouse), with the
+## The uniform as cloth: the jersey, belt and pants copied out and
+## stood off the skin (looser at the waist and above the socks), with the
 ## body's own skinning so it moves with every clip. UV carries the rest
 ## position across the body (x, z) and UV2 the region and rest height,
 ## for the cloth shader's placket, stripes and folds.
@@ -194,16 +199,13 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 			var key := Vector3i((verts[i] * 2000.0).round())
 			smooth[key] = smooth.get(key, Vector3.ZERO) + normals[i]
 		var region := PackedInt32Array()
-		var bone_of := PackedStringArray()
 		region.resize(verts.size())
-		bone_of.resize(verts.size())
 		for i in verts.size():
 			var best := 0
 			for k in per:
 				if weights[i * per + k] > weights[i * per + best]:
 					best = k
-			bone_of[i] = names[bones[i * per + best]]
-			region[i] = region_for(bone_of[i], verts[i])
+			region[i] = region_for(names[bones[i * per + best]], verts[i])
 		var remap := {}
 		var out_v := PackedVector3Array()
 		var out_n := PackedVector3Array()
@@ -216,7 +218,7 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 		for t in range(0, indices.size(), 3):
 			var cloth := true
 			for c in 3:
-				if region[indices[t + c]] > Region.PANTS:
+				if region[indices[t + c]] > Region.PANTS or Arms.inside_arm(verts[indices[t + c]]):
 					cloth = false
 			if not cloth:
 				continue
@@ -225,7 +227,7 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 				if not remap.has(i):
 					remap[i] = out_v.size()
 					var n: Vector3 = (smooth[Vector3i((verts[i] * 2000.0).round())] as Vector3).normalized()
-					out_v.append(verts[i] + n * _stand_off(region[i], bone_of[i], verts[i]))
+					out_v.append(Arms.tuck(verts[i]) + n * _stand_off(region[i], verts[i]))
 					out_n.append(n)
 					out_profile.append(_profile(verts[i]))
 					for k in per:
@@ -315,7 +317,7 @@ static func _compact(arrays: Array, indices: PackedInt32Array) -> Array:
 
 
 ## How far the cloth stands off the skin (m) at a rest-pose spot.
-static func _stand_off(region: int, bone: String, rest: Vector3) -> float:
+static func _stand_off(region: int, rest: Vector3) -> float:
 	match region:
 		Region.BELT:
 			# Level with the jersey bloused above and the pants below: a
@@ -325,10 +327,7 @@ static func _stand_off(region: int, bone: String, rest: Vector3) -> float:
 			return 0.03
 		Region.PANTS:
 			# Roomy through the seat and thigh, bloused over the sock top.
-			return 0.022 + 0.01 * smoothstep(0.75, 0.9, rest.y) + 0.022 * smoothstep(0.52, 0.4, rest.y)
-	if bone.begins_with("upperarm"):
-		# Sleeves widen toward the cuff.
-		return 0.02 + 0.012 * smoothstep(0.2, SLEEVE_END, absf(rest.x))
+			return 0.014 + 0.012 * smoothstep(0.75, 0.9, rest.y) + 0.009 * smoothstep(0.52, 0.4, rest.y)
 	# The jersey hangs looser lower down, bloused over the belt.
 	return 0.016 + 0.016 * smoothstep(1.3, 1.02, rest.y)
 
