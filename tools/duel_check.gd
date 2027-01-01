@@ -10,6 +10,7 @@ var failed := false
 var film_frame := 0
 var output := "res://build/duel/"
 var impact_seen := false
+var last_swing := 0.0
 var corner := -1
 # Four strikes to the same left-handed batter, inside then away.
 const CORNERS := [Vector2(0.19, 1.03), Vector2(-0.19, 1.03), Vector2(0.19, 0.54), Vector2(-0.19, 0.54)]
@@ -111,6 +112,10 @@ func _process(delta: float) -> bool:
 	var t := d.phase_time()
 	if stage == 9 and phase in [Phase.BALL_IN_PLAY, Phase.CALL] and not impact_seen:
 		_check_impact()
+	if stage == 9 and phase == Phase.BALL_IN_PLAY:
+		var swing := d._view._swing_t()
+		_check(swing >= last_swing, "Swing rewound during hit stop")
+		last_swing = swing
 	if (corner >= 0 or OS.get_cmdline_user_args().has("--side")) and stage == 9 and (phase != Phase.PRE_PITCH or t > 1.05):
 		_side_view()
 	elif OS.get_cmdline_user_args().has("--film"):
@@ -195,6 +200,7 @@ func _process(delta: float) -> bool:
 					d._enter_pre_pitch()
 					film_frame = 0
 					impact_seen = false
+					last_swing = 0.0
 					Input.action_press(&"aim_right" if CORNERS[corner].x > 0.0 else &"aim_left")
 					return false
 				if corner < 0:

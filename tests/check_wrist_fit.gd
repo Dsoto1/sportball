@@ -5,6 +5,9 @@ var _worst_bend := 0.0
 var _worst_side := 0.0
 var _worst_grip := 0.0
 var _samples := 0
+var _min_drive := 180.0
+var _min_contact := 180.0
+var _min_inside := 180.0
 
 
 func _initialize() -> void:
@@ -25,14 +28,19 @@ func _check() -> void:
 			actor.position = MatchView.BATTER_SPOT
 			actor.position.x = (actor.position.x - BattingStyles.off_plate(style)) * side
 			actor.face(actor.position + Vector3.RIGHT * side)
-			for aim: Vector2 in [Vector2(0, 0.78), Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
+			for aim: Vector2 in [Vector2(0, 0.78), Vector2(-side * 0.235, 0.80),
+					Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
 					Vector2(-0.26, 1.10), Vector2(0.26, 1.10)]:
 				_check_swing(actor, bat, aim, side)
 	actor.free()
 	bat.free()
 	print("Wrist samples %d, max bend %.1f deg, deviation %.1f deg, grip error at contact %.2f mm" %
 		[_samples, _worst_bend, _worst_side, _worst_grip * 1000.0])
-	quit(0 if _samples > 0 and _worst_bend < 50.0 and _worst_side < 32.5 and _worst_grip < 0.015 else 1)
+	print("Minimum elbow angles in degrees, drive %.1f, contact %.1f, inside slap swing %.1f" %
+		[_min_drive, _min_contact, _min_inside])
+	var grips := _worst_bend < 50.0 and _worst_side < 32.5 and _worst_grip < 0.015
+	var elbows := _min_drive > 37.0 and _min_contact > 58.0 and _min_inside > 50.0 and _min_inside < 180.0
+	quit(0 if _samples == 6048 and grips and elbows else 1)
 
 
 func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> void:
@@ -66,6 +74,16 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 			var hand := sk.find_bone("hand_" + arm)
 			var g := sk.get_bone_global_pose(hand)
 			var elbow := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + arm)).origin
+			# A good grip can still double the arm back on itself.
+			# Measure the interior angle at the elbow during the drive.
+			if i >= 4 and i <= 10:
+				var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + arm)).origin
+				var angle := rad_to_deg((shoulder - elbow).angle_to(g.origin - elbow))
+				_min_drive = minf(_min_drive, angle)
+				if i == 10:
+					_min_contact = minf(_min_contact, angle)
+				if actor.style == &"slap" and arm != front and is_equal_approx(aim.x * side, -0.235):
+					_min_inside = minf(_min_inside, angle)
 			var bend := rad_to_deg(g.basis.y.angle_to(g.origin - elbow))
 			var f := sk.get_bone_rest(hand).basis.orthonormalized().inverse() * Basis(sk.get_bone_pose_rotation(hand)).y
 			_worst_side = maxf(_worst_side, absf(rad_to_deg(atan2(f.z, f.y))))

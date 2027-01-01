@@ -391,7 +391,10 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: f
 	var rear := side == ("l" if lefty else "r")
 	# In the swing: the back elbow tucks down at his side (the "L"), the
 	# front one hangs down and a little out toward the pitcher.
+	var slot := smoothstep(0.0, 0.50, anchor_weight)
 	var pole := (out * 1.2 - up + front * 0.25) if rear else (out * 0.42 - up + front)
+	if rear:
+		pole = pole.lerp(out * 0.50 - up + front * 0.33, slot)
 	if set_up > 0.0:
 		var waiting: Vector3
 		if rear:
@@ -414,7 +417,10 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: f
 	# Estimate the elbow first. Deviate only as far as the wrist allows
 	# when the handle isn't square to the forearm.
 	var reach := (target - s).normalized()
-	pole = pole.normalized() + d.slide(reach) * d.dot(reach) * 0.70
+	# Let the forearms turn with the handle without pulling the
+	# elbows around the torso when the barrel comes through.
+	var steer := lerpf(0.70, 0.24 if rear else 0.52, slot)
+	pole = pole.normalized() + d.slide(reach) * d.dot(reach) * steer
 	var guess := PoseBaker.bend(s, target, a, b + palm.length(), pole)
 	var initial := (target - guess).normalized()
 	var dev := clampf(initial.angle_to(target_z) - PI * 0.5, -deg_to_rad(WRIST_DEVIATION), deg_to_rad(WRIST_DEVIATION))

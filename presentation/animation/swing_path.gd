@@ -194,19 +194,28 @@ static func grip_for(sweet: Vector3, axis: Vector3, choke: float) -> Vector3:
 func through_zone(t: float, side: float, choke: float) -> Transform3D:
 	var loc := BattingStyles.read_pitch(Vector2(contact.x, contact.y), side < 0.0)
 	var low := maxf(-loc.y, 0.0)
+	var inside := maxf(-loc.x, 0.0)
 	var elevation := 0.53 - 0.30 * loc.y - 0.08 * loc.x + 0.46 * low
 	var ahead := 0.41 - 0.28 * loc.x - 0.08 * loc.y + 0.24 * low + 0.21 * low * maxf(loc.x, 0.0)
+	# Keep the hands in front of the chest on a high inside pitch.
+	ahead -= 0.18 * inside * maxf(0.0, loc.y)
 	var square := Vector3(side, -elevation, -ahead).normalized()
 	# Preserve the hitter's own plane and attack angle.
 	square = square.slerp(m, 0.18)
 	var reach := BatMesh.LENGTH - SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM
-	var hand := contact - square * (reach - 0.105 + 0.12 * loc.x + low * (0.16 - 0.075 * loc.x))
+	# Meet a tight pitch closer to the handle so the back arm
+	# has room to slot beside the ribs. Keep the ball on the bat axis.
+	var depth := reach - 0.105 + 0.12 * loc.x + low * (0.16 - 0.075 * loc.x)
+	var tuck := inside * (0.02 + 0.10 * maxf(loc.y, 0.0) + 0.04 * low)
+	var hand := contact - square * (depth - tuck)
 	var angle := maxf((t - to_contact) * _omega, -2.45)
 	if angle > 0.0:
 		# Shed angular speed gradually through extension.
 		angle = 2.5 * tanh(angle / 2.5)
 	var spin := m.cross(u).normalized()
 	var axis := square.rotated(spin, angle)
-	var radius := m * 0.36
+	# The knob takes a short path to the ball while the barrel sweeps
+	# behind it. Open that arc through contact as both arms extend.
+	var radius := m * lerpf(0.085, 0.34, smoothstep(-0.50, 0.62, angle))
 	hand += radius.rotated(spin, angle * 0.77) - radius
 	return Transform3D(Basis.looking_at(axis, Vector3.UP), hand)

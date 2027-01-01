@@ -530,6 +530,10 @@ func _board_spot() -> Vector3:
 ## path (which the rules start at the plate) over FLIGHT_BLEND s. Call at
 ## contact, before the ball is moved.
 func ball_off_bat(traj: BallTrajectory) -> void:
+	# Switch clocks on contact. Waiting for the first fielding tick can
+	# extend the elbows for a frame and rewind them during hit stop.
+	if traj.result != BallTrajectory.Result.FOUL:
+		_play_time = 0.0
 	_flight_offset = _contact_spot(Vector2(_ball.position.x, _ball.position.y)) - traj.position_at(0.0)
 	if _flight_offset.length() > FLIGHT_MAX_GAP:
 		_flight_offset = Vector3.ZERO
