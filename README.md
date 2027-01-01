@@ -112,7 +112,10 @@ The pitch keeps moving while you scout. F / LT still attempts a pickoff
 when you pitch.
 
 **Batting.** Watch the white ring close. Gold means the pitch is almost
-there. Swing on green. Use **J / A** for contact or **K / X** for power.
+there. As the pitcher releases, the hitter gathers on the back leg.
+The front foot lands just before the ring closes. Swing on green.
+The stride happens automatically, and the game judges the button press.
+Use **J / A** for contact or **K / X** for power.
 Leave the stick centered on a pitch down the middle. For an edge strike,
 move the yellow marker toward the ball and hold that direction as you
 swing. Matching the pitch helps you drive it. Chasing a ball outside the

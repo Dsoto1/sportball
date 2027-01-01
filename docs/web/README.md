@@ -6,6 +6,18 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ## Pitching and batting
 
+[Swing from both cameras](../fielding/swing.webp) · [Before and after](../fielding/swing.jpg)
+
+Watch for the heel landing as the timing ring closes. The back heel
+turns up at contact. Try letting one go, swinging early and tracking
+an edge pitch with two strikes. The stride needs no extra input.
+
+Use `--side` in place of `--film` to see the full body on the final
+pitch with the targeting aids hidden. The check covers the change
+from windup to flight and the plant before the swing. Run
+`godot --headless -s tests/check_player_rig.gd -- --web-playtest`
+after the web actor bake to check the browser rig.
+
 [Watch a power release and an edge strike](../fielding/at-bat.webp) · [Four frames](../fielding/at-bat.jpg)
 
 Start the meter with Space or A. Use the same button in white for

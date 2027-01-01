@@ -3390,3 +3390,22 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   Controller pulses follow the last active device and reduced camera
   shake disables them. The fixed-rate fixture checks input, release,
   pitch memory and tracked contact. It cannot measure hardware latency.
+
+## 2027-01-01 - Stride and contact
+
+- The capture still has a raised heel at the approach cut. Play the
+  first quarter of the captured turn with the pitch. Bridge the frame
+  between release and flight, stay set through the late-input window
+  and blend a take back to idle over 300 ms. Early swings use the
+  current stride pose. Keep the authored contact key and a minimum
+  of 60 ms of visible swing before impact. Input grading, reach and
+  exit speed are unchanged.
+- Drive the hips down through the knees while loading. Use the style's
+  opening angle and width, shorten the stride to the rig's reach, hold
+  the front sole flat and lift the back heel around a fixed toe. Ease
+  the pelvis correction out by contact to preserve aim. Replay samples
+  include the batting phase and recovery.
+- The hands spread during the finish. Reserve the split grip for bunts
+  so the bat cannot flip as the top hand crosses the bottom wrist.
+  Let the compact swing finish with two hands. The other captures
+  ease onto the lead wrist. [Compare the two swings](fielding/swing.jpg).

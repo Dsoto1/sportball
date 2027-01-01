@@ -135,6 +135,14 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Swing and stride** · [Both angles](docs/fielding/swing.webp) · [Before and after](docs/fielding/swing.jpg).
+  Start at `8b78be3`. MatchView drives the stride with the pitch.
+  ActorView keeps a single clock across the captured clips. FootPlant
+  anchors both cleats and BatGrip handles the top hand coming off.
+  Test all six styles on both sides with `tests/check_player_rig.gd`,
+  then run the [duel](docs/web/README.md#pitching-and-batting). Check
+  feel with a real controller, especially early swings and takes.
+
 - **Pitching and batting** · [Duel](docs/fielding/at-bat.webp) · [Stills](docs/fielding/at-bat.jpg).
   Start at `be0bcf0`. The second tap is command or power. PitchDuel
   remembers only the previous pitch in the matchup. Tracking and
