@@ -523,6 +523,7 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.cocked = cocked
 	_grip_ik.follow_elbows = BaseballMoves.has_mocap()
 	_grip_ik.from_hands = BaseballMoves.has_mocap()
+	_grip_ik.phase = _plant.batting if _pose in [Pose.APPROACH, Pose.SWING] else -1.0
 	_grip_ik.ready_weight = _ready_grip
 	var free := _ready_grip * (1.0 - cocked)
 	var beat := Posture.beat(personality, _phase()) - 0.5

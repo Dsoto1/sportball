@@ -48,6 +48,8 @@ var follow_elbows := false
 ## the drive through contact, then return control to the capture.
 var from_hands := false
 var ready_weight := 0.0
+## Same clock as the shoulder turn. Contact is at 1 + CONTACT_AT.
+var phase := -1.0
 var waggle := 0.0
 var hand_lift := 0.0
 ## Carried, not swung (stepping out, walking up): the top hand holds the
@@ -59,6 +61,7 @@ const SPREAD_HANDS := 0.18
 ## Carrying, hands closer than this (m) both hold it (the capture brings
 ## them together on the handle); farther apart, the top hand alone.
 const CARRY_BOTH := 0.12
+const CONTACT_PHASE := 1.0 + BattingStyles.CONTACT_AT
 ## Where the handle crosses the palm, in the hand bone's frame (fingers
 ## along +Y, the index side +Z for the right hand): the base of the
 ## fingers, a little out from the palm.
@@ -144,19 +147,17 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		bottom = mid - d * d.dot(mid - bottom)
 	d = d.normalized()
 	var xf := sk.global_transform
-	if ready_weight > 0.0 and not solo and not carry:
-		# The idle capture spreads the fists like a bunt. Stack them beside
-		# the rear shoulder, then hand back to the capture before the swing.
-		var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
-		var ready := waiting_grip(neck, xf.basis, bottom, d)
-		set_up = ready_weight
-		follow_elbows = false
-		_grip(sk, bottom_side, ready[0], ready[2])
-		_grip(sk, top_side, ready[1], ready[2])
-		_place_bat(xf, ready[0], ready[2])
-		return
 	if not (solo and carry):
 		var spread := d.dot(top - bottom)
+		if ready_weight > 0.0 and not solo and not carry:
+			# Hand the stack back to the captured grip continuously,
+			# including the spacing between the two palms.
+			var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
+			var ready := waiting_grip(neck, xf.basis, bottom, d)
+			set_up = ready_weight
+			bottom = ready[0]
+			d = ready[2]
+			spread = lerpf(spread, ready[1].distance_to(bottom), smoothstep(0.0, 0.18, ready_weight))
 		if anchor_weight > 0.0:
 			# Move both grips along a single continuous arc.
 			var w := anchor_weight * (1.0 - release)
@@ -164,6 +165,8 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 			d = (Quaternion().slerp(Quaternion(d, target), w) * d).normalized()
 			bottom = bottom.lerp(xf.affine_inverse() * anchor, w)
 			spread = lerpf(spread, gap / (xf.basis * d).length(), w)
+		if not solo and phase > 0.0:
+			bottom += _guide_hands(sk, top_side, bottom + d * spread)
 		_reach(sk, bottom_side, bottom, d)
 		if not solo:
 			_reach(sk, top_side, bottom + d * spread, d, release)
@@ -368,6 +371,45 @@ func _wrap(sk: Skeleton3D, bone_name: String, child_name: String, on_axis: Vecto
 	sk.set_bone_pose_rotation(b, (rest * best).get_rotation_quaternion())
 
 
+func _chest_frame(sk: Skeleton3D) -> Basis:
+	# The chest's own frame (it turns through the swing): side, up, front.
+	var spine := sk.get_bone_global_pose(sk.find_bone("spine_01")).origin
+	var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
+	var across := (sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin - sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin).normalized()
+	var up := (neck - spine).normalized()
+	var front := across.cross(up).normalized()
+	return Basis(across, up, front)
+
+
+# A rear elbow drops to the side seam as the torso turns. Bring
+# both hands around that elbow before committing to the ball.
+func _guide_hands(sk: Skeleton3D, side: String, top: Vector3) -> Vector3:
+	var weight := smoothstep(0.97, 1.08, phase) * (1.0 - smoothstep(CONTACT_PHASE - 0.045, CONTACT_PHASE, phase))
+	var finish := smoothstep(0.03, 0.20, phase - CONTACT_PHASE) * (1.0 - release)
+	if weight <= 0.0 and finish <= 0.0:
+		return Vector3.ZERO
+	var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + side)).origin
+	var radius := sk.get_bone_pose(sk.find_bone("hand_" + side)).origin.length() + PALM.y * 0.90
+	if finish > 0.0:
+		# Ease into extension with a little bend left. A straight arm can
+		# flip the elbow as the bat starts to wrap around the shoulder.
+		var length := sk.get_bone_pose(sk.find_bone("lowerarm_" + side)).origin.length() + radius
+		var delta := top - shoulder
+		var excess := maxf(0.0, delta.length() - length * 0.88)
+		var room := length * 0.09
+		return delta.normalized() * (room * tanh(excess / room) - excess) * finish
+	var chest := _chest_frame(sk)
+	var out := chest.x if lefty else -chest.x
+	var up := chest.y.slide(out).normalized()
+	# Let the rear elbow come forward for pitches across the plate.
+	var turn := smoothstep(0.955, 1.135, phase)
+	var extend := smoothstep(0.09, 0.28, (shoulder - top).dot(out))
+	var pocket := shoulder + out * 0.12 - up * 0.24 + chest.z * (lerpf(0.12, -0.052, turn) + 0.115 * extend)
+	var lead := smoothstep(0.95, 1.078, phase) * (1.0 - smoothstep(1.078, 1.18, phase))
+	var arm := top - pocket - up * 0.122 * lead
+	return (pocket + arm.normalized() * radius - top).limit_length(0.170) * weight
+
+
 ## Solve to the palm instead of forcing the wrist to an absolute turn
 ## after the arm has reached. The forearm and hand are a single lever
 ## with a small, bounded bend. Axial roll belongs to the forearm.
@@ -381,12 +423,10 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: f
 	var s := gu.origin
 	var a := s.distance_to(gl.origin)
 	var b := gl.origin.distance_to(gh.origin)
-	# The chest's own frame (it turns through the swing): side, up, front.
-	var spine := sk.get_bone_global_pose(sk.find_bone("spine_01")).origin
-	var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
-	var across := (sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin - sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin).normalized()
-	var up := (neck - spine).normalized()
-	var front := across.cross(up).normalized()
+	var chest := _chest_frame(sk)
+	var across := chest.x
+	var up := chest.y
+	var front := chest.z
 	var out := across * (1.0 if side == "l" else -1.0)
 	var rear := side == ("l" if lefty else "r")
 	# In the swing: the back elbow tucks down at his side (the "L"), the
@@ -407,7 +447,7 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: f
 		# Using the new target here can put it on the opposite side.
 		var line := (gh.origin - s).normalized()
 		var off := (gl.origin - s).slide(line)
-		var weight := smoothstep(0.0, 0.13, off.length()) * 0.23
+		var weight := smoothstep(0.0, 0.13, off.length()) * 0.23 * (1.0 - ready_weight)
 		pole = pole.normalized().lerp(off.normalized(), weight)
 	var index_side := signf(sk.get_bone_rest(sk.find_bone("index_01_" + side)).origin.z)
 	var palm_side := signf(sk.get_bone_rest(sk.find_bone("thumb_01_" + side)).origin.x)
@@ -421,6 +461,14 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: f
 	# elbows around the torso when the barrel comes through.
 	var steer := lerpf(0.70, 0.24 if rear else 0.52, slot)
 	pole = pole.normalized() + d.slide(reach) * d.dot(reach) * steer
+	if rear and phase > 0.0:
+		var through := smoothstep(0.985, 1.09, phase) * (1.0 - smoothstep(1.12, 1.275, phase))
+		# Turn with the ribs, then let the arm come across the body.
+		var down := -up.slide(out).normalized()
+		var guide := out * 0.49 + down
+		pole = pole.lerp(guide, through)
+		var finish := smoothstep(0.005, 0.185, phase - CONTACT_PHASE)
+		pole = pole.lerp(down - out * 0.15 + front * 0.45, finish)
 	var guess := PoseBaker.bend(s, target, a, b + palm.length(), pole)
 	var initial := (target - guess).normalized()
 	var dev := clampf(initial.angle_to(target_z) - PI * 0.5, -deg_to_rad(WRIST_DEVIATION), deg_to_rad(WRIST_DEVIATION))

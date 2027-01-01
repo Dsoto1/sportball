@@ -5,6 +5,7 @@ var _worst_bend := 0.0
 var _worst_side := 0.0
 var _worst_grip := 0.0
 var _samples := 0
+var _max_retreat := 0.0
 var _min_drive := 180.0
 var _min_contact := 180.0
 var _min_inside := 180.0
@@ -38,9 +39,10 @@ func _check() -> void:
 		[_samples, _worst_bend, _worst_side, _worst_grip * 1000.0])
 	print("Minimum elbow angles in degrees, drive %.1f, contact %.1f, inside slap swing %.1f" %
 		[_min_drive, _min_contact, _min_inside])
+	print("Maximum rearward elbow travel during drive %.1f cm" % (_max_retreat * 100.0))
 	var grips := _worst_bend < 50.0 and _worst_side < 32.5 and _worst_grip < 0.015
 	var elbows := _min_drive > 37.0 and _min_contact > 58.0 and _min_inside > 50.0 and _min_inside < 180.0
-	quit(0 if _samples == 6048 and grips and elbows else 1)
+	quit(0 if _samples == 6048 and grips and elbows and _max_retreat < 0.10 else 1)
 
 
 func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> void:
@@ -51,6 +53,7 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 	var choke := float(BattingStyles.BAT[actor.style]["choke"])
 	var front := "r" if side < 0 else "l"
 	var sk := actor._skeleton
+	var forward_peak := -INF
 	actor.track_pitch(BattingStyles.read_pitch(aim, side < 0), ball)
 	for i in range(-11, 31):
 		var u := maxf(0, i / 10.0)
@@ -84,6 +87,17 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 					_min_contact = minf(_min_contact, angle)
 				if actor.style == &"slap" and arm != front and is_equal_approx(aim.x * side, -0.235):
 					_min_inside = minf(_min_inside, angle)
+			# During the turn the elbow can reach toward an outside pitch,
+			# but it shouldn't slide back past the rotating shoulder.
+			if arm != front and i >= 2 and i <= 10:
+				var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + arm)).origin
+				var other := sk.get_bone_global_pose(sk.find_bone("upperarm_" + front)).origin
+				var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin
+				var spine := sk.get_bone_global_pose(sk.find_bone("spine_01")).origin
+				var forward := ((other - shoulder) * side).cross(neck - spine).normalized()
+				var depth := (elbow - shoulder).dot(forward)
+				forward_peak = maxf(forward_peak, depth)
+				_max_retreat = maxf(_max_retreat, forward_peak - depth)
 			var bend := rad_to_deg(g.basis.y.angle_to(g.origin - elbow))
 			var f := sk.get_bone_rest(hand).basis.orthonormalized().inverse() * Basis(sk.get_bone_pose_rotation(hand)).y
 			_worst_side = maxf(_worst_side, absf(rad_to_deg(atan2(f.z, f.y))))
