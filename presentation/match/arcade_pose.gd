@@ -52,12 +52,23 @@ static func read_pitch(role: int, phase: float, windup: float) -> Vector4:
 			ready * (0.12 + 0.19 * tap)) * release
 
 
+## Retime the captured reaction within the existing dead-ball interval.
+## Spark turns out quickly, Power holds the look, Flair lingers on the
+## follow-through. The derivative stays positive for every role.
+static func strike_time(role: int, seconds: float) -> float:
+	var t := clampf(seconds / BaseballMoves.STRIKE_TIME, 0.0, 1.0)
+	var shift: float = [0.0, 0.36, -0.32, 0.12][role] * sin(PI * t) / PI
+	if role == PlayerIdentity.FLAIR:
+		shift += 0.36 * sin(TAU * t) / TAU
+	return (t + shift) * BaseballMoves.STRIKE_TO
+
+
 static func called_strike(role: int, seconds: float, side: float) -> Vector4:
 	var recoil := _pulse(seconds, 0.0, 0.19, 0.54)
-	var look := _pulse(seconds, 0.30, 0.64, 1.35)
+	var look := _pulse(seconds, 1.05, 1.63, 2.46)
 	match role:
 		PlayerIdentity.SPARK:
-			return Vector4(-0.10 * recoil, 0.10 * look, 0.21 * sin(seconds * 16.0) * look, 0.0)
+			return Vector4(-0.10 * recoil, 0.10 * look, 0.21 * sin(seconds * 12.0) * look, 0.0)
 		PlayerIdentity.POWER:
 			return Vector4(0.10 * look, 0.25 * look, 0.0, 0.0)
 		PlayerIdentity.FLAIR:

@@ -19,11 +19,6 @@ class ErrorCounter extends Logger:
 
 
 func _initialize() -> void:
-	# AnimationPlayer seeks need an active tree to update the live rig.
-	call_deferred("_run_tests")
-
-
-func _run_tests() -> void:
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():

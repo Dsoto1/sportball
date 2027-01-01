@@ -12,7 +12,7 @@ for the original vertical slice.
 
 ![Roxy Vandermeer at bat at sunset in the Halo Dome](docs/fielding/roster-plate.jpg)
 
-[Cut and push-off](docs/fielding/footwork.webp) · [Cleat comparison](docs/fielding/cleat-comparison.jpg) · [Field, run and throw](docs/fielding/athletes.webp) · [Body comparison](docs/fielding/body-comparison.jpg) · [All 18 clubs](docs/fielding/roster.jpg) · [Haircuts](docs/fielding/hairstyles.jpg) · [Close-ups](docs/fielding/roster-close.jpg) · [In motion](docs/fielding/roster-motion.jpg) · [At the wall](docs/fielding/roster-wall.jpg)
+[Between pitches](docs/fielding/between-pitches.webp) · [Four strike reactions](docs/fielding/strike-reactions.webp) · [Pitcher comparison](docs/fielding/set-comparison.jpg) · [Cut and push-off](docs/fielding/footwork.webp) · [Cleat comparison](docs/fielding/cleat-comparison.jpg) · [Field, run and throw](docs/fielding/athletes.webp) · [Body comparison](docs/fielding/body-comparison.jpg) · [All 18 clubs](docs/fielding/roster.jpg) · [Haircuts](docs/fielding/hairstyles.jpg) · [Close-ups](docs/fielding/roster-close.jpg) · [In motion](docs/fielding/roster-motion.jpg) · [At the wall](docs/fielding/roster-wall.jpg)
 
 Look for the hitter’s cap portrait beside the jersey number. Bring up
 [scouting](docs/fielding/roster-scout.jpg) for a larger view. Wren Calloway

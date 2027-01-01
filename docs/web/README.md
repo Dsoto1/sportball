@@ -15,8 +15,8 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 [Neck and collar comparison](../fielding/neck-comparison.jpg) with the
 previous build on top and the revised fit below.
 
-The local export after the footwork pass measured **9,875,564 bytes**
-for the game pack and **49,834,240 bytes** total. The near body has
+The local export after adding player routines measured **9,881,004 bytes**
+for the game pack and **49,839,680 bytes** total. The near body has
 6,412 vertices and 10,890 triangles. The compact body has 1,730 vertices
 and 2,721 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.
@@ -31,6 +31,26 @@ godot --headless -s res://tools/bake_web_actors.gd
 godot --fixed-fps 60 --resolution 480x480 -s res://tools/club_portraits.gd -- /tmp/cuts.png --web-playtest --hair
 ```
 
+[Between pitches](../fielding/between-pitches.webp) shows the defender
+reading the delivery, the hitter rocking the bat and the pitcher taking
+the sign. [Compare the set](../fielding/set-comparison.jpg) with the
+previous build on top and the revised pose below.
+
+```sh
+godot --fixed-fps 30 --resolution 1200x480 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/set" --web-playtest --rhythm
+ffmpeg -framerate 30 -i build/set/%03d.png -c:v libwebp_anim -quality 84 -loop 0 build/set.webp
+```
+
+[Four hitters on the same called strike](../fielding/strike-reactions.webp).
+Left to right, Brightwater is the Technician, Calloway the Sparkplug,
+Vandermeer the Enforcer and Who the Showman. Watch the difference in
+timing as each hitter steps out and returns to the box.
+
+```sh
+godot --fixed-fps 30 --resolution 1536x368 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/strike" --web-playtest --reactions
+ffmpeg -framerate 30 -i build/strike/%03d.png -c:v libwebp_anim -quality 84 -loop 0 build/strike.webp
+```
+
 Capture the fielding loop after the same bake. This studio view samples
 the actual player animations at fixed intervals. The throw is slowed
 down to show the elbow lead, release and mitt clearance.
@@ -41,7 +61,7 @@ ffmpeg -framerate 24 -i build/motion/%03d.png -c:v libwebp_anim -quality 82 -loo
 ```
 
 For the tracking shot, compare each footfall with the stationary tick
-marks. Both clips play at 80% speed for inspection.
+marks. The fielding and cut clips play at 80% speed for inspection.
 
 ```sh
 godot --fixed-fps 30 --resolution 768x512 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/cut" --web-playtest --cut

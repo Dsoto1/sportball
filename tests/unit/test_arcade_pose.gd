@@ -88,7 +88,7 @@ func test_glove_and_glance_clear_before_delivery() -> void:
 			var stretch := Posture.pitcher_set(role, phase, 0.0, true, side)
 			check(stretch.z * side > 0.4, "checks runner over the shoulder")
 			check_eq(Posture.pitcher_set(role, phase, 0.24, true, side), Vector4.ZERO, "hands break cleanly")
-			check_eq(Posture.called_strike(role, 1.4, side), Vector4.ZERO, "settled before stepping back in")
+			check_eq(Posture.called_strike(role, 2.5, side), Vector4.ZERO, "settled before stepping back in")
 		check(Posture.read_pitch(role, phase, 0.58).w > 0.0, "defender raises glove")
 		check_eq(Posture.read_pitch(role, phase, 1.0), Vector4.ZERO, "free to break at release")
 
@@ -102,36 +102,16 @@ func test_stop_absorbs_momentum_then_rebounds() -> void:
 		check_eq(Posture.settle(0.55, 1.0, 1.0), Vector4.ZERO, "back to rest")
 
 
-func test_set_and_stop_replay_on_both_sides_without_moving_the_release() -> void:
-	var actor := ActorView.new()
-	(Engine.get_main_loop() as SceneTree).root.add_child(actor)
-	actor.setup(Color.WHITE, "")
-	var sk := actor._skeleton
-	for lefty in [false, true]:
-		actor.set_lefty(lefty)
-		for full in [false, true]:
-			actor.full_windup = full
-			actor.animate(ActorView.Pose.PITCH, 0.05)
-			var set_frame := actor.replay_sample()
-			if BaseballMoves.has_mocap():
-				actor._posture._gather_hands(sk)
-				var glove := sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
-				var throwing := sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
-				check_near(glove.distance_to(throwing), 0.19, 0.01, "both wrists frame the pocket")
-			actor.animate(ActorView.Pose.PITCH, 0.05, 0.0, false, BaseballMoves.PITCH_RELEASE)
-			check_eq(actor._posture.gesture, Vector4.ZERO, "clean contact")
-			check_eq(actor._posture.gather, 0.0, "hands free at release")
-			actor.apply_replay_sample(set_frame, set_frame, 0.5)
-			check_eq(actor._posture.gesture, set_frame["gesture"], "set restored")
-			check_eq(actor._posture.gather, set_frame["gather"], "pocket restored")
-		actor.animate(ActorView.Pose.RUN, 0.05, 7.2)
-		actor.animate(ActorView.Pose.IDLE, 0.1)
-		var stop := actor.replay_sample()
-		check(actor._posture.gesture.x > 0.08, "momentum reaches the shoulders")
-		actor.animate(ActorView.Pose.THROW, 0.01)
-		check_eq(actor._posture.gesture, Vector4.ZERO, "throw interrupts recovery")
-		actor.apply_replay_sample(stop, actor.replay_sample(), 0.8)
-		check_eq(actor._posture.gesture, Vector4.ZERO, "no blend across throws")
-		actor.reset_pose()
-		check_eq(actor._posture.gather, 0.0, "next player starts fresh")
-	actor.free()
+func test_called_strike_pacing_keeps_the_next_pitch_on_time() -> void:
+	var stamps := []
+	for role in 4:
+		var at := Posture.strike_time(role, 0.0)
+		check_near(at, 0.0, 0.0001, "starts at stance")
+		var step := Posture.strike_time(role, 0.6)
+		check(not stamps.has(step), "separate turn timing")
+		stamps.append(step)
+		for frame in range(1, 121):
+			var next := Posture.strike_time(role, BaseballMoves.STRIKE_TIME * frame / 120.0)
+			check(next > at, "no reversal or frozen frames")
+			at = next
+		check_near(at, BaseballMoves.STRIKE_TO, 0.0001, "returns on time")

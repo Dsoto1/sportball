@@ -6,6 +6,13 @@ extends SceneTree
 ## Add --cut for a tracking shot of a fielder changing direction.
 ## Use --rhythm for a defender, a hitter and a pitcher between pitches.
 
+## Use --reactions for the four roles on the same called strike.
+const HITTERS := [
+	["gearheads", "rwg_brightwater", false, 32],
+	["gearheads", "rwg_calloway", false, -32],
+	["glitterati", "nhg_vandermeer", false, 32],
+	["glitterati", "nhg_who", false, -32],
+]
 const PLAYERS := [
 	["gearheads", "rwg_calloway", true, -17, ActorView.Pose.IDLE],
 	["glitterati", "nhg_vandermeer", false, 42, ActorView.Pose.RUN],
@@ -15,8 +22,9 @@ const FRAMES := 60
 var actors: Array[ActorView] = []
 var frame := -8 # settle animation blends before capturing
 var output: String
-var rhythm := OS.get_cmdline_user_args().has("--rhythm")
-var cut := OS.get_cmdline_user_args().has("--cut")
+var reactions := OS.get_cmdline_user_args().has("--reactions")
+var rhythm := not reactions and OS.get_cmdline_user_args().has("--rhythm")
+var cut := not (rhythm or reactions) and OS.get_cmdline_user_args().has("--cut")
 var camera := Camera3D.new()
 var path := PackedVector3Array()
 
@@ -48,13 +56,14 @@ func _initialize() -> void:
 	root.add_child(camera)
 	camera.look_at_from_position(Vector3(0, 1.84, 6), Vector3(0, 0.99, 0))
 	camera.make_current()
-	if rhythm:
+	if rhythm or reactions:
 		camera.size = 2.70
 		camera.look_at_from_position(Vector3(0, 1.68, 6), Vector3(0, 1.13, 0))
 	elif cut:
 		_build_lane()
-	for i in (1 if cut else PLAYERS.size()):
-		var view: Array = PLAYERS[i]
+	var lineup := HITTERS if reactions else PLAYERS
+	for i in (1 if cut else lineup.size()):
+		var view: Array = lineup[i]
 		var actor := ActorView.new()
 		root.add_child(actor)
 		actors.append(actor)
@@ -67,8 +76,11 @@ func _initialize() -> void:
 		actor.personality = PlayerIdentity.role(player)
 		actor.set_player(player.id, player.number, player.body)
 		actor.set_glove_visible(view[2])
-		actor.set_lefty(false)
-		if rhythm:
+		actor.set_lefty(reactions and player.bats_left())
+		if reactions:
+			actor.position.x = (i - 1.5) * 2.75
+			actor.carry_bat(true)
+		elif rhythm:
 			actor.position.x = (i - 1) * 2.16
 			if i == 1:
 				actor.carry_bat(true)
@@ -152,6 +164,18 @@ func _between_pitches(actor: ActorView, i: int, t: float) -> void:
 	actor._player.advance(DT)
 
 
+func _strike(actor: ActorView) -> void:
+	const DT := 1.0 / 30.0
+	const CALL := 63
+	if frame < CALL:
+		actor.animate(ActorView.Pose.BAT_STANCE, DT)
+		actor.grip_bat(actor._carried_bat)
+	else:
+		actor.animate(ActorView.Pose.TAKE_STRIKE, DT, 0.0, false, (frame - CALL) * DT)
+		actor.carry_bat(true)
+	actor._player.advance(DT)
+
+
 func _process(_delta: float) -> bool:
 	if frame > 0:
 		var shot := root.get_texture().get_image()
@@ -159,13 +183,16 @@ func _process(_delta: float) -> bool:
 		if shot.save_png(output.path_join("%03d.png" % (frame - 1))) != OK:
 			quit(1)
 			return true
-	var length := 108 if rhythm else FRAMES
+	var length := 174 if reactions else (108 if rhythm else FRAMES)
 	if frame == length:
 		quit()
 		return true
 	var t := maxf(0.0, float(frame) / FRAMES)
 	for i in actors.size():
 		var actor := actors[i]
+		if reactions:
+			_strike(actor)
+			continue
 		if rhythm:
 			_between_pitches(actor, i, float(frame) / length)
 			continue

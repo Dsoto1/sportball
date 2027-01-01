@@ -3325,3 +3325,26 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   The [web cleats](fielding/cleat-comparison.jpg) keep one surface
   per shoe and add a shaped heel, sole edge and eight studs.
   Desktop retains its original footwear mesh.
+
+## 2027-01-01 - Routines between pitches and recovery
+
+- [Between pitches](fielding/between-pitches.webp) uses the existing
+  Technician, Sparkplug, Enforcer and Showman roles. The bat, wrists
+  and shoulders follow one rhythm with a short delay between them.
+  The hitter's role also determines the reaction to a called strike.
+  The presentation clock and player ID set the phase without consuming
+  a random draw from the simulation.
+- Build the [pitcher's glove position](fielding/set-comparison.jpg)
+  from the shoulder line. The chest faces across the rubber, so folding
+  both arms toward home separated the hands. Blend into the delivery
+  before the hands break. Check runners only from the stretch.
+- On a hard stop, momentum carries the chest forward and the hands up.
+  A new action can interrupt recovery immediately. Replay stores the
+  gesture and the arm blend, interpolating within each pose. Zero them
+  at reset so a recycled actor starts clean.
+- [Four reactions](fielding/strike-reactions.webp) use the same captured
+  step. Change the playback rate within the existing interval, leaving
+  the beginning and end fixed. A quicker turn buys a longer reset.
+- Run the live rig check in a separate SceneTree so AnimationPlayer can
+  apply seeks. Deferring the input tests by one frame changes tap sampling.
+  The rig check covers both pitching hands, recovery and replay.

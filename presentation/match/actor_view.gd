@@ -849,13 +849,16 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			# Planted through the stride; the kick leg (well up) stays free.
 			_plant.pin = progress > 0.05
 		Pose.TAKE_STRIKE:
-			_posture.gesture = Posture.called_strike(personality, progress, -1.0 if _lefty else 1.0)
-			# Reacting to a called strike; `progress` is the seconds since
-			# the call (the actor may be new since: catch up).
+			# Use the clip clock for the glance so it follows the step out.
+			# Keep the crossfade playing. Correct for late entry or a seek.
+			var at := Posture.strike_time(personality, progress)
+			var next := Posture.strike_time(personality, progress + delta)
+			_posture.gesture = Posture.called_strike(personality, at / BaseballMoves.STRIKE_SPEED, -1.0 if _lefty else 1.0)
 			var react := BaseballMoves.clip("Bat_Strike", _lefty)
-			if fresh or _clip != react:
-				_play(react, BaseballMoves.STRIKE_SPEED, BLEND, true)
-				_player.seek(progress * BaseballMoves.STRIKE_SPEED, true)
+			var entering := fresh or _clip != react
+			_play(react, (next - at) / maxf(0.0001, delta), BLEND, entering)
+			if entering or absf(_player.current_animation_position - at) > 0.045:
+				_player.seek(at, true)
 		Pose.UMP_CALL:
 			if fresh:
 				_play(BaseballMoves.clip("Ump_Call"), UMP_CALL_SPEED, BLEND, true)
