@@ -42,9 +42,7 @@ var anchor_weight := 0.0
 ##   swing: back elbow drops and tucks to his side, the "L" (Fig. 4-38).
 var set_up := 0.0
 var cocked := 0.0
-## The arms are motion capture: each elbow bends the way the animation
-## already bends it (the wrist only moves onto the handle), so it can't
-## flip or fold into the body.
+## Use the captured elbow as a guide alongside the chest-relative pole.
 var follow_elbows := false
 ## Start from the captured grip. Anchor and direction take over for
 ## the drive through contact, then return control to the capture.
@@ -77,18 +75,12 @@ const WRAP := 0.03
 ## How far each finger joint may bend (degrees).
 const MAX_BEND := [95.0, 110.0, 90.0]
 ## Wrist extension: the hand bent back from the forearm line (degrees).
-const EXTENSION := 28.0
+const EXTENSION := 18.0
 const FINGERS := ["index", "middle", "ring", "pinky"]
-## How far a wrist bends from its rest line, degrees: toward the thumb or
-## pinky side (deviation; a real wrist goes about 20-35) and toward the palm
-## or back of the hand (flexion, about 70). The captures bend the wrists
-## 60-67 deg sideways at contact (to 90 in the finish), which snaps the
-## hand off the forearm; past these the hand is brought back toward the
-## forearm (its roll left alone).
+## Limit the capture before deriving the barrel, including the free hand
+## after release. A hand on the handle uses EXTENSION throughout the reach.
 const WRIST_DEVIATION := 32.0
-const WRIST_FLEXION := 70.0
-## How much of the hand's roll about the forearm the forearm takes.
-const FOREARM_ROLL := 0.8
+const WRIST_FLEXION := 48.0
 
 
 func _process_modification_with_delta(_delta: float) -> void:
@@ -163,44 +155,20 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		_grip(sk, top_side, ready[1], ready[2])
 		_place_bat(xf, ready[0], ready[2])
 		return
-	if anchor_weight > 0.0 and not solo:
-		# Move both grips along a single continuous arc. Solve in the
-		# current pose, after the knees, waist and shoulders have moved.
-		var w := anchor_weight * (1.0 - release)
-		var target := (xf.basis.inverse() * direction).normalized()
-		var captured_gap := d.dot(top - bottom)
-		var q := Quaternion().slerp(Quaternion(d, target), w)
-		d = (q * d).normalized()
-		bottom = bottom.lerp(xf.affine_inverse() * anchor, w)
-		for side: String in [bottom_side, top_side]:
-			var hand := sk.find_bone("hand_" + side)
-			var g := sk.get_bone_global_pose(hand)
-			var palm := _grip_point(sk, side)
-			var along := 0.0 if side == bottom_side else captured_gap
-			var grip := 0.0 if side == bottom_side else gap / (xf.basis * d).length()
-			var goal := bottom + d * lerpf(along, grip, w)
-			_reach(sk, side, goal + q * (g.origin - palm))
-			var parent_g := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side))
-			sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * (Basis(q) * g.basis)).get_rotation_quaternion())
-	# Onto the bat: the captured fists sit side by side, a few cm either
-	# side of it; each wrist moves just that far (the arm reaches, its
-	# elbow on the captured side) and the hand keeps its captured turn.
-	if not solo:
-		for side: String in [bottom_side, top_side]:
-			var hand := sk.find_bone("hand_" + side)
-			var at := _grip_point(sk, side)
-			var off := (at - bottom) - d * d.dot(at - bottom)
-			if side == top_side:
-				off *= 1.0 - release
-			if off.length() < 0.002:
-				continue
-			var hand_g := sk.get_bone_global_pose(hand).basis
-			_reach(sk, side, sk.get_bone_global_pose(hand).origin - off)
-			var parent_g := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side))
-			sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * hand_g).get_rotation_quaternion())
-	# A fully extended lead arm sets the reach limit on the way out.
-	# Keep the knob with the palm as control passes back to the clip.
-	if anchor_weight > 0.0:
+	if not (solo and carry):
+		var spread := d.dot(top - bottom)
+		if anchor_weight > 0.0:
+			# Move both grips along a single continuous arc.
+			var w := anchor_weight * (1.0 - release)
+			var target := (xf.basis.inverse() * direction).normalized()
+			d = (Quaternion().slerp(Quaternion(d, target), w) * d).normalized()
+			bottom = bottom.lerp(xf.affine_inverse() * anchor, w)
+			spread = lerpf(spread, gap / (xf.basis * d).length(), w)
+		_reach(sk, bottom_side, bottom, d)
+		if not solo:
+			_reach(sk, top_side, bottom + d * spread, d, release)
+		# Keep the knob with the lead hand through extension, while
+		# preserving the contact point when the barrel reaches the ball.
 		bottom = bottom.lerp(_grip_point(sk, bottom_side), 1.0 - smoothstep(0.83, 1.0, anchor_weight))
 	if OS.has_environment("GRIP_PROBE"):
 		var gb := _grip_point(sk, bottom_side)
@@ -357,39 +325,7 @@ func _grip_point(sk: Skeleton3D, side: String) -> Vector3:
 ## across it, carrying on from the forearm), reaches the arm so the palm
 ## lands there, then sets the hand and curls the fingers.
 func _grip(sk: Skeleton3D, side: String, on_axis: Vector3, d: Vector3) -> void:
-	var hand := sk.find_bone("hand_" + side)
-	var lower := sk.find_bone("lowerarm_" + side)
-	# This hand's own sides (the skeleton mirrors left and right).
-	var index_side := signf(sk.get_bone_rest(sk.find_bone("index_01_" + side)).origin.z)
-	var palm_side := signf(sk.get_bone_rest(sk.find_bone("thumb_01_" + side)).origin.x)
-	var forearm := (sk.get_bone_global_pose(hand).origin - sk.get_bone_global_pose(lower).origin).normalized()
-	var y := (forearm - d * forearm.dot(d))
-	if y.length() < 0.01:
-		y = d.cross(Vector3.UP)
-	y = y.normalized()
-	var z := d * index_side
-	var x := y.cross(z).normalized()
-	# Cock the wrist back: the fingers tip away from the palm side, about
-	# the handle's own line (so the hand stays square to the bat).
-	var palm_normal := x * palm_side
-	var e := deg_to_rad(EXTENSION)
-	y = (y * cos(e) - palm_normal * sin(e)).normalized()
-	x = y.cross(z).normalized()
-	var basis := Basis(x, y, z).orthonormalized()
-	var palm := basis * (PALM + Vector3(PALM_DEPTH * palm_side, 0.0, 0.0))
-	_reach(sk, side, on_axis - palm)
-	var parent_g := sk.get_bone_global_pose(lower)
-	# The hand's roll about the forearm goes mostly to the forearm itself
-	# (turning about its own length, so the wrist stays put): this rig has
-	# no twist bones, so a whole roll at the wrist wrings its skin.
-	var local := (parent_g.basis.inverse() * basis).get_rotation_quaternion()
-	var axis := sk.get_bone_rest(hand).origin.normalized()
-	var twist := _twist(local, axis)
-	var roll := twist.get_angle() * signf(Vector3(twist.x, twist.y, twist.z).dot(axis))
-	var lower_rot := sk.get_bone_pose_rotation(lower) * Quaternion(axis, wrapf(roll, -PI, PI) * FOREARM_ROLL)
-	sk.set_bone_pose_rotation(lower, lower_rot.normalized())
-	parent_g = sk.get_bone_global_pose(lower)
-	sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * basis).get_rotation_quaternion())
+	_reach(sk, side, on_axis, d)
 	# Fingers and thumb wrap the handle: each joint bends until the next
 	# knuckle sits on the handle's surface (handle plus finger thickness
 	# from its axis), so the hand closes round it at any bat angle.
@@ -400,16 +336,6 @@ func _grip(sk: Skeleton3D, side: String, on_axis: Vector3, d: Vector3) -> void:
 	# keeps the bend that wraps it best (over the fingers, round the handle).
 	for j in 3:
 		_wrap(sk, "thumb_%02d_%s" % [j + 1, side], "thumb_%02d%s_%s" % [j + 2, "_leaf" if j == 2 else "", side], on_axis, d, Vector3.ZERO, -80.0, 80.0, 1.2)
-
-
-## The part of rotation q that turns about `axis` (swing-twist split).
-static func _twist(q: Quaternion, axis: Vector3) -> Quaternion:
-	var v := Vector3(q.x, q.y, q.z)
-	var p := axis * v.dot(axis)
-	var t := Quaternion(p.x, p.y, p.z, q.w)
-	if t.length_squared() < 1e-9:
-		return Quaternion()
-	return t.normalized()
 
 
 ## Bends one joint (about its local `axis`, between lo and hi degrees off
@@ -442,8 +368,10 @@ func _wrap(sk: Skeleton3D, bone_name: String, child_name: String, on_axis: Vecto
 	sk.set_bone_pose_rotation(b, (rest * best).get_rotation_quaternion())
 
 
-## Two-bone IK for one arm: the wrist lands on target, elbow bent down and out.
-func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:
+## Solve to the palm instead of forcing the wrist to an absolute turn
+## after the arm has reached. The forearm and hand are a single lever
+## with a small, bounded bend. Axial roll belongs to the forearm.
+func _reach(sk: Skeleton3D, side: String, target: Vector3, d: Vector3, let_go: float = 0.0) -> void:
 	var upper := sk.find_bone("upperarm_" + side)
 	var lower := sk.find_bone("lowerarm_" + side)
 	var hand := sk.find_bone("hand_" + side)
@@ -459,14 +387,11 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:
 	var across := (sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin - sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin).normalized()
 	var up := (neck - spine).normalized()
 	var front := across.cross(up).normalized()
-	# Front is toward the plate (the rig faces +Z), lefties too.
-	if front.z < 0.0:
-		front = -front
 	var out := across * (1.0 if side == "l" else -1.0)
 	var rear := side == ("l" if lefty else "r")
 	# In the swing: the back elbow tucks down at his side (the "L"), the
 	# front one hangs down and a little out toward the pitcher.
-	var pole := (out * 0.25 - up - front * 0.15) if rear else (out * 0.6 - up - front * 0.2)
+	var pole := (out * 1.2 - up + front * 0.25) if rear else (out * 0.42 - up + front)
 	if set_up > 0.0:
 		var waiting: Vector3
 		if rear:
@@ -475,18 +400,40 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:
 			waiting = -up + front * 0.6 + out * 0.1
 		pole = pole.normalized().slerp(waiting.normalized(), clampf(set_up, 0.0, 1.0))
 	if follow_elbows:
-		# The captured elbow's side of the shoulder-to-wrist line.
-		var line := (target - s).normalized()
-		var off := gl.origin - s
-		off -= line * off.dot(line)
-		if off.length() > 0.01:
-			pole = off.normalized()
-	var elbow := PoseBaker.bend(s, target, a, b, pole, [spine, neck, across, front])
+		# Read the elbow from the original shoulder-to-wrist line.
+		# Using the new target here can put it on the opposite side.
+		var line := (gh.origin - s).normalized()
+		var off := (gl.origin - s).slide(line)
+		var weight := smoothstep(0.0, 0.13, off.length()) * 0.23
+		pole = pole.normalized().lerp(off.normalized(), weight)
+	var index_side := signf(sk.get_bone_rest(sk.find_bone("index_01_" + side)).origin.z)
+	var palm_side := signf(sk.get_bone_rest(sk.find_bone("thumb_01_" + side)).origin.x)
+	var palm := PALM + Vector3(PALM_DEPTH * palm_side, 0, 0)
+	var wrist := sk.get_bone_pose(hand).origin
+	var target_z := d * index_side
+	# Estimate the elbow first. Deviate only as far as the wrist allows
+	# when the handle isn't square to the forearm.
+	var reach := (target - s).normalized()
+	pole = pole.normalized() + d.slide(reach) * d.dot(reach) * 0.70
+	var guess := PoseBaker.bend(s, target, a, b + palm.length(), pole)
+	var initial := (target - guess).normalized()
+	var dev := clampf(initial.angle_to(target_z) - PI * 0.5, -deg_to_rad(WRIST_DEVIATION), deg_to_rad(WRIST_DEVIATION))
+	var bend := Basis(Vector3.RIGHT, dev) * Basis(Vector3.BACK, deg_to_rad(EXTENSION) * palm_side)
+	var held := sk.get_bone_rest(hand).basis.orthonormalized() * bend
+	var lever := wrist + held * palm
+	var elbow := PoseBaker.bend(s, target, a, lever.length(), pole)
 	var parent_g := sk.get_bone_global_pose(sk.get_bone_parent(upper))
 	var new_upper := Basis(Quaternion((gl.origin - s).normalized(), (elbow - s).normalized())) * gu.basis
-	sk.set_bone_pose_rotation(upper, (parent_g.basis.inverse() * new_upper).get_rotation_quaternion())
-	var lower_local := sk.get_bone_pose(lower)
-	var new_lower_t := Transform3D(new_upper, s) * lower_local
-	var along := new_lower_t.basis * sk.get_bone_pose(hand).origin
-	var new_lower := Basis(Quaternion(along.normalized(), (target - new_lower_t.origin).normalized())) * new_lower_t.basis
-	sk.set_bone_pose_rotation(lower, (new_upper.inverse() * new_lower).get_rotation_quaternion())
+	var forearm := (target - elbow).normalized()
+	var aim := Basis(Quaternion((gl.basis * lever).normalized(), forearm)) * gl.basis
+	var across_arm := target_z.slide(forearm)
+	var roll := (aim * held.z).slide(forearm).signed_angle_to(across_arm, forearm)
+	# When the handle lines up with the forearm, retain the captured
+	# roll instead of chasing an ill-defined projection.
+	roll *= smoothstep(0.0, 0.55, across_arm.length())
+	var new_lower := Basis(forearm, roll) * aim
+	var q_upper := (parent_g.basis.inverse() * new_upper).get_rotation_quaternion()
+	var q_lower := (new_upper.inverse() * new_lower).get_rotation_quaternion()
+	sk.set_bone_pose_rotation(upper, q_upper.slerp(sk.get_bone_pose_rotation(upper), let_go))
+	sk.set_bone_pose_rotation(lower, q_lower.slerp(sk.get_bone_pose_rotation(lower), let_go))
+	sk.set_bone_pose_rotation(hand, held.get_rotation_quaternion().slerp(sk.get_bone_pose_rotation(hand), let_go))

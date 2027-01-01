@@ -26,6 +26,7 @@ class RigCheck extends TestCase:
 		var sk := actor._skeleton
 		for lefty in [false, true]:
 			actor.set_lefty(lefty)
+			_check_fielding(actor, lefty)
 			if BaseballMoves.has_mocap():
 				_check_swing(actor, lefty)
 				_check_zone(actor, lefty)
@@ -57,6 +58,69 @@ class RigCheck extends TestCase:
 			actor.reset_pose()
 			check_eq(actor._posture.gather, 0.0, "next player starts fresh")
 		actor.free()
+
+
+	func _check_fielding(actor: ActorView, lefty: bool) -> void:
+		var front := "r" if lefty else "l"
+		var sk := actor._skeleton
+		var spot := Vector3(-10, 0, -36)
+		var speed := 6.4
+		var dt := 1.0 / 60.0
+		for target: Vector3 in [Vector3(0, 0, 8), Vector3(5, 0, -22), Vector3(-45, 0, 21)]:
+			var line := target.normalized()
+			var label := "field %s %s " % [front, target]
+			var motion := MatchView.FieldMotion.new()
+			var f := FieldingResult.new()
+			f.fielder_index = 1
+			f.secure_time = 1.0
+			f.ready_time = 1.0
+			f.secure_point = spot
+			f.catch_height = 1.98 if target.length() > 30.0 else 0.0
+			f.caught_in_air = f.catch_height > 0.0
+			var bases: Array[StringName] = ["", "", ""]
+			var traj := BallTrajectory.simulate(33.0, -5.0, -10.0, tuning())
+			var play := LivePlay.new(bases, &"bat", 0, -5.0, traj, f, tuning())
+			play.time = f.secure_time
+			play.secure(f)
+			play.ball = LivePlay.Ball.FLIGHT
+			var windup := 0.15 if target.z < 0.0 else 0.29
+			play.flight = {"from": spot, "to": spot + target, "base": 1, "release": play.time + windup,
+				"windup": windup, "arrival": play.time + windup + 0.6}
+			play.legs.append(play.flight)
+			actor.reset_pose()
+			actor.position = spot - Vector3.BACK * 0.60
+			actor.face(spot)
+			for tick in 15:
+				motion.observe(tick * dt + 0.75, Vector3.BACK * speed * dt, true)
+			var toe := Vector3.ZERO
+			var palm := Vector3.ZERO
+			var frame: Dictionary
+			for u: float in [0.0, 0.25, 0.5, 0.72, 0.9, 1.0, 1.25]:
+				play.time = 1.0 + windup * u
+				motion.deliver(actor, play, ActorView.Pose.THROW, 0.0, play.time, dt)
+				var ball := motion.thrown_ball(actor, play, spot + Vector3.UP * 1.6, ActorView.Pose.THROW)
+				if u == 0.0:
+					check_near(motion.alignment, line.z, 0.001, label + "approach")
+					check(ball.distance_to(actor.glove_position()) < 0.005, label + "ball in mitt")
+					check(ball.distance_to(spot + Vector3.UP * f.catch_height) < 0.15, label + "reach")
+				if u == 0.72:
+					toe = _sole(sk, front, FootPlant.TOE)
+					check_near(toe.y, 0.0, 0.005, label + "lead cleat grounded")
+				if u >= 0.72:
+					check(toe.distance_to(_sole(sk, front, FootPlant.TOE)) < 0.008, label + "brace")
+				if u == 1.0:
+					frame = actor.replay_sample()
+					palm = actor.ball_position()
+					check(palm.distance_to(ball) < 0.005, label + "release from palm")
+					check((-actor.global_basis.z).dot(line) > 0.999, label + "facing target")
+					var shoulder := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upperarm_" + ("l" if lefty else "r"))).origin
+					check((palm - shoulder).dot(line) > 0.40, label + "throw out front")
+			actor.apply_replay_sample(frame, frame, 0.5)
+			check(actor.ball_position().distance_to(palm) < 0.005, label + "replay release")
+			check(_sole(sk, front, FootPlant.TOE).distance_to(toe) < 0.008, label + "replay plant")
+		actor.reset_pose()
+		check(not actor.replay_sample().has("field"), "stance cleared for next play")
+		actor.position = Vector3.ZERO
 
 
 	func _check_delivery(actor: ActorView, lefty: bool) -> void:

@@ -275,6 +275,8 @@ var reduce_flashes := false:
 ## Particle effects (MatchFx): contact bursts, home-run fireworks, dust.
 var fx: MatchFx
 var _batting_color := Color.WHITE
+const FieldMotion := preload("res://presentation/match/field_motion.gd")
+var _field_motion: Array[FieldMotion] = []
 var _animator := PlayAnimator.new()
 var _replay := preload("res://presentation/match/close_play_replay.gd").new()
 var _last_actor_pos := {}
@@ -603,6 +605,9 @@ func reset_for_pitch(state: MatchState) -> void:
 		batting_color = _roster.teams[state.batting_team()].primary_color
 		batting_trim = _roster.teams[state.batting_team()].secondary_color
 	_animator = PlayAnimator.new()
+	_field_motion.clear()
+	for i in _fielders.size():
+		_field_motion.append(FieldMotion.new())
 	_wild_thrower = -1
 	_last_actor_pos.clear()
 	_rundown_zoom = false
@@ -1650,6 +1655,9 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		var actor := _fielders[i]
 		var step: Vector3 = actor.position - _last_actor_pos.get(actor, actor.position)
 		var moved: float = step.length() / delta
+		var motion := _field_motion[i]
+		var carrying := i == holder and play.ball == LivePlay.Ball.HELD and now > fielding.secure_time + 0.13
+		motion.observe(now, step, play.ball == LivePlay.Ball.LOOSE or carrying or (i != holder and i != thrower))
 		if live != null and i == live.plant_index and now < live.plant_start + LiveFielding.PLANT_TIME and i != thrower:
 			var age := now - live.plant_start
 			actor.turn_toward(actor.position + Vector3.BACK, delta, ActorView.TURN_RATE * 2.0)
@@ -1681,9 +1689,10 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			diver = now < fielding.ready_time
 		# Facing: a thrower squares to his target, a runner looks where he
 		# runs, anyone else watches the ball.
-		if i == thrower and play.ball == LivePlay.Ball.FLIGHT:
-			actor.turn_toward(play.flight["to"], delta, ActorView.TURN_RATE * 2.0)
-		elif i == tagging:
+		if i == thrower:
+			motion.deliver(actor, play, _animator.thrower_pose, _animator.thrower_progress, now, delta)
+			continue
+		if i == tagging:
 			actor.turn_toward(_animator.tag_target, delta, ActorView.TURN_RATE * 3.0)
 		elif i == stretching:
 			actor.turn_toward(_animator.stretch_target, delta, ActorView.TURN_RATE * 2.0)
@@ -1699,19 +1708,19 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 		# is converging on a reachable ball. A wrong read stays a run.
 		var catch_pose := -1
 		var clip_time := -1.0
-		if live != null and not live.is_secured() and not diver and not live.projection.is_wall_jump and (i == live.controlled or live.chasers.has(i)):
-			var future := live.trajectory.position_at(now + 0.10)
-			var gap := Vector3(future.x, 0, future.z).distance_to(actor.position)
-			if gap < live.fielders[i].reach + 0.65 and future.y <= tuning.catch_max_height:
-				catch_pose = ActorView.Pose.CATCH_HIGH if future.y > PlayAnimator.HIGH_CATCH else ActorView.Pose.CATCH
-				if future.y < PlayAnimator.LOW_CATCH and not FieldingResolver.on_fly(live.trajectory, now + 0.10):
+		var pocket := fielding.secure_point + Vector3.UP * fielding.catch_height
+		var since := now - fielding.secure_time
+		var approaching := live != null and not live.is_secured()
+		if approaching and not diver and not live.projection.is_wall_jump and (i == live.controlled or live.chasers.has(i)):
+			var lead := motion.read_hop(live, i, now, tuning.catch_max_height)
+			if is_finite(lead):
+				pocket = live.trajectory.position_at(now + lead)
+				since = -lead
+				catch_pose = ActorView.Pose.CATCH_HIGH if pocket.y > PlayAnimator.HIGH_CATCH else ActorView.Pose.CATCH
+				if pocket.y < PlayAnimator.LOW_CATCH and not FieldingResolver.on_fly(live.trajectory, now + lead):
 					catch_pose = ActorView.Pose.SCOOP
-				clip_time = PlayAnimator.glove_clock(catch_pose, -0.10 * clampf(gap / 2.0, 0.0, 1.0))
-		if live == null or live.is_secured():
-			if fielding != null and i == fielding.fielder_index:
-				catch_pose = PlayAnimator.catch_pose(now, fielding)
-				if catch_pose >= 0 and catch_pose != ActorView.Pose.DIVE:
-					clip_time = PlayAnimator.glove_clock(catch_pose, now - fielding.secure_time)
+		if not approaching and i == fielding.fielder_index:
+			catch_pose = PlayAnimator.catch_pose(now, fielding)
 		if diver or catch_pose == ActorView.Pose.DIVE:
 			catch_pose = ActorView.Pose.DIVE
 			var manual := live != null and (not scooped or fielding.manual_dive)
@@ -1721,16 +1730,16 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 			if knee and scooped:
 				up = play.knee_start()
 			clip_time = PlayAnimator.dive_clock(now, push, meet, up, knee and scooped)
-		if i == thrower:
-			actor.animate(_animator.thrower_pose, delta, 0.0, false, _animator.thrower_progress)
-		elif i == tagging:
+		if i == tagging:
 			actor.animate(ActorView.Pose.TAG, delta, 0.0, false, _animator.holder_progress)
 		elif i == stretching:
 			actor.animate(ActorView.Pose.STRETCH, delta, 0.0, false, _animator.stretch_progress)
 		elif i == receiver and moved <= FACE_RUN_SPEED:
 			actor.animate(ActorView.Pose.CATCH, delta, 0.0, false, 0.0, PlayAnimator.glove_clock(ActorView.Pose.CATCH, now - float(play.flight.arrival)))
-		elif catch_pose >= 0 and (catch_pose == ActorView.Pose.DIVE or moved < FACE_RUN_SPEED or now <= fielding.secure_time + 0.06):
+		elif catch_pose == ActorView.Pose.DIVE:
 			actor.animate(catch_pose, delta, 0.0, false, 0.0, clip_time)
+		elif catch_pose >= 0 and (approaching or moved < FACE_RUN_SPEED or since <= 0.06) and not play.is_bobbling() and not play.is_pickoff and not play.is_steal:
+			motion.receive(actor, catch_pose, pocket, since, now, delta)
 		elif i == holder and _animator.holder_pose not in [ActorView.Pose.IDLE, ActorView.Pose.CHASE]:
 			actor.animate(_animator.holder_pose, delta, _animator.holder_speed)
 		else:
@@ -1738,11 +1747,10 @@ func _animate_play(play: LivePlay, fielding: FieldingResult, holder: int, covers
 	if holder >= 0 and play.ball == LivePlay.Ball.HELD and not play.is_bobbling():
 		_ball.position = _fielders[holder].glove_position()
 		_update_shadow()
-	elif thrower >= 0 and play.ball == LivePlay.Ball.FLIGHT and play.time < play.flight["release"]:
-		# Out of the glove into the throwing hand as he sets to throw.
-		_ball.position = _fielders[thrower].ball_position()
+	elif thrower >= 0 and play.ball == LivePlay.Ball.FLIGHT:
+		_ball.position = _field_motion[thrower].thrown_ball(_fielders[thrower], play, _ball.position, _animator.thrower_pose)
 		_update_shadow()
-	elif receiver >= 0 and (receiver == stretching or receiver == tagging):
+	if receiver >= 0 and (receiver == stretching or receiver == tagging) and play.time >= play.flight.release:
 		# The throw meets a reaching or swiping glove short of the bag.
 		var target := ThrowModel.position_at(play.flight["from"], play.flight["to"], 1.0, tuning)
 		var remaining := float(play.flight["arrival"]) - play.time

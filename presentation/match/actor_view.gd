@@ -368,7 +368,8 @@ func grip_position() -> Vector3:
 func ball_position() -> Vector3:
 	var palm_side := signf(_skeleton.get_bone_rest(_skeleton.find_bone("thumb_01_" + _grip.bone_name.right(1))).origin.x)
 	var palm := Vector3(palm_side * BALL_IN_PALM.x, BALL_IN_PALM.y, BALL_IN_PALM.z)
-	if _pose == Pose.PITCH and _posture.gather <= 0.0:
+	if (_pose == Pose.PITCH and _posture.gather <= 0.0) or _pose in [Pose.THROW, Pose.RELAY, Pose.KNEE_THROW]:
+		# A scrubbed throw can cross release before the attachment updates.
 		return _skeleton.global_transform * _skeleton.get_bone_global_pose(_grip.bone_idx) * palm
 	if _pose in [Pose.NO_LOOK_RELAY, Pose.FUMBLE_RELAY, Pose.WALL_RETURN]:
 		# Keep the ball in the glove until the bare hand gets it.
@@ -564,6 +565,7 @@ func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void
 
 ## Snap back to standing (between plays).
 func reset_pose() -> void:
+	field_adjusted = false
 	_momentum = 0.0
 	_last_speed = 0.0
 	_ready_grip = 0.0
@@ -617,16 +619,42 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 	_model.position += shift * PlayAnimator.jump_lift(progress)
 
 
-## A field replay needs only the actor's place, body offsets and current clip.
+## Only the fielder making a play needs a second pose over the clip.
+## Store the local joints we move, leaving the fingers and face alone.
+const FIELD_JOINTS := [&"pelvis", &"spine_01", &"spine_02", &"spine_03", &"neck_01", &"Head",
+	&"clavicle_l", &"upperarm_l", &"lowerarm_l", &"hand_l", &"clavicle_r", &"upperarm_r", &"lowerarm_r", &"hand_r",
+	&"thigh_l", &"calf_l", &"foot_l", &"thigh_r", &"calf_r", &"foot_r"]
+var field_adjusted := false
+
+
+func field_pose() -> Array[Transform3D]:
+	var bones: Array[Transform3D] = []
+	for joint: StringName in FIELD_JOINTS:
+		bones.append(_skeleton.get_bone_pose(_skeleton.find_bone(joint)))
+	return bones
+
+
+func blend_field_pose(from: Array[Transform3D], weight: float, to: Array[Transform3D] = []) -> void:
+	for i in from.size():
+		var bone := _skeleton.find_bone(FIELD_JOINTS[i])
+		var end := _skeleton.get_bone_pose(bone) if to.is_empty() else to[i]
+		_skeleton.set_bone_pose(bone, from[i].interpolate_with(end, weight))
+	field_adjusted = true
+
+
+## Field replays sample only the active fielder's corrections.
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
-	return {
+	var sample := {
 		"stride_read": _plant.stride_read, "swing_read": _plant.swing_read,
 		"travel": _plant.travel, "batting": _plant.batting, "rest": Vector2(_plant.settle, _plant.recover),
 		"delivery": _plant.delivery, "pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
 		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
+	if field_adjusted:
+		sample["field"] = field_pose()
+	return sample
 
 
 ## Seek the clip directly. Calling animate would kick up another cloud of
@@ -667,6 +695,11 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 			at = lerpf(start, end, weight)
 	_play(clip, 0.0, 0.0)
 	_player.seek(at, true)
+	field_adjusted = false
+	if a.has("field") and b.has("field"):
+		blend_field_pose(a["field"], weight, b["field"])
+	elif frame.has("field"):
+		blend_field_pose(frame["field"], 0.0)
 	_plant.delivery = -1.0
 	if _pose == Pose.PITCH and frame["delivery"] >= 0.0:
 		_pitch_drive(lerpf(a["delivery"], b["delivery"], weight) if a["clip"] == b["clip"] else frame["delivery"])
@@ -722,6 +755,7 @@ func signature(progress: float, paired := false) -> void:
 
 
 func _broadcast_pose(move: String, progress: float, pose: Pose) -> void:
+	field_adjusted = false
 	_resume_animation()
 	_pose = pose
 	_model.scale = BUILD
@@ -739,6 +773,7 @@ func _broadcast_pose(move: String, progress: float, pose: Pose) -> void:
 ## except PITCH which continues through BaseballMoves.PITCH_LENGTH.
 func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, progress: float = 0.0, field_clock: float = -1.0) -> void:
 	_resume_animation()
+	field_adjusted = false
 	_clock += delta
 	var landing := pose == Pose.DIVE and field_clock >= 0.29 and (_pose != Pose.DIVE or _player.current_animation_position < 0.29)
 	var continuing := _pose in [Pose.RUN, Pose.CHASE]
@@ -1109,12 +1144,12 @@ func _pitch_drive(phase: float) -> void:
 	var extend := smoothstep(0.91, 1.0, phase) * (1.0 - smoothstep(1.0, 1.12, phase))
 	if extend > 0.0:
 		var down := smoothstep(0.99, 1.12, phase)
-		_pitch_segment(shoulder, elbow, Vector3(-side * 0.56, 0.47 - 0.73 * down, 0.68), extend)
+		_aim_segment(shoulder, elbow, Vector3(-side * 0.56, 0.47 - 0.73 * down, 0.68), extend)
 		var wrist := sk.find_bone("hand_l" if _lefty else "hand_r")
-		_pitch_segment(elbow, wrist, Vector3(side * (0.04 + 0.6 * down), 0.30 - 1.13 * down, 0.95), extend)
+		_aim_segment(elbow, wrist, Vector3(side * (0.04 + 0.6 * down), 0.30 - 1.13 * down, 0.95), extend)
 
 
-func _pitch_segment(bone: int, child: int, line: Vector3, weight: float) -> void:
+func _aim_segment(bone: int, child: int, line: Vector3, weight: float) -> void:
 	var joint := _skeleton.get_bone_global_pose(bone)
 	var from := _skeleton.get_bone_global_pose(child).origin - joint.origin
 	var turn := Quaternion(from.normalized(), line.normalized())
