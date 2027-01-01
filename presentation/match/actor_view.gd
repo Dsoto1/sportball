@@ -115,7 +115,11 @@ const ENERGY := [0.76, 1.32, 0.97, 1.22]
 var style: StringName = &"classic"
 var _twist := 0.0
 var _tag: Label3D
-var _posture := preload("res://presentation/match/arcade_pose.gd").new()
+const Posture := preload("res://presentation/match/arcade_pose.gd")
+var _posture := Posture.new()
+var _stop_age := 0.0
+var _momentum := 0.0
+var _last_speed := 0.0
 var _clock := 0.0
 var _idle_phase := 0.0
 var _sway := 0.0
@@ -524,7 +528,10 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.follow_elbows = BaseballMoves.has_mocap()
 	_grip_ik.from_hands = BaseballMoves.has_mocap()
 	_grip_ik.ready_weight = _ready_grip
-	_grip_ik.waggle = 0.095 * sin(4.8 * _clock + TAU * _idle_phase) * (1.0 - cocked)
+	var free := _ready_grip * (1.0 - cocked)
+	var beat := Posture.beat(personality, _phase()) - 0.5
+	_grip_ik.waggle = free * beat * 0.32 * ENERGY[personality]
+	_grip_ik.hand_lift = free * (Posture.beat(personality, _phase() - 0.52) - 0.5) * 0.068 * ENERGY[personality]
 	_grip_ik.carry = false
 	_grip_ik.steer_weight = 0.0
 
@@ -591,6 +598,9 @@ func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void
 
 ## Snap back to standing (between plays).
 func reset_pose() -> void:
+	_momentum = 0.0
+	_last_speed = 0.0
+	_ready_grip = 0.0
 	_resume_animation()
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.travel = Vector3.ZERO
@@ -640,7 +650,7 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
-		"travel": _plant.travel, "pin": _plant.pin,
+		"travel": _plant.travel, "pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
 		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
@@ -657,6 +667,8 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_pose = frame["pose"]
 	_posture.drive = (a["drive"] as Vector2).lerp(b["drive"], weight)
 	_posture.angles = (a["angles"] as Vector3).lerp(b["angles"], weight)
+	_posture.gesture = (a["gesture"] as Vector4).lerp(b["gesture"], weight) if a["pose"] == b["pose"] else frame["gesture"]
+	_posture.gather = lerpf(a["gather"], b["gather"], weight) if a["pose"] == b["pose"] else frame["gather"]
 	_plant.pin = frame["pin"]
 	_plant.travel = frame["travel"]
 	if a["clip"] == b["clip"]:
@@ -683,6 +695,10 @@ func _resume_animation() -> void:
 		_idle_elapsed = 0.0
 
 
+func _phase() -> float:
+	return _clock * TEMPO[personality] + TAU * _idle_phase
+
+
 ## The ready clip is already playing. Fade the extra movement out
 ## before release without restarting it or affecting the battery.
 func watch_plate(delta: float, windup: float) -> void:
@@ -700,7 +716,8 @@ func watch_plate(delta: float, windup: float) -> void:
 		_player.advance(delta)
 	_clock += delta
 	var ready := 1.0 - smoothstep(0.0, 0.8, windup)
-	_posture.step(rotation.y, delta, false, ready * ENERGY[personality], _clock * TEMPO[personality] + TAU * _idle_phase, true)
+	_posture.step(rotation.y, delta, false, ready * ENERGY[personality], _phase(), true)
+	_posture.gesture = Posture.read_pitch(personality, _phase(), windup)
 
 
 func signature(progress: float, paired := false) -> void:
@@ -722,13 +739,28 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	var landing := pose == Pose.DIVE and field_clock >= 0.29 and (_pose != Pose.DIVE or _player.current_animation_position < 0.29)
 	var continuing := _pose in [Pose.RUN, Pose.CHASE]
 	var fresh := pose != _pose
+	var previous := _pose
 	_pose = pose
 	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
 	if pose == Pose.APPROACH:
 		_ready_grip = 1.0 - smoothstep(0.56, 1.0, progress)
 	var ready := 1.0 if pose in [Pose.IDLE, Pose.LEAD] else _ready_grip
 	_posture.step(rotation.y, delta, pose in [Pose.RUN, Pose.CHASE], ready,
-			_clock * TEMPO[personality] + TAU * _idle_phase, pose == Pose.IDLE, speed)
+			_phase(), pose == Pose.IDLE, speed)
+	if fresh:
+		_momentum = 0.0
+		_stop_age = 0.0
+		if pose == Pose.IDLE:
+			if continuing:
+				_momentum = smoothstep(1.0, SPRINT_SPEED, _last_speed)
+			elif previous in [Pose.THROW, Pose.RELAY, Pose.SCOOP, Pose.CATCH_HIGH, Pose.STRETCH]:
+				_momentum = 0.72
+	_last_speed = speed
+	if pose == Pose.IDLE and _momentum > 0.0:
+		_stop_age += delta
+		_posture.gesture = Posture.settle(_stop_age, _momentum, ENERGY[personality])
+		if _stop_age >= 0.55:
+			_momentum = 0.0
 	if fx != null and (landing or (fresh and (pose == Pose.SLIDE or (pose == Pose.DIVE and field_clock < 0.0)))):
 		# Dirt kicked up where he hits the ground, a stride ahead.
 		var ahead := -global_transform.basis.z * 0.8
@@ -737,7 +769,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_plant.travel = Vector3.ZERO
 	match pose:
 		Pose.IDLE, Pose.TURN:
-			_play(_idle_clip(), 1.0)
+			_play(_idle_clip(), 1.0, lerpf(BLEND, 0.21, _momentum))
 		Pose.RUN, Pose.CHASE:
 			# Keep the same foot leading when crossing the jog/sprint threshold.
 			var sprint := speed > (5.0 if _clip == &"Sprint" else 5.6)
@@ -802,6 +834,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				_scrub("Swing_%s" % style, 1.0, 1.0)
 		Pose.PITCH:
 			if BaseballMoves.has_mocap():
+				_posture.gather = 1.0 - smoothstep(0.05, 0.38 if full_windup else 0.30, progress)
+			if progress < 0.24:
+				_posture.gesture = Posture.pitcher_set(personality, _phase(), progress, not full_windup, -1.0 if _lefty else 1.0)
+			if BaseballMoves.has_mocap():
 				# Release (progress 1) on the capture's release frame.
 				var release := BaseballMoves.WINDUP_RELEASE if full_windup else BaseballMoves.MOCAP_RELEASE
 				var end := BaseballMoves.WINDUP_END if full_windup else BaseballMoves.MOCAP_PITCH
@@ -813,6 +849,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			# Planted through the stride; the kick leg (well up) stays free.
 			_plant.pin = progress > 0.05
 		Pose.TAKE_STRIKE:
+			_posture.gesture = Posture.called_strike(personality, progress, -1.0 if _lefty else 1.0)
 			# Reacting to a called strike; `progress` is the seconds since
 			# the call (the actor may be new since: catch up).
 			var react := BaseballMoves.clip("Bat_Strike", _lefty)
@@ -855,7 +892,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	# approach, leaving the authored contact frame and throw IK alone.
 	var load := 0.0
 	if pose == Pose.BAT_STANCE or pose == Pose.APPROACH:
-		load = _ready_grip * (0.026 + 0.015 * sin(_clock * TEMPO[personality] + TAU * _idle_phase))
+		var coil := Posture.beat(personality, _phase() + 0.32)
+		var strength: float = ENERGY[personality] * _ready_grip
+		load = _ready_grip * 0.012 + 0.030 * strength * coil
+		_posture.drive.y += (0.5 - coil) * 0.15 * strength * (-1.0 if _lefty else 1.0)
 	_model.scale = BUILD * Vector3(1.0 + load * 0.35, 1.0 - load, 1.0 + load * 0.35)
 	var target := sin(_clock * 9.0) * 0.22 if juke else 0.0
 	_sway = lerpf(_sway, target, 1.0 - exp(-delta * 14.0))

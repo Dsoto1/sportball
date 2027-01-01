@@ -4,6 +4,7 @@ extends SceneTree
 ## Run with --fixed-fps 30 --resolution 1200x480 -s tools/athlete_motion.gd
 ## followed by -- /absolute/path/to/frames --web-playtest
 ## Add --cut for a tracking shot of a fielder changing direction.
+## Use --rhythm for a defender, a hitter and a pitcher between pitches.
 
 const PLAYERS := [
 	["gearheads", "rwg_calloway", true, -17, ActorView.Pose.IDLE],
@@ -14,6 +15,7 @@ const FRAMES := 60
 var actors: Array[ActorView] = []
 var frame := -8 # settle animation blends before capturing
 var output: String
+var rhythm := OS.get_cmdline_user_args().has("--rhythm")
 var cut := OS.get_cmdline_user_args().has("--cut")
 var camera := Camera3D.new()
 var path := PackedVector3Array()
@@ -46,7 +48,10 @@ func _initialize() -> void:
 	root.add_child(camera)
 	camera.look_at_from_position(Vector3(0, 1.84, 6), Vector3(0, 0.99, 0))
 	camera.make_current()
-	if cut:
+	if rhythm:
+		camera.size = 2.70
+		camera.look_at_from_position(Vector3(0, 1.68, 6), Vector3(0, 1.13, 0))
+	elif cut:
 		_build_lane()
 	for i in (1 if cut else PLAYERS.size()):
 		var view: Array = PLAYERS[i]
@@ -63,6 +68,12 @@ func _initialize() -> void:
 		actor.set_player(player.id, player.number, player.body)
 		actor.set_glove_visible(view[2])
 		actor.set_lefty(false)
+		if rhythm:
+			actor.position.x = (i - 1) * 2.16
+			if i == 1:
+				actor.carry_bat(true)
+			if i == 2:
+				actor.full_windup = true
 		actor._player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 
 
@@ -126,6 +137,21 @@ func _light(angles: Vector3, color: Color, energy: float) -> void:
 	root.add_child(light)
 
 
+func _between_pitches(actor: ActorView, i: int, t: float) -> void:
+	const DT := 1.0 / 30.0
+	match i:
+		0:
+			var windup := smoothstep(0.42, 0.70, t)
+			actor.relaxed = t < 0.42 or t > 0.90
+			actor.watch_plate(DT, windup if t < 0.90 else -1.0)
+		1:
+			actor.animate(ActorView.Pose.BAT_STANCE, DT)
+			actor.grip_bat(actor._carried_bat)
+		2:
+			actor.animate(ActorView.Pose.PITCH, DT)
+	actor._player.advance(DT)
+
+
 func _process(_delta: float) -> bool:
 	if frame > 0:
 		var shot := root.get_texture().get_image()
@@ -133,12 +159,16 @@ func _process(_delta: float) -> bool:
 		if shot.save_png(output.path_join("%03d.png" % (frame - 1))) != OK:
 			quit(1)
 			return true
-	if frame == FRAMES:
+	var length := 108 if rhythm else FRAMES
+	if frame == length:
 		quit()
 		return true
 	var t := maxf(0.0, float(frame) / FRAMES)
 	for i in actors.size():
 		var actor := actors[i]
+		if rhythm:
+			_between_pitches(actor, i, float(frame) / length)
+			continue
 		if cut:
 			_cut_frame(actor)
 			continue

@@ -48,6 +48,7 @@ var follow_elbows := false
 var from_hands := false
 var ready_weight := 0.0
 var waggle := 0.0
+var hand_lift := 0.0
 ## Steering the captured bat onto the ball (with from_hands): both hands
 ## turned by `steer_turn` about the bottom grip and moved by `steer_shift`
 ## (in the bottom hand's own frame), `steer_weight` (0..1) of the way. ActorView.bat_steer
@@ -226,7 +227,7 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 ## Bottom palm, top palm and barrel axis in skeleton space.
 func waiting_grip(neck: Vector3, scale_basis: Basis, captured_bottom: Vector3, captured_axis: Vector3) -> Array[Vector3]:
 	var rear := Vector3.RIGHT if lefty else Vector3.LEFT
-	var mid := neck + rear * (0.255 + cocked * 0.055) + Vector3.BACK * 0.21 - Vector3.UP * 0.04
+	var mid := neck + rear * (0.255 + cocked * 0.055) + Vector3.BACK * 0.21 + Vector3.UP * (hand_lift - 0.04)
 	var barrel := (Vector3.UP + rear * (0.46 + waggle) + Vector3.FORWARD * 0.38).normalized()
 	var d := captured_axis.slerp(barrel, ready_weight).normalized()
 	var span := d * gap / (scale_basis * d).length()
