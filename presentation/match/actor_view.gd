@@ -1178,7 +1178,10 @@ func _batting_phase(pose: Pose, previous: int, progress: float, delta: float) ->
 			if previous != Pose.SWING:
 				_swing_entry = _plant.batting if previous == Pose.APPROACH else PLANTED
 			var u := progress / BattingStyles.CONTACT_AT
-			_plant.batting = lerpf(_swing_entry, 1.0 + BattingStyles.CONTACT_AT, u) if u < 1.0 else 1.0 + minf(progress, 1.0)
+			# Finish an early stride before the barrel crosses the plate.
+			# The first frame still picks up the exact pose at the press.
+			var entry := lerpf(_swing_entry, PLANTED, smoothstep(0.0, 0.48, u))
+			_plant.batting = lerpf(entry, 1.0 + BattingStyles.CONTACT_AT, u) if u < 1.0 else 1.0 + minf(progress, 1.0)
 			_ready_grip = 1.0 - smoothstep(0.56, 1.0, _plant.batting / PLANTED)
 		Pose.FINISH:
 			_plant.batting = 2.0

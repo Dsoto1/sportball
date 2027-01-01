@@ -3499,3 +3499,10 @@ In `tests/check_wrist_fit.gd` the largest backward slide across
 72 swings fell from 22.6 cm on `450b416` to 6.9 cm on `9874a4c`.
 The grip at contact stayed within 0.01 mm on both rigs. See
 [the same pitch from the side](fielding/turn.webp) at quarter speed.
+
+An early swing used to keep the weight back while the hands were
+already reaching for the pitch. Blend the unfinished stride into the
+normal plant over the first 48% of the drive. The press still starts
+at the current pose. The turn through contact, input window and
+ball timing are unchanged. Add one early high outside pitch per
+stance and side for 84 swings and 7,056 wrist samples per rig.

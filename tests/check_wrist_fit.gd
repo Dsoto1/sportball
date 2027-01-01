@@ -33,6 +33,8 @@ func _check() -> void:
 					Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
 					Vector2(-0.26, 1.10), Vector2(0.26, 1.10)]:
 				_check_swing(actor, bat, aim, side)
+			# An early press used to fold the arm while reaching away.
+			_check_swing(actor, bat, Vector2(side * 0.26, 1.10), side, 0.80)
 	actor.free()
 	bat.free()
 	print("Wrist samples %d, max bend %.1f deg, deviation %.1f deg, grip error at contact %.2f mm" %
@@ -42,10 +44,10 @@ func _check() -> void:
 	print("Maximum rearward elbow travel during drive %.1f cm" % (_max_retreat * 100.0))
 	var grips := _worst_bend < 50.0 and _worst_side < 32.5 and _worst_grip < 0.015
 	var elbows := _min_drive > 37.0 and _min_contact > 58.0 and _min_inside > 50.0 and _min_inside < 180.0
-	quit(0 if _samples == 6048 and grips and elbows and _max_retreat < 0.10 else 1)
+	quit(0 if _samples == 7056 and grips and elbows and _max_retreat < 0.10 else 1)
 
 
-func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> void:
+func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float, approach := 1.0) -> void:
 	var profile := {"tilt": 32.0, "attack_lift": 10.0, "attack_yaw": 0.0}
 	var ball := SwingPath.contact_point(profile, aim, side)
 	var path := SwingPath.build(SwingPath.for_pitch(profile, aim, side), ball, side,
@@ -53,6 +55,9 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 	var choke := float(BattingStyles.BAT[actor.style]["choke"])
 	var front := "r" if side < 0 else "l"
 	var sk := actor._skeleton
+	# On an early press allow the elbow to drop while the front foot
+	# is still striding. Compare travel once the hitter has planted.
+	var first_sample := 4 if approach < 1.0 else 2
 	var forward_peak := -INF
 	actor.track_pitch(BattingStyles.read_pitch(aim, side < 0), ball)
 	for i in range(-11, 31):
@@ -64,7 +69,7 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 		if i == -11:
 			actor.animate(ActorView.Pose.BAT_STANCE, 0.016)
 		elif i < 0:
-			actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, (i + 11) / 10.0)
+			actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, approach * (i + 11) / 10.0)
 		else:
 			actor.animate(ActorView.Pose.SWING, 0.016, 0.0, false, p)
 		actor._plant._process_modification_with_delta(0.0)
@@ -89,7 +94,7 @@ func _check_swing(actor: ActorView, bat: Node3D, aim: Vector2, side: float) -> v
 					_min_inside = minf(_min_inside, angle)
 			# During the turn the elbow can reach toward an outside pitch,
 			# but it shouldn't slide back past the rotating shoulder.
-			if arm != front and i >= 2 and i <= 10:
+			if arm != front and i >= first_sample and i <= 10:
 				var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + arm)).origin
 				var other := sk.get_bone_global_pose(sk.find_bone("upperarm_" + front)).origin
 				var neck := sk.get_bone_global_pose(sk.find_bone("neck_01")).origin

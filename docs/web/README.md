@@ -36,6 +36,9 @@ elbow and wrist angles and the gap between each palm and the handle
 at contact. From 20% of the drive to contact it also tracks how far
 the rear elbow slips back relative to the rotating shoulders. A slide
 of 10 cm or more fails the check. Forward reach on a pitch away is fine.
+A seventh swing starts at 80% of the approach on a high outside pitch.
+Allow the elbow to drop during the unfinished stride and check its travel
+from 40% of that drive to contact.
 
 For the comparison swing, use the duel command below with `--side` in place
 of `--corners` at 60 fps. Watch the rear elbow pass the ribs and
