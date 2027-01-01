@@ -119,3 +119,24 @@ func test_opening_tip_clears_the_left_handers_helmet() -> void:
 	hud.show_callout("OUT")
 	check_near(hud._callout_box.get_rect().end.x, 1576.0, 0.1, "live calls return to the right")
 	hud.free()
+
+
+func test_portrait_refreshes_only_for_a_new_hitter_and_swaps_the_robot() -> void:
+	var photo := MatchHud.Portrait.new()
+	var club := content().team(&"gearheads")
+	var player := club.player(&"rwg_calloway")
+	photo.pose(player, club)
+	check_eq(photo.render_target_update_mode, SubViewport.UPDATE_ONCE)
+	check(photo._head.visible and not photo._machine.visible, "show Wren")
+	var original := photo._head.face.mesh
+	# Simulate the renderer consuming the single requested frame.
+	photo.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	photo.pose(player, club)
+	check_eq(photo.render_target_update_mode, SubViewport.UPDATE_DISABLED, "same player reuses the shot")
+	var robots := content().team(&"sentinels")
+	photo.pose(robots.player(&"iss_mcallister"), robots)
+	check_eq(photo.render_target_update_mode, SubViewport.UPDATE_ONCE)
+	check(photo._machine.visible and not photo._head.visible, "show visor")
+	photo.pose(player, club)
+	check(photo._head.visible and photo._head.face.mesh == original, "restore sculpt after robot")
+	photo.free()

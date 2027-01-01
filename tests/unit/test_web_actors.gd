@@ -95,14 +95,74 @@ func test_reused_kit_tracks_club_number_and_pose() -> void:
 		builds.append(actor._kit.get_shader_parameter("physique"))
 	check(builds[0] < builds[1], "power build broader than speed build")
 	actor._pose = ActorView.Pose.DIVE
-	check(actor._kit.get_shader_parameter("expression").y < 0.0, "effort")
-	var focused := actor._brows.get_blend_shape_value(0)
+	check(actor._head.skin.get_shader_parameter("expression").y < 0.0, "effort")
+	var focused := actor._head.brows.get_blend_shape_value(0)
 	actor._pose = ActorView.Pose.CELEBRATE
-	check(actor._kit.get_shader_parameter("expression").y > 0.0, "smile")
-	check(actor._brows.get_blend_shape_value(0) > focused, "brows relax on celebration")
+	check(actor._head.skin.get_shader_parameter("expression").y > 0.0, "smile")
+	check(actor._head.brows.get_blend_shape_value(0) > focused, "brows relax on celebration")
 	actor.set_look(Color.WHITE, "")
 	actor.set_player("", -1)
 	for hat in actor._hats:
 		check_eq(hat.get_shader_parameter("club"), -1, "reset club")
 		check_eq(hat.get_shader_parameter("jersey_number"), -1, "reset number")
+	actor.free()
+
+
+func test_hair_is_shared_by_cut_and_helmet_fit() -> void:
+	const Look := preload("res://presentation/match/roster_look.gd")
+	const Hair := preload("res://presentation/match/player_hair.gd")
+	for cut in Look.Cut.values():
+		if cut == Look.Cut.FADE:
+			check(Hair.mesh_for(cut, false) == null, "fade is painted on skin")
+			continue
+		for helmet in [true, false]:
+			var mesh := Hair.mesh_for(cut, helmet)
+			check(mesh == Hair.mesh_for(cut, helmet), "cut is cached")
+			check_eq(mesh.get_surface_count(), 1)
+			var indices: PackedInt32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+			check(indices.size() <= 1500 * 3, "cut %d helmet %s has %d triangles" % [cut, helmet, indices.size() / 3])
+			var bounds := mesh.get_aabb()
+			check(bounds.end.y < 0.06 and bounds.position.y > -0.26, "clear crown and jersey")
+			if helmet:
+				check(bounds.end.z < 0.0, "no fringe through guards")
+
+
+func test_roster_identity_survives_role_and_headwear_changes() -> void:
+	const Look := preload("res://presentation/match/roster_look.gd")
+	var faces := {}
+	var cuts := {}
+	for id: StringName in ActorView.Marks.IDS:
+		for player in content().team(id).roster:
+			var look := Look.new(player.id)
+			check(look.shape >= 0 and look.shape < Look.Face.size(), "valid face")
+			check(look.phase >= 0.0 and look.phase < 1.0, "blink offset")
+			faces[look.shape] = true
+			cuts[look.cut] = true
+	check_eq(faces.size(), Look.Face.size())
+	check_eq(cuts.size(), Look.Cut.size())
+	var actor := ActorView.new()
+	actor.setup(Color.WHITE, "")
+	actor.set_player("rwg_calloway", 1)
+	var head := actor._head
+	var pony := head.hair.mesh
+	var wren := head.face.mesh
+	check_eq(head.look.cut, Look.Cut.PONY)
+	actor.set_headwear(true)
+	var tucked := head.hair.mesh
+	check(pony != tucked, "lower attachment under helmet")
+	actor._pose = ActorView.Pose.RUN
+	check(head.strands.get_shader_parameter("running"), "running motion")
+	actor._pose = ActorView.Pose.IDLE
+	check(not head.strands.get_shader_parameter("running"), "relax on stop")
+	actor.set_headwear(false)
+	actor.set_catcher(true)
+	check(head.hair.mesh == tucked, "catcher mask also clears hair")
+	actor.set_catcher(false)
+	actor.set_player("nhg_vandermeer", 24)
+	check_eq(head.look.cut, Look.Cut.BRAID)
+	check(head.face.mesh != wren, "distinct head shape")
+	actor.set_player("iss_mcallister", 9, &"robot")
+	check(not head.visible, "robot hides human features")
+	actor.set_player("rwg_calloway", 1)
+	check(head.visible and head.hair.mesh == pony and head.face.mesh == wren, "identity restored")
 	actor.free()

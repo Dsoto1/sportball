@@ -7,7 +7,7 @@ extends RefCounted
 
 const SHADER := preload("res://presentation/match/uniform.gdshader")
 const CLOTH_SHADER := preload("res://presentation/match/cloth.gdshader")
-enum Region { JERSEY, TRIM, BELT, PANTS, SOCKS, CLEATS, SKIN, HANDS, EYES, BROWS }
+enum Region { JERSEY, TRIM, BELT, PANTS, SOCKS, CLEATS, SKIN, HANDS }
 ## Rest-pose heights (m): jersey tucks in above the belt, pants end below
 ## the knee, sleeves end partway down the upper arm.
 const BELT_TOP := 0.99
@@ -36,56 +36,13 @@ const WEB_SHELL_FAR := "res://web_generated/shell_far.res"
 const FAR_FROM := 30.0
 
 
-## RGBA8 keeps head coordinates fixed to the moving skin (RGB) and the
-## build mask in alpha. The same mask on the kit and skin keeps cuffs
-## together. No displacement at hands, feet, head or equipment anchors.
+## Use the same build mask on the uniform and skin. Fade the displacement
+## to zero at equipment anchors and the neck.
 static func _profile(p: Vector3) -> Color:
 	var weight := smoothstep(0.36, 0.88, p.y) * (1.0 - smoothstep(1.41, 1.53, p.y))
 	weight *= 1.0 - 0.58 * smoothstep(0.14, 0.34, absf(p.x))
 	weight *= 1.0 - smoothstep(0.50, 0.71, absf(p.x))
-	return Color(clampf(0.5 + p.x * 5.0, 0.0, 1.0), clampf((p.y - 1.57) * 4.0, 0.0, 1.0),
-			clampf(p.z * 8.0, 0.0, 1.0), weight)
-
-
-static var _features := {}
-
-
-## The source eyes and brows are separate skinned surfaces. Give them
-## the same rest coordinates and shader as the face, once per mesh.
-static func feature_mesh(source: MeshInstance3D, region: Region) -> ArrayMesh:
-	if not _features.has(region):
-		var arrays := source.mesh.surface_get_arrays(0)
-		# Discard unused secondary import channels (custom float UV sets).
-		for channel in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1):
-			arrays[channel] = null
-		var profile := PackedColorArray()
-		var regions := PackedVector2Array()
-		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-			profile.append(_profile(v))
-			regions.append(Vector2(float(region), 0.0))
-		arrays[Mesh.ARRAY_COLOR] = profile
-		arrays[Mesh.ARRAY_TEX_UV2] = regions
-		var mesh := ArrayMesh.new()
-		var shapes := []
-		if region == Region.BROWS:
-			# Lift the inside corners for an open, relaxed expression.
-			# A rest-space shape follows the head through turns and dives.
-			var raised: Array = []
-			raised.resize(Mesh.ARRAY_MAX)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
-			for i in vertices.size():
-				var inside := 1.0 - smoothstep(0.009, 0.053, absf(vertices[i].x))
-				vertices[i].y += 0.007 * inside
-				vertices[i].z += 0.002 * inside
-			raised[Mesh.ARRAY_VERTEX] = vertices
-			raised[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
-			raised[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
-			mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
-			mesh.add_blend_shape("Relax")
-			shapes.append(raised)
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
-		_features[region] = mesh
-	return _features[region]
+	return Color(1, 1, 1, weight)
 
 
 ## The region-painted copy of the mannequin mesh (same skinning).
@@ -113,6 +70,7 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 	for s in src.get_surface_count():
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var per := bones.size() / verts.size()
@@ -128,15 +86,34 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 			var region := region_for(bone_name, verts[i])
 			regions[i] = Vector2(float(region), float(region == Region.SKIN))
 			profile.append(_profile(verts[i]))
+			if region == Region.SKIN and verts[i].y > 1.51:
+				# Round the old jaw into the neck, blending out at the collar.
+				var v := verts[i]
+				var blend := smoothstep(1.51, 1.559, v.y)
+				profile[i].r = 1.0 - blend
+				var axis := Vector3(0, v.y, -0.006)
+				var outward := (v - axis).normalized()
+				verts[i] = v.lerp(axis + 0.051 * outward, blend)
+				normals[i] = normals[i].lerp(outward, blend).normalized()
 			if wears_cleats and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
 				# Tucked inside the cleat that covers it (toes included).
 				var v := verts[i]
 				var centre := Vector3(signf(v.x) * FOOT_X, FOOT_MID_Y, FOOT_MID_Z)
 				verts[i] = centre + (v - centre) * FOOT_TUCK
+		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = profile
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_TEX_UV2] = regions
-		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		# The moving head and ears now have their own geometry. Keep
+		# the base neck up inside the jaw and compact away unused vertices.
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			if minf(verts[indices[i]].y, minf(verts[indices[i + 1]].y, verts[indices[i + 2]].y)) > 1.618:
+				continue
+			for j in 3:
+				kept.append(indices[i + j])
+		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, kept))
 	return _mesh
 
 
@@ -257,34 +234,39 @@ static func compact_lod(mesh: ArrayMesh, triangles: int) -> ArrayMesh:
 			if lod.size() / 3 < triangles:
 				break
 			indices = lod
-		var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		var remap := PackedInt32Array()
-		remap.resize(count)
-		remap.fill(-1)
-		var order := PackedInt32Array()
-		var new_indices := PackedInt32Array()
-		for i in indices:
-			if remap[i] < 0:
-				remap[i] = order.size()
-				order.append(i)
-			new_indices.append(remap[i])
-		var compact := []
-		compact.resize(Mesh.ARRAY_MAX)
-		for a in Mesh.ARRAY_MAX:
-			var data = arrays[a]
-			if a == Mesh.ARRAY_INDEX or data == null or data.size() == 0:
-				continue
-			var stride: int = data.size() / count
-			var copy = data.duplicate()
-			copy.resize(order.size() * stride)
-			for n in order.size():
-				for k in stride:
-					copy[n * stride + k] = data[order[n] * stride + k]
-			compact[a] = copy
-		compact[Mesh.ARRAY_INDEX] = new_indices
+		var compact := _compact(arrays, indices)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, compact, [], {}, importer.get_surface_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.surface_set_material(s, importer.get_surface_material(s))
 	return out
+
+
+static func _compact(arrays: Array, indices: PackedInt32Array) -> Array:
+	var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var remap := PackedInt32Array()
+	remap.resize(count)
+	remap.fill(-1)
+	var order := PackedInt32Array()
+	var new_indices := PackedInt32Array()
+	for i in indices:
+		if remap[i] < 0:
+			remap[i] = order.size()
+			order.append(i)
+		new_indices.append(remap[i])
+	var compact := []
+	compact.resize(Mesh.ARRAY_MAX)
+	for a in Mesh.ARRAY_MAX:
+		var data = arrays[a]
+		if a == Mesh.ARRAY_INDEX or data == null or data.size() == 0:
+			continue
+		var stride: int = data.size() / count
+		var copy = data.duplicate()
+		copy.resize(order.size() * stride)
+		for n in order.size():
+			for k in stride:
+				copy[n * stride + k] = data[order[n] * stride + k]
+		compact[a] = copy
+	compact[Mesh.ARRAY_INDEX] = new_indices
+	return compact
 
 
 ## How far the cloth stands off the skin (m) at a rest-pose spot.
@@ -337,14 +319,6 @@ static func region_for(bone: String, rest: Vector3) -> Region:
 	if rest.y >= BELT_TOP:
 		return Region.JERSEY
 	return Region.BELT if rest.y >= BELT_BOTTOM else Region.PANTS
-
-
-const HAIR_COLORS := [Color(0.08, 0.06, 0.05), Color(0.2, 0.12, 0.07), Color(0.38, 0.24, 0.12), Color(0.6, 0.44, 0.24), Color(0.5, 0.18, 0.08)]
-
-
-## A hair color picked steadily from a player's id.
-static func hair_for(id: String) -> Color:
-	return HAIR_COLORS[absi(hash(id + "hair")) % HAIR_COLORS.size()]
 
 
 ## A skin tone picked steadily from a player's id.

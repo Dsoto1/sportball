@@ -14,17 +14,12 @@ enum Pose { IDLE, RUN, TURN, CHASE, TAG, THROW, DOWN, SLIDE, BAT_STANCE, SWING, 
 const SOURCE_BODY := "res://assets/third_party/quaternius/universal-animation-library/UAL1_Standard.glb"
 const WEB_BODY := "res://web_generated/player_rig.scn"
 static var BODY := load(WEB_BODY if WebProfile.enabled() and ResourceLoader.exists(WEB_BODY) else SOURCE_BODY) as PackedScene
-## The player's body: Quaternius Universal Base Characters (CC0), on the
-## same skeleton as the animation library, with a buzz cut and, for some, a
-## beard.
+## Quaternius torso and limbs on the animation library skeleton.
+const Head := preload("res://presentation/match/ballplayer_head.gd")
 const BASE_DIR := "res://assets/third_party/quaternius/universal-base-characters/"
 const BASE_BODY := preload(BASE_DIR + "Superhero_Male_FullBody.gltf")
-const HAIR := preload(BASE_DIR + "Hair_Buzzed.gltf")
-const BEARD := preload(BASE_DIR + "Hair_Beard.gltf")
 const SKIN_TEX := preload(BASE_DIR + "T_Superhero_Male_Light.png")
 const SKIN_NORMAL := preload(BASE_DIR + "T_Superhero_Male_Normal.png")
-## Share of players with a beard.
-const BEARD_SHARE := 0.35
 ## Fielder's glove (Artlist AI, see the asset manifest): fingers along +Y,
 ## wrist at y = -0.95, about 1.9 units tall.
 const GLOVE := "res://assets/generated/artlist/glove/glove.glb"
@@ -91,11 +86,7 @@ var _lefty := false
 var _kit: ShaderMaterial
 var _hats: Array[ShaderMaterial] = []
 var _club_id := &""
-var _eyes: MeshInstance3D
-var _brows: MeshInstance3D
-var _hair: MeshInstance3D
-var _tail: MeshInstance3D
-var _beard: MeshInstance3D
+var _head: Head
 var _skeleton: Skeleton3D
 ## Batting helmet (with ear flap) for batters and runners, cap for fielders.
 var _helmet: Node3D
@@ -106,7 +97,6 @@ var _shins: Array[Node3D] = []
 var _mitt: Node3D
 ## The team color the gear was last tinted with (alpha 0 before set_look).
 var _kit_trim := Color.TRANSPARENT
-var _hair_mat := StandardMaterial3D.new()
 var _kit_color := Color(0, 0, 0, 0)
 var _catcher := false
 ## The match's effects (dust when he slides or dives), if any.
@@ -183,9 +173,9 @@ static func expression_for(pose: int) -> Vector2:
 
 
 func _apply_expression() -> void:
-	var mood := expression_for(_pose)
-	_kit.set_shader_parameter("expression", mood)
-	_brows.set_blend_shape_value(0, clampf(0.78 - mood.x + maxf(0.0, mood.y), 0.0, 1.0))
+	if _head != null:
+		_head.express(expression_for(_pose))
+		_head.set_running(_pose in [Pose.RUN, Pose.CHASE])
 
 
 func setup(color: Color, tag: String) -> void:
@@ -211,19 +201,15 @@ func setup(color: Color, tag: String) -> void:
 	var mannequin := _model.find_child("Mannequin") as MeshInstance3D
 	if mannequin != null:
 		mannequin.visible = false
-	_mesh = _wear(skeleton, BASE_BODY, "SuperHero_Male")
+	_mesh = _body_mesh(skeleton)
 	_mesh.mesh = UniformLook.mesh_for(_mesh)
 	_kit = UniformLook.material()
 	_kit.set_shader_parameter("textured_skin", true)
 	_kit.set_shader_parameter("skin_tex", SKIN_TEX)
 	_kit.set_shader_parameter("skin_normal", SKIN_NORMAL)
 	_mesh.material_override = _kit
-	_eyes = skeleton.get_node("Eyes")
-	_brows = skeleton.get_node("Eyebrows")
-	_eyes.mesh = UniformLook.feature_mesh(_eyes, UniformLook.Region.EYES)
-	_brows.mesh = UniformLook.feature_mesh(_brows, UniformLook.Region.BROWS)
-	_eyes.material_override = _kit
-	_brows.material_override = _kit
+	_head = Head.new()
+	_attach(skeleton, "Head", _head, Transform3D(Basis.IDENTITY, CROWN))
 	_apply_expression()
 	# The uniform itself, as cloth standing off the painted body.
 	_cloth = MeshInstance3D.new()
@@ -235,8 +221,6 @@ func setup(color: Color, tag: String) -> void:
 	_cloth_mat = UniformLook.cloth_material()
 	_cloth_mat.set_shader_parameter("marks", Marks.ATLAS)
 	_cloth.material_override = _cloth_mat
-	_hair = _wear(skeleton, HAIR, "")
-	_beard = _wear(skeleton, BEARD, "")
 	_player.add_animation_library(BaseballMoves.LIBRARY, BaseballMoves.library(skeleton, _player))
 	var attach := BoneAttachment3D.new()
 	attach.bone_name = "hand_l"
@@ -268,10 +252,8 @@ func setup(color: Color, tag: String) -> void:
 	_play(&"Idle", 1.0)
 
 
-## Browser detail ranges (m from the camera): the eyes and brows go first,
-## then the cropped hair, number and cleats, each once it is a pixel or
-## two on a 1080p screen. The body and kit keep their outline.
-const DETAIL_RANGES := {"Eyes": 24.0, "Eyebrows": 24.0, "Hair_Buzzed": 45.0, "Hair_Beard": 45.0, "cleat": 45.0}
+## The head manages its own distance ranges. Hide cleats past 45 metres.
+const DETAIL_RANGES := {"cleat": 45.0}
 
 
 func _limit_detail(skeleton: Skeleton3D) -> void:
@@ -317,6 +299,7 @@ func set_headwear(helmet: bool) -> void:
 ## gloves and a helmet.
 func set_glove_visible(value: bool) -> void:
 	_glove_on = value
+	_head.set_covered(not value or _catcher)
 	_glove.visible = value and not _catcher
 	if _mitt != null:
 		_mitt.visible = value and _catcher
@@ -413,6 +396,7 @@ func set_look(color: Color, tag: String, trim: Color = Color(0, 0, 0, 0), home: 
 	var second := trim if trim.a > 0.0 else color.darkened(0.35)
 	_kit.set_shader_parameter("jersey", color)
 	_kit.set_shader_parameter("trim", second)
+	_head.set_trim(second)
 	_kit.set_shader_parameter("socks", color.darkened(0.25))
 	_kit.set_shader_parameter("pants", Color(0.94, 0.93, 0.89) if home else Color(0.66, 0.67, 0.7))
 	for key in ["jersey", "trim", "pants"]:
@@ -455,28 +439,9 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 		build = 0.0
 	_kit.set_shader_parameter("physique", build)
 	_cloth_mat.set_shader_parameter("physique", build)
-	_kit.set_shader_parameter("eye_black", id in ["nhg_vandermeer", "rwg_calloway"] or posmod(hash(id + "paint"), 3) == 0)
-	_kit.set_shader_parameter("iris", [Color("693821"), Color("345b58"), Color("345073"), Color("8c5424")][posmod(hash(id + "eyes"), 4)])
+	_head.dress(id)
 	_kit.set_shader_parameter("skin", WebKit.STEEL if machine else UniformLook.skin_for(id))
 	_kit.set_shader_parameter("textured_skin", not machine)
-	_hair_mat.albedo_color = UniformLook.hair_for(id)
-	_hair_mat.roughness = 0.8
-	for mi in [_hair, _beard]:
-		if mi != null:
-			mi.material_override = _hair_mat
-	if _beard != null:
-		_beard.visible = _body == &"" and not machine and float(absi(hash(id + "beard")) % 100) / 100.0 < BEARD_SHARE
-	var tied := not machine and id in ["nhg_vandermeer", "rwg_calloway"]
-	if tied and _tail == null:
-		_tail = preload("res://presentation/match/tied_hair.gd").make()
-		_attach(_skeleton, "Head", _tail, Transform3D(Basis.IDENTITY, Vector3(0, 1.647, -0.086)))
-	if _tail != null:
-		_tail.visible = tied
-	if tied:
-		if _beard != null:
-			_beard.visible = false
-		_hair_mat.albedo_color = Color("351913")
-	_kit.set_shader_parameter("brow", _hair_mat.albedo_color.darkened(0.4))
 	_cloth_mat.set_shader_parameter("jersey_number", number)
 	for paint in _hats:
 		paint.set_shader_parameter("jersey_number", number)
@@ -487,8 +452,7 @@ func set_player(id: String, number: int, body: StringName = &"") -> void:
 ## animation and IK. The robot brings its own cap and plating: the kit,
 ## hair and headwear step aside with the jersey number.
 func set_body(kind: StringName) -> void:
-	_eyes.visible = kind == &""
-	_brows.visible = kind == &""
+	_head.visible = kind == &""
 	# The browser's robot wears the same kit and follows the same rig.
 	if WebProfile.enabled():
 		if kind == &"robot":
@@ -497,11 +461,8 @@ func set_body(kind: StringName) -> void:
 				_attach(_skeleton, "Head", _faceplate, Transform3D(Basis.IDENTITY, CROWN))
 			kind = &""
 			_faceplate.visible = true
-			_hair.visible = false
-			_beard.visible = false
 		elif _faceplate != null:
 			_faceplate.visible = false
-			_hair.visible = true
 	if kind == _body:
 		return
 	if kind != &"" and _double == null:
@@ -515,13 +476,11 @@ func set_body(kind: StringName) -> void:
 	if _double != null:
 		_double.body.visible = robot
 		_double.active = robot
-	for mi in [_mesh, _cloth, _hair] + _far:
+	for mi in [_mesh, _cloth] + _far:
 		if mi != null:
 			mi.visible = not robot
 	for c: Node3D in _cleats:
 		c.visible = not robot
-	if _beard != null and robot:
-		_beard.visible = false
 	if robot:
 		_cap.visible = false
 		_helmet.visible = false
@@ -874,22 +833,17 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_model.position = Vector3(_sway, FieldLayout.ground_height(global_position), 0.0)
 
 
-## Moves the meshes of a base-character scene onto this skeleton (same
-## bone names, so its skin binds there). Returns the named one, or the
-## first. The scene itself is discarded.
-func _wear(skeleton: Skeleton3D, scene: PackedScene, wanted: String) -> MeshInstance3D:
-	var source := scene.instantiate()
-	var found: MeshInstance3D = null
-	for mi: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
-		mi.owner = null
-		mi.get_parent().remove_child(mi)
-		skeleton.add_child(mi)
-		mi.transform = Transform3D.IDENTITY
-		mi.skeleton = NodePath("..")
-		if found == null or mi.name == wanted:
-			found = mi
+## Leave the stock eyes and brows on the discarded source scene.
+func _body_mesh(skeleton: Skeleton3D) -> MeshInstance3D:
+	var source := BASE_BODY.instantiate()
+	var body := source.find_child("SuperHero_Male", true, false) as MeshInstance3D
+	body.owner = null
+	body.get_parent().remove_child(body)
 	source.free()
-	return found
+	skeleton.add_child(body)
+	body.transform = Transform3D.IDENTITY
+	body.skeleton = NodePath("..")
+	return body
 
 
 ## Hangs a node on a bone at a rest-pose spot (skeleton space).
@@ -900,6 +854,12 @@ func _attach(skeleton: Skeleton3D, bone: String, node: Node3D, at: Transform3D) 
 	attach.add_child(node)
 	node.transform = skeleton.get_bone_global_rest(skeleton.find_bone(bone)).affine_inverse() * at
 	return attach
+
+
+## Local to the sculpt, also used for the scouting photo.
+static func hat_fit(helmet: bool) -> Transform3D:
+	var top := Vector3(0, 1.831, 0.001) if helmet else Vector3(0, 1.823, 0.010)
+	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(3.0)), top - CROWN)
 
 
 ## One fitted shell per role, shared across platforms. The crest, binding
@@ -916,8 +876,7 @@ func _hat(skeleton: Skeleton3D, helmet: bool) -> Node3D:
 	_hats.append(paint)
 	shell.material_override = paint
 	hat.add_child(shell)
-	var top := Vector3(0, 1.831, 0.001) if helmet else Vector3(0, 1.823, 0.010)
-	_attach(skeleton, "Head", hat, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(3.0)), top))
+	_attach(skeleton, "Head", hat, hat_fit(helmet).translated(CROWN))
 	return hat
 
 
@@ -971,6 +930,7 @@ func _build_cleats(skeleton: Skeleton3D) -> void:
 ## Catchers wear the mask, chest protector, shin guards and mitt.
 func set_catcher(value: bool) -> void:
 	_catcher = value
+	_head.set_covered(not _glove_on or value)
 	if value and _mask == null:
 		_build_catcher_gear()
 	if _mask != null:

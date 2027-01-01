@@ -105,6 +105,9 @@ var _scouting := false
 var _strip: Panel
 var _slug: Label
 var _lineup_stats: Label
+const Portrait := preload("res://ui/hud/hitter_portrait.gd")
+var _portrait: Portrait
+var _photo_ring: Badge
 var _number: Badge
 var _swing_box: PanelContainer
 var _swing_text: RichTextLabel
@@ -527,9 +530,13 @@ func _build_controls() -> void:
 func _build_batting() -> void:
 	_strip = _panel(Vector2.ZERO, Vector2(319, 74))
 	_strip.hide()
+	_photo_ring = Badge.new()
+	_photo_ring.position = Vector2(6, 2)
+	_photo_ring.size = Vector2(70, 70)
+	_strip.add_child(_photo_ring)
 	_number = Badge.new()
-	_number.position = Vector2(8, 4)
-	_number.size = Vector2(66, 66)
+	_number.position = Vector2(50, 42)
+	_number.size = Vector2(32, 32)
 	_strip.add_child(_number)
 	_slug = _text(_strip, Vector2(83, 2), 30, Color.WHITE, true)
 	_slug.size = Vector2(218, 36)
@@ -666,12 +673,20 @@ func _refresh_batting() -> void:
 	_lefty = b.bats_left()
 	_place_callout(_lefty)
 	_strip.position = Vector2(size.x - 24 - _strip.size.x if _lefty else LEFT + 12, size.y - 99)
+	if _portrait == null:
+		_portrait = Portrait.new()
+		# On the web, render the photo before its parent composites the HUD.
+		(_panels if _panels != null else self).add_child(_portrait)
+		_portrait.bind(_photo_ring)
+		_portrait.bind(_banner["badge"])
+	_portrait.pose(b, team)
+	_photo_ring.set_letter("", team)
 	_number.set_letter(str(b.number), team)
 	_slug.text = b.display_name.to_upper()
 	_lineup_stats.text = "%s AVG    %d HR    %d RBI" % [SeasonLine.avg_text(season["avg"]), season["hr"], season["rbi"]]
 	var card: Panel = _hitter["box"]
 	card.position = Vector2(size.x - 24 - 12 - card.size.x, 470) if _lefty else Vector2(LEFT + 12, 470)
-	(_banner["badge"] as Badge).set_letter(str(b.number), team)
+	(_banner["badge"] as Badge).set_letter("", team)
 	_banner["title"].text = "#%d  %s" % [b.number, b.display_name.to_upper()]
 	_banner["pos"].text = String(position)
 	var vals := [SeasonLine.avg_text(season["avg"]), str(season["hr"]), str(season["rbi"])]

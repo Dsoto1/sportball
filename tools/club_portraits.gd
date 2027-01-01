@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --fixed-fps 60 --resolution 560x560 -s tools/club_portraits.gd -- out.png --web-playtest
 ## Append --league at 360x360 for a sheet with every crest.
 ## Append --motion for the two swing sides, sprint, chase and robot fit.
+## Append --hair for the nine cuts from behind and in profile.
 ## The default isolates facial expressions in the same neutral stance.
 
 # Club, player, fielding cap, camera yaw, pose and optional clip time
@@ -22,8 +23,20 @@ const ACTIONS := [
 	["glitterati", "nhg_vandermeer", false, -85, ActorView.Pose.SWING, 0.82],
 	["aviators", "ska_moreau", true, -42, ActorView.Pose.CHASE, 0.35],
 ]
+const CUTS := [
+	["bankers", "bhb_carraway", true, 92, ActorView.Pose.IDLE],
+	["neutrons", "afn_radcliffe", true, -117, ActorView.Pose.IDLE],
+	["gulls", "twg_pemberton", true, 126, ActorView.Pose.IDLE],
+	["comets", "cmc_wildfire", true, -137, ActorView.Pose.IDLE],
+	["gearheads", "rwg_calloway", false, 121, ActorView.Pose.RUN],
+	["glitterati", "nhg_vandermeer", false, -155, ActorView.Pose.BAT_STANCE],
+	["safecrackers", "vbs_jaramillo", true, 130, ActorView.Pose.IDLE],
+	["swans", "ccs_ridley", true, -102, ActorView.Pose.IDLE],
+	["scorpions", "cds_hadley", false, 159, ActorView.Pose.BAT_STANCE],
+]
+var _hair := OS.get_cmdline_user_args().has("--hair")
 var _league := OS.get_cmdline_user_args().has("--league")
-var _motion := not _league and OS.get_cmdline_user_args().has("--motion")
+var _motion := not _hair and not _league and OS.get_cmdline_user_args().has("--motion")
 var _views: Array = []
 var _cols := 3
 var _camera := Camera3D.new()
@@ -43,6 +56,8 @@ func _initialize() -> void:
 			var cap := (index + index / _cols) % 2 == 0
 			var yaw: int = [18, -12, 9, -22, 12, -17][index % _cols]
 			_views.append([id, stars.get(id, team.roster[0].id), cap, yaw, ActorView.Pose.IDLE if cap else ActorView.Pose.BAT_STANCE])
+	elif _hair:
+		_views = CUTS
 	else:
 		_views = ACTIONS if _motion else VIEWS
 	var sky := WorldEnvironment.new()
@@ -99,7 +114,10 @@ func _process(_delta: float) -> bool:
 			var head := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head")).origin
 			var target := head + Vector3.UP * (0.044 if _motion else 0.106)
 			var offset := Vector3(0, 0.01, 1.98) if _motion else Vector3(0, -0.09, 1.44)
-			if _league:
+			if _hair:
+				target = head + Vector3.UP * 0.072
+				offset = Vector3(0, 0.054, 1.80 if i == 4 else 1.5)
+			elif _league:
 				target = head + Vector3.UP * 0.115
 				offset = Vector3(0, -0.038, 1.32)
 			offset = offset.rotated(Vector3.UP, deg_to_rad(view[3]))

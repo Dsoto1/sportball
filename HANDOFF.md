@@ -1,7 +1,7 @@
 # Handoff
 
 State of the project and how to keep working on it, for the next agent
-(or a later session of the same one). Last updated 2026-12-31.
+(or a later session of the same one). Last updated 2027-01-01.
 
 Read this first, then `docs/00_AGENT_START_HERE.md` for the vision and the
 full doc order. `docs/DECISIONS.md` is the running log of every decision,
@@ -109,7 +109,7 @@ More tools added 2026-11-02..04:
 | `fielding_shots.gd -- <dir> [double\|home\|clean\|early]` | Use `--fixed-fps 60`. Defaults to a 6-4-3 and a tag at home. Clean and early compare no-look relays. Headless checks the plays without images. |
 | `pose_strip.gd -- out.png <Move> t1,t2,... [front]` | One actor per time, a baked move frozen at each (time reads left to right). |
 | `headwear_fit.gd -- out.png` | Helmet and cap close up, front, side, behind. Append `--web-playtest helmet-only` for the browser shell. |
-| `club_portraits.gd -- out.png --web-playtest` | Use `--resolution 560x560 --fixed-fps 60`. Append `--motion` for running, both swing sides and robot fit. |
+| `club_portraits.gd -- out.png --web-playtest` | Use `--resolution 560x560 --fixed-fps 60`. Append `--motion` for action, `--league` for all clubs or `--hair` for all nine cuts. |
 | `pitch_motion_shot.gd -- out.png [lefty] [windup]` | The delivery from the side; `windup` = bases-empty windup. |
 | `bat_from_meshy.py in.glb out.glb [faces] [length]` | A Meshy bat into the game's bat (welded, simplified, along -Z). |
 | `glb_shrink_textures.py`, `umpire_shirt.py` | Shrink a Meshy GLB's textures; recolour the umpire's shirt. |
@@ -134,6 +134,16 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Player faces and hair** · [League](docs/fielding/roster.jpg) ·
+  [Cuts](docs/fielding/hairstyles.jpg) · [Scout card](docs/fielding/roster-scout.jpg).
+  The head now follows the skull on both platforms. Tune named players in
+  `presentation/match/roster_look.gd`. The portrait on the batting strip
+  and scouting card shares the field meshes. To compare with the previous
+  live build use `5bea15c`. **Rebake local browser actors** after pulling
+  with `godot --headless -s res://tools/bake_web_actors.gd` to remove the
+  old head. The release workflow does this automatically.
+  See [browser checks](docs/web/README.md#player-portraits).
 
 - **Club headwear and player builds** · [Fit](docs/fielding/club-portraits.jpg) ·
   [Moving poses](docs/fielding/club-action.jpg) · [All clubs](docs/fielding/club-caps.jpg).
@@ -286,6 +296,9 @@ More tools added 2026-11-02..04:
 
 ### Master list for the next playtest
 
+- [x] **Roster identities.** Seven face profiles, nine cuts with separate
+  helmet fits, animated eyes, beards, eye black, freckles, tape and team
+  paint. The batting strip and scouting card show the current hitter.
 - [x] **Caps, helmets and faces.** Fitted bills, separate finishes,
   all 18 crests and player numbers, expression changes, eye black,
   four player builds and clearance for tied hair and the web faceplate.

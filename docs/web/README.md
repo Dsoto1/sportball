@@ -1,8 +1,35 @@
 # Sportball in the browser
 
-The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection. Both versions now share fitted player headwear.
+The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection. Both versions share fitted player headwear, face sculpts and hair.
 
 ![The browser menu at dusk](home-screen.png)
+
+## Player portraits
+
+[All 18 clubs](../fielding/roster.jpg) · [Haircuts](../fielding/hairstyles.jpg) · [Expressions](../fielding/roster-close.jpg) · [Swing and sprint](../fielding/roster-motion.jpg) · [Batting](../fielding/roster-plate.jpg) · [Scouting](../fielding/roster-scout.jpg) · [Wall catch](../fielding/roster-wall.jpg)
+
+The local release export measured **9,849,760 bytes** for the game pack and
+**49,808,436 bytes** total. That saves 68,288 bytes against the previous
+local export. The game builds the head meshes from profiles and draws
+features in the skin shader. The old hair meshes stay out of the export.
+The batting and scouting cards show one shared 192×192 cap portrait.
+A change of batter or team requests a new frame.
+
+Rebake before using the native web profile. The portrait tool takes the
+same switches as below plus `--hair` for nine rear and side views.
+
+```sh
+godot --headless -s res://tools/bake_web_actors.gd
+godot --fixed-fps 60 --resolution 480x480 -s res://tools/club_portraits.gd -- /tmp/cuts.png --web-playtest --hair
+```
+
+Check the batting strip on the first pitch, switch to scouting and
+back, then check the next batter. The web HUD caches its panels, so
+verify the player's photo changes with the name. On the field check
+the braid, ponytail and jersey numbers during the wall catch replay.
+For Chromium checks use seed 3575 with `--quality balanced --contact`
+and `--quality performance --wall-catch`. Software WebGL under CPU
+load cannot predict device frame rates.
 
 ## Club headwear
 

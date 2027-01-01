@@ -3241,3 +3241,30 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   replays. Keep eye color and under-eye paint stable by player ID. Check
   the [neutral stance](fielding/club-portraits.jpg) and [motion samples](fielding/club-action.jpg)
   together, especially when changing the base character or the head scale.
+
+## 2027-01-01 - Player faces, hair and batting portraits
+
+- Give the [roster](fielding/roster.jpg) seven head shapes. Keep the
+  forehead and ears within the shared headwear fit and sculpt the jaw,
+  nose, eye sockets and cheeks on continuous rings. Round the source
+  body into a neck, remove the old head from both levels of detail and
+  fade the source face texture out below the jaw. Skin and cloth keep
+  the same build mask.
+- Pick looks by player ID in `roster_look.gd`. Named looks override the
+  stable defaults for the rest of the league. No gameplay RNG draws.
+  Reuse head, brow and [hair](fielding/hairstyles.jpg) meshes across
+  players. Each cut has one helmet fit for batters, runners and catchers
+  and one cap fit. The fade lives on the skin. Keep each other cut to
+  one surface and at most 1,500 triangles.
+- The [expression](fielding/roster-close.jpg) follows recorded poses,
+  including a set jaw at contact and a grin on celebration. Idle blinks
+  and hair motion are cosmetic shader effects on renderer time. Replays
+  restore the action and identity but do not seek individual blinks or
+  loose strands. Drop brows and switch to the compact head at 25 metres.
+  Drop the separate hair mesh at 38 metres.
+- From behind the plate a hitter mostly shows the back of the helmet.
+  A cap portrait on the lineup strip and [scouting card](fielding/roster-scout.jpg)
+  gives a clear look at the face. Both use the same 192-pixel square
+  texture. Render once on a player or club change, before the web HUD
+  composites its panels. The robot keeps a visor. The photo uses the
+  cap fit, team marks and face from the game without a second player rig.

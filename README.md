@@ -10,9 +10,14 @@ for playable features and open work, the [asset manifest](docs/13_ASSET_MANIFEST
 for third-party credits and the [Phase 1 report](docs/PHASE1_REPORT.md)
 for the original vertical slice.
 
-![Roxy Vandermeer at bat at sunset in the Halo Dome](docs/fielding/club-plate.jpg)
+![Roxy Vandermeer at bat at sunset in the Halo Dome](docs/fielding/roster-plate.jpg)
 
-[All 18 club hats](docs/fielding/club-caps.jpg) · [Player close-ups](docs/fielding/club-portraits.jpg) · [In motion](docs/fielding/club-action.jpg) · [At the wall](docs/fielding/club-wall.jpg)
+[All 18 clubs](docs/fielding/roster.jpg) · [Haircuts](docs/fielding/hairstyles.jpg) · [Close-ups](docs/fielding/roster-close.jpg) · [In motion](docs/fielding/roster-motion.jpg) · [At the wall](docs/fielding/roster-wall.jpg)
+
+Look for the hitter’s cap portrait beside the jersey number. Bring up
+[scouting](docs/fielding/roster-scout.jpg) for a larger view. Wren Calloway
+wears a copper ponytail and Roxy Vandermeer has a plum braid with gold ties.
+Their hair and expressions follow the action on the field and in replay.
 
 [Watch a wall catch in slow motion](docs/fielding/halo-catch.webp) · [See the matchup menu](docs/web/home-screen.png)
 

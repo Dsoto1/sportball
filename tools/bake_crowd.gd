@@ -62,7 +62,11 @@ func _initialize() -> void:
 	var hair_mat := ShaderMaterial.new()
 	hair_mat.shader = ENCODE
 	hair_mat.set_shader_parameter("forced_region", 8.0)
-	for h in [_actor._hair, _actor._beard]:
+	var head_mat := ShaderMaterial.new()
+	head_mat.shader = ENCODE
+	head_mat.set_shader_parameter("forced_region", float(UniformLook.Region.SKIN))
+	_actor._head.face.material_override = head_mat
+	for h in [_actor._head.hair, _actor._head.brows]:
 		if h != null:
 			h.material_override = hair_mat
 	_cam = Camera3D.new()
