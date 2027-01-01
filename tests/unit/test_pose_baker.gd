@@ -344,3 +344,16 @@ func test_throw_opens_the_correct_hand_after_release() -> void:
 			check(grip.angle_to(clip.rotation_track_interpolate(track, 0.0)) < 0.01, "grip holds through release")
 			check(grip.angle_to(clip.rotation_track_interpolate(track, 0.49)) > 0.1, "fingers open after release")
 	model.free()
+
+
+func test_throw_tucks_the_mitt_outside_the_ribs() -> void:
+	var model := _rig()
+	for pose in [BaseballMoves.THROW_RELEASE_POSE, BaseballMoves.THROW_SWEEP, BaseballMoves.THROW_FOLLOW]:
+		for lefty in [true, false]:
+			var bones := _posed(model, PoseBaker.mirror(pose) if lefty else pose)
+			var side := "_r" if lefty else "_l"
+			var wrist: Vector3 = bones["hand" + side].origin
+			var elbow: Vector3 = bones["lowerarm" + side].origin
+			var mitt := wrist + (wrist - elbow).normalized() * 0.12
+			check(mitt.distance_to(bones.spine_03.origin) > 0.265, "mitt clears chest through the throw")
+	model.free()

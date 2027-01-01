@@ -329,17 +329,19 @@ static var THROW_DRIVE := _with(THROW_COCK, {
 static var THROW_RELEASE_POSE := _with(THROW_COCK, {
 	"drop": 0.12, "hips": Vector3(8, 10, 0), "chest": Vector3(20, 25, 0), "head": Vector3(-20, -30, 0),
 	"hand_r": P(0.1, 1.55, 0.5), "elbow_r": P(1, 0.2, 0),
-	"hand_l": P(-0.22, 1.1, 0.16), "elbow_l": P(-1, -0.4, 0),
+	"hand_l": P(-0.34, 1.11, 0.235), "elbow_l": P(-1, -0.4, 0),
 })
 # Unwind across the front knee. Relax the fingers once the ball is gone.
 static var THROW_SWEEP := _with(THROW_RELEASE_POSE, {
 	"drop": 0.155, "shift": P(-0.03, 0, 0.08), "curl_r": 0.16,
 	"hips": Vector3(13, 21, 0), "chest": Vector3(30, 36, 6), "head": Vector3(-32, -45, -6),
 	"foot_r": P(0.10, 0.16, -0.17), "toe_r": -37.0,
+	# Carry the mitt around the turning ribs as the lead leg takes weight.
+	"hand_l": P(-0.42, 1.10, 0.28),
 	"hand_r": P(-0.23, 1.06, 0.67), "elbow_r": P(0.25, -0.4, 1),
 })
 static var THROW_FOLLOW := _with(THROW_RELEASE_POSE, {
-	"curl_r": 0.42,
+	"curl_r": 0.42, "hand_l": P(-0.38, 1.07, 0.24),
 	"drop": 0.16, "hips": Vector3(14, 25, 0), "chest": Vector3(32, 30, 0), "head": Vector3(-30, -25, 0),
 	"foot_r": P(0.18, 0.22, 0.05), "toe_r": 0.0,
 	"hand_r": P(-0.26, 0.82, 0.44), "elbow_r": P(0, -0.2, 1),

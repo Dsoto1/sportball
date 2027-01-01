@@ -178,3 +178,26 @@ func test_arms_share_body_surface_and_blend_at_each_joint() -> void:
 		for joint in ["clavicle", "upperarm", "lowerarm", "hand"]:
 			check(blends.has(joint + side), "blended at %s%s" % [joint, side])
 	body.free()
+
+
+func test_shirt_is_closed_behind_both_shoulders() -> void:
+	var body := _body()
+	var shirt := UniformLook.shell_for(body)
+	for mesh: ArrayMesh in [shirt, UniformLook.compact_lod(shirt, 600)]:
+		var arrays := mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		# Match by position across UV seams. In the shoulder panel every
+		# edge needs a second face, even under the raised sleeve.
+		var edges := {}
+		for t in range(0, indices.size(), 3):
+			for c in 3:
+				var a := Vector3i((verts[indices[t + c]] * 1000).round())
+				var b := Vector3i((verts[indices[t + (c + 1) % 3]] * 1000).round())
+				if a == b or mini(a.y, b.y) < 1275 or maxi(absi(a.x), absi(b.x)) < 125:
+					continue
+				var edge := [a, b] if a < b else [b, a]
+				edges[edge] = edges.get(edge, 0) + 1
+		check(edges.size() > 50, "side panels present")
+		check(not edges.values().has(1), "no gaps through the jersey from the mound camera")
+	body.free()

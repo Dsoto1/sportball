@@ -202,6 +202,9 @@ func setup(color: Color, tag: String) -> void:
 	if mannequin != null:
 		mannequin.visible = false
 	_mesh = _body_mesh(skeleton)
+	# Both layers use the original rest mesh, just like the web bake.
+	# Fitting cloth to an already painted body tucks the armholes twice.
+	var shirt := UniformLook.shell_for(_mesh)
 	_mesh.mesh = UniformLook.mesh_for(_mesh)
 	_kit = UniformLook.material()
 	_kit.set_shader_parameter("textured_skin", true)
@@ -214,7 +217,7 @@ func setup(color: Color, tag: String) -> void:
 	# The uniform itself, as cloth standing off the painted body.
 	_cloth = MeshInstance3D.new()
 	_cloth.name = "Uniform"
-	_cloth.mesh = UniformLook.shell_for(_mesh)
+	_cloth.mesh = shirt
 	_cloth.skin = _mesh.skin
 	skeleton.add_child(_cloth)
 	_cloth.skeleton = NodePath("..")

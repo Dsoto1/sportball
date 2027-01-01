@@ -22,10 +22,28 @@ const SECTIONS := [
 const SIDES := 16
 
 
-## Above the armpit, keep a short stub under the shoulder. The stock
-## hands and their finger weights continue through the wrist bands.
+# The first complete cross-section beyond the armpit is at 240 mm.
+# Close it *before* deleting the rest of the sleeve. Otherwise the
+# pitch camera can see through the back of the shirt when the arm drops.
+const SEAL := 0.238
+
+
+static func shoulder_end(v: Vector3) -> bool:
+	return v.y > 1.27 and absf(v.x) >= SEAL and absf(v.x) < 0.35
+
+
+## Collapse all copies of the edge onto the same moving point. Skin
+## weights and cloth offsets must agree there, even after a shrug.
+static func seal_shoulder(v: Vector3, names: PackedStringArray, bones: PackedInt32Array, weights: PackedFloat32Array, start: int) -> void:
+	bones[start] = names.find("clavicle_l" if v.x > 0 else "clavicle_r")
+	weights[start] = 1.0
+	for i in range(1, 4):
+		weights[start + i] = 0.0
+
+
+## The stock hands and finger weights continue through the wrist bands.
 static func inside_arm(v: Vector3) -> bool:
-	return v.y > 1.27 and absf(v.x) > 0.17 and absf(v.x) < 0.696
+	return v.y > 1.27 and absf(v.x) > 0.26 and absf(v.x) < 0.696
 
 
 static func tuck(v: Vector3) -> Vector3:
@@ -35,8 +53,8 @@ static func tuck(v: Vector3) -> Vector3:
 	if x > 0.61:
 		var t := 1.0 - smoothstep(0.69, 0.732, x)
 		return v.lerp(Vector3(signf(v.x) * 0.696, 1.451, -0.066), t * 0.55)
-	var t := smoothstep(0.153, 0.237, x) * smoothstep(1.27, 1.38, v.y)
-	return v.lerp(Vector3(signf(v.x) * 0.157, 1.444, -0.053), t)
+	var t := smoothstep(0.164, SEAL, x) * smoothstep(1.27, 1.38, v.y)
+	return v.lerp(Vector3(signf(v.x) * 0.146, 1.444, -0.053), t)
 
 
 static func add_to(arrays: Array, names: PackedStringArray, skin: int) -> void:

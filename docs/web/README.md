@@ -8,13 +8,15 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 [All 18 clubs](../fielding/roster.jpg) · [Haircuts](../fielding/hairstyles.jpg) · [Expressions](../fielding/roster-close.jpg) · [Swing and sprint](../fielding/roster-motion.jpg) · [Batting](../fielding/roster-plate.jpg) · [Scouting](../fielding/roster-scout.jpg) · [Wall catch](../fielding/roster-wall.jpg)
 
+[Ready stance, sprint and throw](../fielding/athletes.webp) · [Body comparison](../fielding/body-comparison.jpg) · [Pitching camera](../fielding/body-pitcher.jpg)
+
 [Neck and collar comparison](../fielding/neck-comparison.jpg) with the
 previous build on top and the revised fit below.
 
-The local export after the collar adjustment measured **9,841,856 bytes**
-for the game pack and **49,800,532 bytes** total. The near body has
-6,004 vertices and 10,154 triangles. The compact body has 1,591 vertices
-and 2,538 triangles. The game builds the head meshes from profiles and draws
+The local export after the arm and motion pass measured **9,866,908 bytes**
+for the game pack and **49,825,584 bytes** total. The near body has
+6,412 vertices and 10,890 triangles. The compact body has 1,728 vertices
+and 2,721 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.
 The batting and scouting cards show one shared 192×192 cap portrait.
 A change of batter or team requests a new frame.
@@ -25,6 +27,15 @@ same switches as below plus `--hair` for nine rear and side views.
 ```sh
 godot --headless -s res://tools/bake_web_actors.gd
 godot --fixed-fps 60 --resolution 480x480 -s res://tools/club_portraits.gd -- /tmp/cuts.png --web-playtest --hair
+```
+
+Capture the fielding loop after the same bake. This studio view samples
+the actual player animations at fixed intervals. The throw is slowed
+down to show the elbow lead, release and mitt clearance.
+
+```sh
+godot --fixed-fps 30 --resolution 1200x480 --rendering-method gl_compatibility -s res://tools/athlete_motion.gd -- "$PWD/build/motion" --web-playtest
+ffmpeg -framerate 30 -i build/motion/%03d.png -c:v libwebp_anim -quality 84 -loop 0 build/motion.webp
 ```
 
 Check the batting strip on the first pitch, switch to scouting and

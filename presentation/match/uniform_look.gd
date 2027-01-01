@@ -86,6 +86,8 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 					best = k
 			var bone_name := names[bones[i * per + best]]
 			var region := region_for(bone_name, verts[i])
+			if Arms.shoulder_end(verts[i]):
+				Arms.seal_shoulder(verts[i], names, bones, weights, i * per)
 			verts[i] = Arms.tuck(verts[i])
 			if region == Region.SKIN and verts[i].y > 1.46 and absf(verts[i].x) < 0.15:
 				# Close the shirt under the new collar. Retain the shoulder
@@ -95,12 +97,14 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 				verts[i] = v.lerp(Vector3(0, 1.526, -0.04), tuck)
 				region = Region.JERSEY
 			regions[i] = Vector2(float(region), float(region == Region.SKIN))
-			profile.append(_profile(verts[i]))
+			profile.append(Color(1, 1, 1, 0) if Arms.shoulder_end(original[i]) else _profile(verts[i]))
 			if wears_cleats and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
 				# Tucked inside the cleat that covers it (toes included).
 				var v := verts[i]
 				var centre := Vector3(signf(v.x) * FOOT_X, FOOT_MID_Y, FOOT_MID_Z)
 				verts[i] = centre + (v - centre) * FOOT_TUCK
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
 		arrays[Mesh.ARRAY_COLOR] = profile
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_TEX_UV2] = regions
@@ -110,7 +114,7 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 		for i in range(0, indices.size(), 3):
 			if original[indices[i]].y > 1.553 and original[indices[i + 1]].y > 1.553 and original[indices[i + 2]].y > 1.553:
 				continue
-			if Arms.inside_arm(original[indices[i]]) and Arms.inside_arm(original[indices[i+1]]) and Arms.inside_arm(original[indices[i+2]]):
+			if Arms.inside_arm(original[indices[i]]) and Arms.inside_arm(original[indices[i + 1]]) and Arms.inside_arm(original[indices[i + 2]]):
 				continue
 			for j in 3:
 				kept.append(indices[i + j])
@@ -227,9 +231,13 @@ static func shell_for(source: MeshInstance3D) -> ArrayMesh:
 				if not remap.has(i):
 					remap[i] = out_v.size()
 					var n: Vector3 = (smooth[Vector3i((verts[i] * 2000.0).round())] as Vector3).normalized()
-					out_v.append(Arms.tuck(verts[i]) + n * _stand_off(region[i], verts[i]))
+					var end := Arms.shoulder_end(verts[i])
+					if end:
+						Arms.seal_shoulder(verts[i], names, bones, weights, i * per)
+					var offset := 0.0 if end else _stand_off(region[i], verts[i])
+					out_v.append(Arms.tuck(verts[i]) + n * offset)
 					out_n.append(n)
-					out_profile.append(_profile(verts[i]))
+					out_profile.append(Color(1, 1, 1, 0) if end else _profile(verts[i]))
 					for k in per:
 						out_b.append(bones[i * per + k])
 						out_w.append(weights[i * per + k])

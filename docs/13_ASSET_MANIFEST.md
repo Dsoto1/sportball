@@ -186,6 +186,11 @@ procedural work. See `presentation/match/head_sculpt.gd`, `ballplayer_head.gd`,
 `player_hair.gd` and `ui/hud/hitter_portrait.gd`. These share the club and
 jersey atlases used by the hats.
 
+The arm and sleeve geometry in `presentation/match/player_arms.gd`,
+the wrist wraps, glove panels and uniform details are original, generated
+in code. The body retains the existing rig and hand meshes. The fielding
+poses use the existing finger rotations and a procedural shoulder solve.
+
 The team authored the browser skyline, Halo Dome scenery, caps, helmets,
 cleats, glove, robot faceplate, shadows and hit effects in GDScript and
 shaders. See `ui/menu/web_cover.gd`, `presentation/stadium/web_*` and

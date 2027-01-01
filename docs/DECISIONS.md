@@ -3284,3 +3284,25 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   without sampling a face texture on the neck. Reduce the rim light
   inside the neckline. Check both the [swing](fielding/roster-motion.jpg)
   and the [rear views](fielding/hairstyles.jpg) after any fit change.
+
+## 2027-01-01 - Shoulder movement and athletic silhouettes
+
+- [Same camera and clip times](fielding/body-comparison.jpg) with the
+  previous live build above the new one. The arms use one continuous
+  skinned surface from shoulder to wrist. Green zero in vertex color
+  selects that surface, blue carries the angle and signed UV.x selects
+  the side. Sleeve coverage stays with the player. Batting glove panels
+  and sock stripes use rest coordinates so the colors stay put in motion.
+- Close the torso at a full cross section inside the sleeve. Weight the
+  closure to the clavicle and suppress cloth and build offsets there.
+  Cutting the torso at the outer chest left an opening behind the arm
+  visible from the [mound](fielding/body-pitcher.jpg). Fit the cloth to
+  the source mesh on both platforms to avoid applying this inset twice.
+- [Motion study](fielding/athletes.webp). Rotate the clavicle in the
+  chest frame before solving for the wrist. Keep the release key at
+  0.30, lead with the hips and let the fingers open on the sweep.
+  Carry the mitt around the ribs. When running, derive shoulder turn
+  from the knees so the arm drive follows the actual clip across speed
+  changes. Counterturn the head, store the drive in replay samples and
+  clear it on contact. No changes to ball physics, timing windows or
+  runner speed.
