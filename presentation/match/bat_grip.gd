@@ -52,18 +52,6 @@ var from_hands := false
 var ready_weight := 0.0
 var waggle := 0.0
 var hand_lift := 0.0
-## Steering the captured bat onto the ball (with from_hands): both hands
-## turned by `steer_turn` about the bottom grip and moved by `steer_shift`
-## (in the bottom hand's own frame), `steer_weight` (0..1) of the way. ActorView.bat_steer
-## works them out so the sweet spot meets the ball at contact.
-var steer_turn := Quaternion()
-var steer_shift := Vector3.ZERO
-var steer_weight := 0.0
-## The most the steer tips the barrel down past the capture's, degrees, on
-## every frame (steer_for holds it at contact; ridden in the hand's frame,
-## the same turn tipped it further on the way in and hung the bat straight
-## down just before contact).
-var steer_max_drop := INF
 ## Carried, not swung (stepping out, walking up): the top hand holds the
 ## bat alone, along its fist (barrel out past the thumb), fingers round it.
 var carry := false
@@ -175,30 +163,24 @@ func _fit_to_hands(sk: Skeleton3D) -> void:
 		_grip(sk, top_side, ready[1], ready[2])
 		_place_bat(xf, ready[0], ready[2])
 		return
-	if steer_weight > 0.0 and not solo:
-		# Both hands as one with the bat: turned about the bottom grip and
-		# moved, so the bat lands where the steer says.
-		# The steer rides with the bottom hand (set in its frame at contact),
-		# so as the hands turn through the follow-through it stays the same
-		# small wrist adjustment instead of twisting the bat.
-		var hb := sk.get_bone_global_pose(sk.find_bone("hand_" + bottom_side)).basis.orthonormalized()
-		var w := clampf(steer_weight, 0.0, 1.0) * (1.0 - release)
-		var q := Quaternion().slerp((hb * Basis(steer_turn) * hb.inverse()).get_rotation_quaternion(), w)
-		var turned := q * d
-		var floor_elev := asin(clampf(d.y, -1.0, 1.0)) - deg_to_rad(steer_max_drop)
-		if asin(clampf(turned.y, -1.0, 1.0)) < floor_elev:
-			var flat := Vector3(turned.x, 0.0, turned.z).normalized()
-			var lifted := (flat * cos(floor_elev) + Vector3.UP * sin(floor_elev)).normalized()
-			q = (Quaternion(turned, lifted) * q).normalized()
-		var shift := hb * steer_shift * w
+	if anchor_weight > 0.0 and not solo:
+		# Move both grips along a single continuous arc. Solve in the
+		# current pose, after the knees, waist and shoulders have moved.
+		var w := anchor_weight * (1.0 - release)
+		var target := (xf.basis.inverse() * direction).normalized()
+		var q := Quaternion().slerp(Quaternion(d, target), w)
+		d = (q * d).normalized()
+		bottom = bottom.lerp(xf.affine_inverse() * anchor, w)
 		for side: String in [bottom_side, top_side]:
 			var hand := sk.find_bone("hand_" + side)
 			var g := sk.get_bone_global_pose(hand)
-			_reach(sk, side, bottom + q * (g.origin - bottom) + shift)
+			var palm := _grip_point(sk, side)
+			var along := d.dot(palm - bottom)
+			var grip := 0.0 if side == bottom_side else gap / (xf.basis * d).length()
+			var goal := bottom + d * lerpf(along, grip, w)
+			_reach(sk, side, goal + q * (g.origin - palm))
 			var parent_g := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side))
 			sk.set_bone_pose_rotation(hand, (parent_g.basis.inverse() * (Basis(q) * g.basis)).get_rotation_quaternion())
-		d = (q * d).normalized()
-		bottom += shift
 	# Onto the bat: the captured fists sit side by side, a few cm either
 	# side of it; each wrist moves just that far (the arm reaches, its
 	# elbow on the captured side) and the hand keeps its captured turn.

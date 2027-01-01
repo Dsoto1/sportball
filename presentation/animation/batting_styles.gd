@@ -416,3 +416,10 @@ static func swing_bat(style: StringName, p: float, start: Vector2, profile: Dict
 	var v := (p - CONTACT_AT) / (1.0 - CONTACT_AT)
 	var out := 1.0 - (1.0 - v) * (1.0 - v)
 	return Vector2(lerpf(attack.x, float(b["finish_yaw"]), out), lerpf(attack.y, float(b["finish_lift"]), smoothstep(0.0, 0.7, v)))
+
+
+## Hitter-relative, +X away, +Y high. Limit the chase so the body
+## stays in the box even when the pitch is nowhere near the plate.
+static func read_pitch(location: Vector2, lefty: bool) -> Vector2:
+	var away := location.x * (-1.0 if lefty else 1.0)
+	return Vector2(clampf(away / 0.26, -1.0, 1.0), clampf((location.y - SwingPath.DEFAULT_HEIGHT) / 0.31, -1.0, 1.0))

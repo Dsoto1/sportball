@@ -22,9 +22,10 @@ const SLOWMO_EASE := 0.2
 const K_SLOWMO_TIME := 0.5
 const K_SLOWMO_SCALE := 0.45
 const MPH := 2.23694
-## After an early meter press, the rest of the windup takes this share of
-## WINDUP_TIME per full windup (so at most ~0.2 s).
-const WINDUP_FINISH_SHARE := 0.3
+## The stop is the drive into the plant. Leave the arm throw for
+## after the press, even when the cursor runs past the sweet spot.
+const METER_PLANT := 0.80
+const DELIVERY_SECONDS := 0.72
 ## How far the field camera leans from a thrown ball toward where it is going.
 const THROW_FRAME_LEAN := 0.5
 ## Hit pause by contact tier (seconds the play clock holds after contact).
@@ -1023,8 +1024,9 @@ func _process_pre_pitch(delta: float) -> void:
 
 func _process_meter(delta: float) -> void:
 	if _meter_intent != null:
-		# Pressed: the rest of his windup plays quickly, then the release.
-		_user_windup = minf(_user_windup + delta / (WINDUP_TIME * WINDUP_FINISH_SHARE), 1.0)
+		# Don't skip the stride with an early stop or freeze at release
+		# on a late one. The last fifth takes about 145 ms.
+		_user_windup = minf(_user_windup + delta / DELIVERY_SECONDS, 1.0)
 		_view.show_windup(_user_windup)
 		if _user_windup >= 1.0:
 			var intent := _meter_intent
@@ -1048,8 +1050,8 @@ func _process_meter(delta: float) -> void:
 	_meter_start_usec += roundi((elapsed - shown) * 1000000.0)
 	_meter = clampf(shown / sweep, 0.0, 1.0)
 	_hud.set_meter(_meter, tuning.pitch_meter_sweet_spot)
-	_user_windup = clampf(_meter / tuning.pitch_meter_sweet_spot, 0.0, 1.0)
-	_view.show_windup(minf(_user_windup, 0.999))
+	_user_windup = minf(METER_PLANT * _meter / tuning.pitch_meter_sweet_spot, 0.90)
+	_view.show_windup(_user_windup)
 	if _stop_usec >= 0 or _meter >= 1.0:
 		var offset := (_meter - tuning.pitch_meter_sweet_spot) * tuning.pitch_meter_sweep_time
 		var clean := absf(offset) <= (Duel.POWER if _power_stop else Duel.COMMAND)
@@ -1105,7 +1107,7 @@ func _process_pitch_flight(_delta: float) -> void:
 	# Flight runs on the same clock the swing is judged on.
 	var flight := float(_now_usec() - _pitch_release_usec) / 1000000.0
 	var family := content.pitch(_pitch.family_id)
-	_view.show_pitch(_pitch, minf(flight, minf(travel, _pitch_hold)), family.tell_color, family.tell_trail, family)
+	_view.show_pitch(_pitch, flight, family.tell_color, family.tell_trail, family)
 	for base: int in _steals:
 		_view.set_runner_off_base(state.runner_on(base), base, _steal_head(base, minf(flight, travel)))
 	var timing := flight - travel
@@ -1137,7 +1139,7 @@ func _process_pitch_flight(_delta: float) -> void:
 	# meets it) before the result plays out; a ball the bat meets leaves
 	# when the bat gets there.
 	var met := _contact != null and (_contact.outcome == ContactResult.Outcome.IN_PLAY or _contact.outcome == ContactResult.Outcome.FOUL)
-	if _contact != null and flight >= (minf(_pitch_hold, travel) if met else travel) and (not met or _view.bat_reached_ball()):
+	if _contact != null and flight >= (minf(_pitch_hold, travel) if met else travel) and _view.bat_reached_ball():
 		if _debug != null and _debug.visible:
 			_debug.mark(ContactResult.Outcome.keys()[_contact.outcome])
 		_view.show_pitch_marker(_pitch)
@@ -1193,6 +1195,7 @@ func _fly_foul() -> void:
 		# Called foul off a weak swing: it hooks just foul.
 		spray = signf(spray if spray != 0.0 else 1.0) * _look_rng.randf_range(47.0, 70.0)
 	var traj := BallTrajectory.simulate(ev, launch, spray, tuning)
+	_view.ball_off_bat(traj)
 	_view.start_foul(traj)
 	_foul_until = minf(_view.foul_done_at(), 4.5)
 
@@ -1237,7 +1240,10 @@ func _resolve_swing(swing: SwingIntent) -> void:
 		# The bat meets the pitch where it crosses (a whiff swings under it).
 		var aim := _pitch.location
 		if _contact.outcome == ContactResult.Outcome.WHIFF:
-			aim.y -= 0.14
+			# A chase over a low pitch or under a high one still reads
+			# the pitch, but the barrel never seeks the ball on a miss.
+			aim.y += 0.19 if aim.y < SwingPath.DEFAULT_HEIGHT else -0.19
+			aim.x *= 0.78
 		# A swing that meets it gets to the ball with it: the drawn pitch
 		# stops at the contact spot, the bat arrives as it does.
 		var meets_in := -1.0
@@ -1245,7 +1251,7 @@ func _resolve_swing(swing: SwingIntent) -> void:
 			var flight := float(_now_usec() - _pitch_release_usec) / 1000000.0
 			# (A late swing: it stays where it's drawn now.)
 			_pitch_hold = maxf(_view.pitch_contact_time(_pitch), minf(flight, _pitch.travel_time))
-			meets_in = _pitch_hold - flight
+			meets_in = maxf(0.0, _pitch_hold - flight)
 		_view.swing_bat(swing.type == SwingIntent.Type.POWER, aim, meets_in)
 
 

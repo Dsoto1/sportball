@@ -9,10 +9,17 @@ var frames := 0
 var failed := false
 var film_frame := 0
 var output := "res://build/duel/"
+var impact_seen := false
+var corner := -1
+# Four strikes to the same left-handed batter, inside then away.
+const CORNERS := [Vector2(0.19, 1.03), Vector2(-0.19, 1.03), Vector2(0.19, 0.54), Vector2(-0.19, 0.54)]
 
 
 func _initialize() -> void:
 	RenderingServer.render_loop_enabled = false
+	if OS.get_cmdline_user_args().has("--corners"):
+		corner = 0
+		output = "res://build/corners/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	root.add_child(load("res://app/main.tscn").instantiate())
 
@@ -63,16 +70,29 @@ func _side_view() -> void:
 	cam.fov = 32.0
 	cam.force_update_transform()
 	RenderingServer.force_draw()
-	var path := output + "side-%03d.png" % film_frame
+	var prefix := "side" if corner < 0 else "zone-%d" % corner
+	var path := output + prefix + "-%03d.png" % film_frame
 	_check(root.get_texture().get_image().save_png(path) == OK, path)
 	cam.global_transform = old
 	cam.fov = fov
 	film_frame += 1
 
 
+func _check_impact() -> void:
+	var view := d._view
+	var pivot := view._bat_pivot.global_transform
+	var ball := view._ball.global_position
+	var nearest := Geometry3D.get_closest_point_to_segment(ball, pivot * Vector3(0, 0, -0.40), pivot * Vector3(0, 0, -BatMesh.LENGTH))
+	var error := nearest.distance_to(ball)
+	print("[duel] impact ", corner, " frame ", film_frame, " gap mm ", snappedf(1000.0 * error, 0.1))
+	_check(is_equal_approx(view._swing_t(), view._swing_to_contact), "Skipped impact pose")
+	_check(error < 0.025, "Barrel missed visible ball")
+	impact_seen = true
+
+
 func _process(delta: float) -> bool:
 	frames += 1
-	if failed or stage == 10 or frames * delta > 26.0:
+	if failed or stage == 10 or frames * delta > (60.0 if corner >= 0 else 26.0):
 		if root.has_node("Main"):
 			root.get_node("Main").queue_free()
 			return false
@@ -89,7 +109,9 @@ func _process(delta: float) -> bool:
 		return false
 	var phase := d.current_phase()
 	var t := d.phase_time()
-	if OS.get_cmdline_user_args().has("--side") and stage == 9 and (phase != Phase.PRE_PITCH or t > 1.05):
+	if stage == 9 and phase in [Phase.BALL_IN_PLAY, Phase.CALL] and not impact_seen:
+		_check_impact()
+	if (corner >= 0 or OS.get_cmdline_user_args().has("--side")) and stage == 9 and (phase != Phase.PRE_PITCH or t > 1.05):
 		_side_view()
 	elif OS.get_cmdline_user_args().has("--film"):
 		var delivery := stage in [2, 3, 4, 5]
@@ -155,15 +177,28 @@ func _process(delta: float) -> bool:
 			if phase == Phase.PITCH_FLIGHT:
 				if t <= delta * 2.0:
 					_check(d._view._approach >= 0.45, "Batter lost the load at release")
-				d._pitch.location = Vector2(0.235, 0.8)
+				d._pitch.location = CORNERS[corner] if corner >= 0 else Vector2(0.235, 0.8)
 				d._pitch.in_zone = true
-				if d._pending_swing == SwingIntent.Type.NONE and t + delta * 0.5 >= d._pitch.travel_time:
+				if d._contact == null and d._pending_swing == SwingIntent.Type.NONE and t + delta * 0.5 >= d._pitch.travel_time:
 					_check(d._view._approach > 0.96, "Lead foot still moving at the plate")
 					_capture("track")
 					_tap(&"swing_contact")
 			elif phase in [Phase.CALL, Phase.BALL_IN_PLAY] and t > 0.22:
 				Input.action_release(&"aim_right")
-				_check(d._contact.squared_edge and d._contact.outcome == ContactResult.Outcome.IN_PLAY, "Missed a tracked edge")
+				_check(impact_seen, "No impact")
+				Input.action_release(&"aim_left")
+				if corner >= 0 and corner + 1 < CORNERS.size():
+					corner += 1
+					d._reset_match(3575, false)
+					d.user_team = MatchState.AWAY
+					d.state.strikes = 2
+					d._enter_pre_pitch()
+					film_frame = 0
+					impact_seen = false
+					Input.action_press(&"aim_right" if CORNERS[corner].x > 0.0 else &"aim_left")
+					return false
+				if corner < 0:
+					_check(d._contact.squared_edge and d._contact.outcome == ContactResult.Outcome.IN_PLAY, "Missed a tracked edge")
 				_capture("drive")
 				stage = 10
 	return false

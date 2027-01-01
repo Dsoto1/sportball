@@ -155,8 +155,8 @@ var _flight_burst: CPUParticles3D
 ## Fired when a home run lands in the stands (the board's cue).
 signal home_run_landed(distance_ft: int)
 ## Seconds a swing takes to come through the zone and follow through.
-## The swing from the press: the barrel reaches the ball
-## BattingStyles.CONTACT_AT into it (60 ms), the rest is follow-through.
+## Time scale of the follow-through. DRIVE_SECONDS controls the
+## press-to-impact interval independently of the finish.
 const SWING_TIME := 0.3
 ## Frames of the barrel's swoosh.
 const TRAIL_SECONDS := 0.14
@@ -194,25 +194,24 @@ var _contact_tier := 0
 var _swing_profile: Dictionary = {}
 ## The last swing's numbers for its pitch (SwingPath.for_pitch).
 var _swing_at := {}
-## How the captured swing is steered onto the ball (ActorView.bat_steer).
-var _swing_steer := {}
 ## Seconds from this swing's press to contact.
-var _swing_to_contact := SWING_TIME * BattingStyles.CONTACT_AT
+var _swing_to_contact := DRIVE_SECONDS
+var _swing_elapsed := 0.0
+var _swing_met := false
+var _out_in_front := false
+var _incoming := Vector3.ZERO
+var _play_time := -1.0
+var _pitch_read := Vector2.ZERO
 var _swing_mph := 72.0
 var _swing_path: SwingPath
-## After contact the arc hands the bat back to the follow-through over this
-## long (s).
 ## Share of the time to contact over which the swing path takes over the
 ## hands from the load.
 const PATH_TAKEOVER := 0.7
 const PATH_RELEASE := 0.09
-## The captured swing's steer onto the ball eases out over this much of
-## the follow-through (s).
-const STEER_RELEASE := 0.15
-## A swing that meets the ball reaches it in this window after the press
-## (s), so bat and ball arrive together (the usual is 0.06).
-const MEET_MIN := SWING_TIME * BattingStyles.CONTACT_AT
-const MEET_MAX := 0.09
+## The button is judged immediately. Leave several frames for the
+## hands to lead the barrel into the zone even at 30 Hz.
+const DRIVE_SECONDS := 0.125
+const MAX_SWING_STEP := 1.0 / 30.0
 var _trail_mesh: ImmediateMesh
 var _trail_points: Array = []
 var _trail_color := Color(1, 1, 1, 0.55)
@@ -534,7 +533,7 @@ func ball_off_bat(traj: BallTrajectory) -> void:
 		_flight_offset = Vector3.ZERO
 	if OS.has_environment("SYNC_PROBE") and _bat_swing_start >= 0.0:
 		# Bat and ball in step: the ball leaves as the bat gets to it.
-		print("SYNC the bat reached the ball %.0f ms before it left; eased %.2f m onto its path" % [(_view_clock - _bat_swing_start - _swing_to_contact) * 1000.0, _flight_offset.length()])
+		print("SYNC the bat reached the ball %.0f ms before it left; eased %.2f m onto its path" % [(_swing_t() - _swing_to_contact) * 1000.0, _flight_offset.length()])
 
 
 func _off_bat(t: float) -> Vector3:
@@ -551,7 +550,7 @@ func flight_ball(t: float) -> Vector3:
 
 ## Whether the swing's bat has reached the ball (or there's no swing).
 func bat_reached_ball() -> bool:
-	return _bat_swing_start < 0.0 or _view_clock - _bat_swing_start >= _swing_to_contact
+	return _bat_swing_start < 0.0 or _swing_t() >= _swing_to_contact
 
 
 ## How far into `pitch`'s flight (s) it reaches the contact spot for a
@@ -701,6 +700,10 @@ func set_bat(visible_now: bool) -> void:
 	_bat_pivot.visible = visible_now
 	_tossing = false
 	_approach = 0.0
+	_pitch_read = Vector2.ZERO
+	_play_time = -1.0
+	_swing_elapsed = 0.0
+	_swing_met = false
 	_trail_points.clear()
 	if not visible_now:
 		_drop_bat()
@@ -943,18 +946,18 @@ func contact_feedback(location: Vector2, tier: int) -> void:
 ## barrel reaches the zone CONTACT_AT into it. Timing is judged on the press.
 func swing_bat(power: bool = false, aim: Vector2 = Vector2(0.0, SwingPath.DEFAULT_HEIGHT), meets_in: float = -1.0) -> void:
 	_bat_swing_start = _view_clock
-	# A swing that meets the ball gets there with it: `meets_in` s from now
-	# (the ball's time to the contact spot), within MEET_MIN..MEET_MAX of
-	# the usual; a miss keeps the usual timing.
-	_swing_to_contact = SWING_TIME * BattingStyles.CONTACT_AT
-	if meets_in >= 0.0:
-		_swing_to_contact = clampf(meets_in, MEET_MIN, MEET_MAX)
-		if meets_in > MEET_MAX:
-			# Early: he waits on it a beat, then swings at the usual pace.
-			_swing_to_contact = SWING_TIME * BattingStyles.CONTACT_AT
-			_bat_swing_start += meets_in - _swing_to_contact
 	_swing_from = _bat_now
 	_swing_mph = PlayerSwing.swing_speed(_swing_profile, power) if not _swing_profile.is_empty() else PlayerSwing.LEAGUE_BAT_SPEED
+	_swing_to_contact = DRIVE_SECONDS * clampf(PlayerSwing.LEAGUE_BAT_SPEED / _swing_mph, 0.94, 1.10)
+	_swing_elapsed = 0.0
+	_play_time = -1.0
+	_swing_met = meets_in >= 0.0
+	# If he swings through empty space well before arrival, let the
+	# real pitch keep travelling while he finishes.
+	_out_in_front = not _swing_met and _pitch_u < 0.75
+	_incoming = _ball.position
+	if meets_in > _swing_to_contact:
+		_bat_swing_start += meets_in - _swing_to_contact
 	# Into contact the sweet spot rides his Savant-shaped arc (SwingPath),
 	# from wherever the bat is now to the ball.
 	var xf := _bat_pivot.global_transform
@@ -965,11 +968,6 @@ func swing_bat(power: bool = false, aim: Vector2 = Vector2(0.0, SwingPath.DEFAUL
 	_swing_at = SwingPath.for_pitch(profile, aim, side)
 	_swing_path = SwingPath.build(_swing_at, SwingPath.contact_point(profile, aim, side), side,
 		xf * Vector3(0, 0, -BatMesh.LENGTH + SwingPath.SWEET_FROM_TIP), -xf.basis.z, _swing_to_contact, _swing_mph)
-	# The captured swing steered so its sweet spot meets the ball there.
-	var batter: ActorView = _runners.get(_batter_id)
-	_swing_steer = {}
-	if batter != null:
-		_swing_steer = batter.bat_steer(_swing_path.at(_swing_path.to_contact)["sweet"], float(BattingStyles.BAT[batter.style]["choke"]))
 	_trail_color = Color(1, 1, 1, 0.55)
 
 
@@ -988,7 +986,14 @@ func show_windup(progress: float) -> void:
 		_follow_start = _view_clock
 		# Where his hand let go: the ball's drawn flight starts there.
 		var pi := tuning.fielder_ids.find(&"p")
-		_release_hand = _fielders[pi].ball_position() if pi >= 0 else Vector3.INF
+		_release_hand = Vector3.INF
+		if pi >= 0:
+			# The director can cross release between view ticks. Sample
+			# the actual release key before launching the visible ball.
+			_fielders[pi].animate(ActorView.Pose.PITCH, 0.0, 0.0, false, BaseballMoves.PITCH_RELEASE)
+			_release_hand = _fielders[pi].ball_position()
+			_ball.position = _release_hand
+			_update_shadow()
 		_release_offset = Vector3.INF
 	_windup = progress
 
@@ -1014,6 +1019,21 @@ func show_timing_ring(u: float, travel := 0.42) -> void:
 ## tell: the pitch family's colour and trail length (batter's read).
 func show_pitch(pitch: PitchResult, t: float, tell_color: Color = Color.WHITE, tell_trail: int = 0, family: PitchFamilyDef = null) -> void:
 	_pitch_u = t / maxf(pitch.travel_time, 0.01)
+	# Read the visible break only after release. Lock the stride before
+	# the foot touches down. No windup telegraph on either side.
+	if _bat_swing_start < 0.0:
+		var u := clampf(_pitch_u, 0.0, 0.78)
+		var pos := pitch.position_at(pitch.travel_time * u)
+		var straight := pitch.release_point.lerp(Vector3(0, SwingPath.DEFAULT_HEIGHT, 0), u)
+		var read := Vector2(pos.x - straight.x, pos.y - straight.y) / maxf(u, 0.25)
+		_pitch_read = BattingStyles.read_pitch(read + Vector2(0, SwingPath.DEFAULT_HEIGHT), _bats_left) * smoothstep(0.12, 0.74, u)
+	# Keep a short final length of visible travel for the hands to beat.
+	# The timing ring and decision clock still use real pitch time.
+	var near := smoothstep(0.75, 1.0, _pitch_u)
+	var shown := minf(_pitch_u, 1.0) - 0.075 * near + 0.043 * smoothstep(1.0, 1.34, _pitch_u)
+	if _bat_swing_start >= 0.0 and _out_in_front:
+		shown = minf(1.0, _pitch_u)
+	t = pitch.travel_time * shown
 	_pitch_spin = PitchSpin.for_family(family) if family != null else []
 	_ball.position = pitch.position_at(t)
 	# Out of the pitcher's hand: the gap to the pitch's release point closes
@@ -1025,6 +1045,18 @@ func show_pitch(pitch: PitchResult, t: float, tell_color: Color = Color.WHITE, t
 			if _release_offset.length() > RELEASE_MAX_GAP:
 				_release_offset = Vector3.ZERO
 		_ball.position += _release_offset * (1.0 - smoothstep(0.0, RELEASE_BLEND, t))
+	if _bat_swing_start >= 0.0 and _swing_path != null and not _out_in_front:
+		var u := minf(1.0, _swing_t() / _swing_to_contact)
+		if _view_clock < _bat_swing_start:
+			_incoming = _ball.position
+		else:
+			var end := _swing_path.contact if _swing_met else Vector3(pitch.location.x, pitch.location.y, 0.0)
+			_ball.position = _incoming.lerp(end, u * (1.5 - 0.5 * u))
+			# Sample the tell behind the visible ball, even on a late press.
+			if pitch.release_point.z < -0.01:
+				t = pitch.travel_time * clampf(1.0 - _ball.position.z / pitch.release_point.z, 0.0, 1.0)
+	elif _pitch_u >= 1.0 and _bat_bunt:
+		_ball.position = pitch.position_at(pitch.travel_time)
 	if OS.has_environment("RELEASE_PROBE") and t < 0.2 and _release_hand != Vector3.INF:
 		print("RELEASE t=%.3f ball-hand %.2f m, ball-path %.2f m" % [t, _ball.position.distance_to(_release_hand), _ball.position.distance_to(pitch.position_at(t))])
 	_update_shadow()
@@ -1059,6 +1091,8 @@ func _release_lead(at: float) -> Vector3:
 func show_pitch_marker(pitch: PitchResult) -> void:
 	# The call closes the late-input window. Until then a take and a
 	# last-instant swing need exactly the same planted starting pose.
+	if _bat_swing_start < 0.0:
+		_ball.position = pitch.position_at(pitch.travel_time)
 	_pitch_u = -1.0
 	_pitch_marker.position = Vector3(pitch.location.x, pitch.location.y, 0.02)
 	_pitch_marker.visible = debug_visible
@@ -1094,6 +1128,7 @@ const CUTOFF_PREFERENCE := {1: [&"2b", &"2b"], 2: [&"ss", &"2b"], 3: [&"ss", &"s
 
 
 func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, live: LiveFielding = null, selected_runner: StringName = &"") -> void:
+	_play_time = t
 	_zone.visible = false
 	_batter_holding = t < tuning.batter_start_delay and _bat_pivot.visible and not _tossing \
 		and _bat_swing_start >= 0.0 and not _bat_bunt and _runners.has(_batter_id)
@@ -1828,6 +1863,14 @@ func _process(delta: float) -> void:
 	if _camera == null or _replay.active or _featured != null:
 		return
 	_view_clock += delta
+	if _bat_swing_start >= 0.0:
+		# Land exactly on the contact key before the director sends the
+		# ball away. Keep bat and ball on the same clock during hit stop.
+		if _play_time >= 0.0:
+			_swing_elapsed = _swing_to_contact + _play_time
+		else:
+			var step := clampf(_view_clock - _bat_swing_start, 0.0, delta)
+			_swing_elapsed = advance_swing(_swing_elapsed, step, _swing_to_contact)
 	_size_ball()
 	if _ball_flames.lit():
 		_ball_flames.position = _ball.position
@@ -2065,6 +2108,8 @@ func _update_bat() -> void:
 		var flight := clampf(_pitch_u / 0.93, 0.0, 1.0)
 		target = lerpf(BattingStyles.LOAD_AT, 1.0, lerpf(flight, smoothstep(0.0, 1.0, flight), 0.35))
 	_approach = move_toward(_approach, target, delta * 6.0) if target > 0.0 else 0.0
+	if batter != null:
+		batter.track_pitch(_pitch_read, _swing_path.contact if _bat_swing_start >= 0.0 and _swing_path != null else Vector3.INF)
 	var bat := BattingStyles.approach_bat(style, _approach, _view_clock)
 	var gap := SWING_GRIP
 	var one_hand := false
@@ -2106,28 +2151,20 @@ func _update_bat() -> void:
 		var t := _swing_t()
 		var after := t - _swing_path.to_contact
 		if after < PATH_RELEASE:
-			var on: Dictionary = _swing_path.at(t)
-			# Eased in from where his hands are (the load) so they never jump
-			# to the path's start, which lies behind his back hip; in full by
-			# the last stretch into contact, eased out after.
-			weight = smoothstep(0.0, _swing_path.to_contact * PATH_TAKEOVER, t) * (1.0 - smoothstep(0.0, PATH_RELEASE, after))
-			var axis: Vector3 = on["axis"]
-			dir = axis.slerp(dir, 1.0 - weight).normalized() if axis.dot(dir) > -0.99 else axis
-			anchor = SwingPath.grip_for(on["sweet"], axis, choke)
 			if BaseballMoves.has_mocap():
-				# The captured hands carry the bat; the path only aims it.
-				weight = 0.0
-	var steer := 0.0
-	if _swing_path != null and _bat_swing_start >= 0.0 and not _bat_bunt:
-		# In full by the last stretch into contact, eased out through the
-		# follow-through.
-		var t := _swing_t()
-		steer = smoothstep(0.0, _swing_path.to_contact * PATH_TAKEOVER, t) * (1.0 - smoothstep(0.0, STEER_RELEASE, t - _swing_path.to_contact))
+				# Meet the moving ball with the hands and bat together.
+				var fit := _swing_path.through_zone(t, side, choke)
+				weight = smoothstep(0.24, 0.94, t / _swing_to_contact) * (1.0 - smoothstep(0.0, PATH_RELEASE, after))
+				anchor = fit.origin
+				dir = -fit.basis.z
+			else:
+				var on := _swing_path.at(t)
+				weight = smoothstep(0.0, _swing_path.to_contact * PATH_TAKEOVER, t) * (1.0 - smoothstep(0.0, PATH_RELEASE, after))
+				var axis: Vector3 = on["axis"]
+				dir = axis.slerp(dir, 1.0 - weight).normalized() if axis.dot(dir) > -0.99 else axis
+				anchor = SwingPath.grip_for(on["sweet"], axis, choke)
 	if batter != null:
-		# His hands hold the handle; the grip places the bat.
-		batter.grip_bat(_bat_pivot, dir, gap, one_hand, choke, anchor, weight, set_up, cocked)
-		# (STEER_OFF in the environment: the raw capture, for comparisons.)
-		batter.steer_bat(_swing_steer if not OS.has_environment("STEER_OFF") else {}, steer)
+		batter.grip_bat(_bat_pivot, dir, gap, one_hand, choke, anchor, 0.0 if OS.has_environment("STEER_OFF") else weight, set_up, cocked)
 	else:
 		_bat_pivot.position = _batter_spot() + Vector3(0.3 * side, 1.0, 0.05)
 		_bat_pivot.look_at(_bat_pivot.global_position + dir, Vector3.UP)
@@ -2136,7 +2173,12 @@ func _update_bat() -> void:
 
 ## Seconds into the swing (0 while an early swing waits to start).
 func _swing_t() -> float:
-	return maxf(_view_clock - _bat_swing_start, 0.0)
+	return _swing_elapsed
+
+
+static func advance_swing(elapsed: float, delta: float, contact: float) -> float:
+	var next := elapsed + minf(delta, MAX_SWING_STEP)
+	return minf(next, contact) if elapsed < contact else next
 
 
 ## Swing clock (0..1): contact always lands CONTACT_AT in, _swing_to_contact
@@ -2159,7 +2201,7 @@ func swing_readout() -> Dictionary:
 ## The barrel's swoosh: a ribbon through the last few spots of the bat,
 ## from just above the hands to the end of the barrel, fading behind.
 func _update_trail() -> void:
-	var swinging := _bat_swing_start >= 0.0 and _view_clock >= _bat_swing_start and _view_clock - _bat_swing_start < SWING_TIME * 0.75
+	var swinging := _bat_swing_start >= 0.0 and _view_clock >= _bat_swing_start and _swing_t() < _swing_to_contact + SWING_TIME * 0.55
 	var tip := _bat_pivot.global_transform * Vector3(0, 0, -BatMesh.LENGTH + 0.06)
 	var mid := _bat_pivot.global_transform * Vector3(0, 0, -0.45)
 	if swinging:
@@ -2258,7 +2300,7 @@ func _update_windup(delta: float) -> void:
 	actor.face(Vector3.ZERO)
 	actor.animate(ActorView.Pose.PITCH, delta, 0.0, false, _windup)
 	# The ball sits in the glove until his hands break.
-	_ball.position = actor.ball_position() if _windup > HANDS_BREAK else actor.hand_position()
+	_ball.position = actor.hand_position().lerp(actor.ball_position(), smoothstep(0.42, HANDS_BREAK, _windup))
 	_update_shadow()
 
 

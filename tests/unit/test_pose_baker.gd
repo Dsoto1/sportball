@@ -123,7 +123,6 @@ func test_the_barrel_is_square_at_contact() -> void:
 		check(absf(at.x) <= 15.0, "%s: still through the hitting zone, not around it" % style)
 		var finish := BattingStyles.swing_bat(style, 1.0, start)
 		check_eq(finish.x, float(BattingStyles.BAT[style]["finish_yaw"]), "%s: sweeps through to its finish" % style)
-	check(MatchView.SWING_TIME * BattingStyles.CONTACT_AT < 0.08, "contact lands within 80 ms of the press")
 	for style: StringName in BattingStyles.ORDER:
 		var start := BattingStyles.approach_bat(style, 1.0, 0.0)
 		var slot := BattingStyles.swing_bat(style, BattingStyles.CONTACT_AT * BattingStyles.SLOT_AT, start)
@@ -381,3 +380,25 @@ func test_throw_braces_on_the_lead_leg_and_pivots_on_the_trailing_toe() -> void:
 			check(back.origin.y > rise, "rear ankle climbs as hips turn")
 			rise = back.origin.y
 	model.free()
+
+
+func test_drive_samples_the_whole_swing_and_lands_on_contact() -> void:
+	for fps: float in [15.0, 30.0, 60.0, 120.0]:
+		var time := 0.0
+		var samples := 0
+		var impact := MatchView.DRIVE_SECONDS
+		while time < impact and samples < 30:
+			time = MatchView.advance_swing(time, 1.0 / fps, impact)
+			samples += 1
+		check(samples >= 4, "at least three intermediate poses")
+		check_eq(time, impact, "never skip the ball")
+		check(MatchView.advance_swing(time, 1.0 / fps, impact) > impact, "follow through")
+		if fps >= 30.0:
+			check(samples / fps <= 0.15, "responsive swing")
+
+
+func test_location_is_hitter_relative_and_bounded() -> void:
+	check(BattingStyles.read_pitch(Vector2(0, SwingPath.DEFAULT_HEIGHT), false).is_zero_approx(), "neutral read")
+	check_eq(BattingStyles.read_pitch(Vector2(0.4, 1.35), false), Vector2.ONE)
+	check_eq(BattingStyles.read_pitch(Vector2(-0.4, 1.35), true), Vector2.ONE)
+	check_eq(BattingStyles.read_pitch(Vector2(-0.4, 0.2), false), -Vector2.ONE)

@@ -45,17 +45,6 @@ const CAP_WIDTH := 0.19
 const BALL_IN_PALM := Vector3(0.04, 0.085, 0.0)
 ## The bunt capture plays this much faster than captured (squared in ~0.4 s).
 const BUNT_SPEED := 2.4
-## The most the bat turns to aim through the ball (degrees); his hands
-## slide the rest of the way.
-const STEER_MAX_TURN := 35.0
-## The most his hands slide along the bat to bring the sweet spot to the
-## ball (m): past it the ball is met up the barrel instead, rather than his
-## arms being folded into his body.
-const STEER_MAX_SLIDE := 0.08
-## The most the aim tips the barrel down past the capture's (degrees): for a
-## low pitch his hands go down to it; tipped further, the bat hung nearly
-## straight down off level forearms just before contact.
-const STEER_MAX_DROP := 8.0
 ## The umpire's called strike, a little quicker than captured (~1.7 s).
 const UMP_CALL_SPEED := 1.3
 ## Hands off the knees into the ready crouch.
@@ -379,6 +368,8 @@ func grip_position() -> Vector3:
 func ball_position() -> Vector3:
 	var palm_side := signf(_skeleton.get_bone_rest(_skeleton.find_bone("thumb_01_" + _grip.bone_name.right(1))).origin.x)
 	var palm := Vector3(palm_side * BALL_IN_PALM.x, BALL_IN_PALM.y, BALL_IN_PALM.z)
+	if _pose == Pose.PITCH and _posture.gather <= 0.0:
+		return _skeleton.global_transform * _skeleton.get_bone_global_pose(_grip.bone_idx) * palm
 	if _pose in [Pose.NO_LOOK_RELAY, Pose.FUMBLE_RELAY, Pose.WALL_RETURN]:
 		# Keep the ball in the glove until the bare hand gets it.
 		var transfer := BaseballMoves.FUMBLE_TRANSFER if _pose == Pose.FUMBLE_RELAY else BaseballMoves.RELAY_TRANSFER
@@ -537,42 +528,13 @@ func grip_bat(bat: Node3D, direction: Vector3 = Vector3.FORWARD, gap: float = 0.
 	_grip_ik.waggle = free * beat * 0.32 * ENERGY[personality]
 	_grip_ik.hand_lift = free * (Posture.beat(personality, _phase() - 0.52) - 0.5) * 0.068 * ENERGY[personality]
 	_grip_ik.carry = false
-	_grip_ik.steer_weight = 0.0
 
 
-## How to steer his captured swing so the bat meets the ball at `ball`
-## (world) at contact: {"turn", "shift"} for steer_bat (in his bottom
-## hand's frame), or
-## {} without the capture. The bat turns about his bottom grip to aim
-## through the ball (up to STEER_MAX_TURN) and slides a little along
-## itself toward the sweet spot (STEER_MAX_SLIDE), so the swing keeps the
-## capture's shape, hands and all, and only lands on the ball.
-func bat_steer(ball: Vector3, choke: float = 0.0) -> Dictionary:
-	if not BaseballMoves.has_mocap() or _skeleton == null:
-		return {}
-	var sw := BaseballMoves.swing_for(style)
-	var clip := BaseballMoves.clip("Bat_Swing_%s" % sw[0], _lefty)
-	if not _player.has_animation(clip):
-		return {}
-	var line := BatGrip.captured_bat(_skeleton, _player.get_animation(clip), float(sw[2]), _lefty)
-	# Bottom grip to sweet spot, m, in the (scaled) skeleton's units.
-	var reach := (BatMesh.LENGTH - SwingPath.SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM) / _skeleton.global_transform.basis.get_scale().x
-	var scale := _skeleton.global_transform.basis.get_scale().x
-	var steer := BatGrip.steer_for(line, _skeleton.global_transform.affine_inverse() * ball, reach, STEER_MAX_TURN, STEER_MAX_SLIDE / scale, STEER_MAX_DROP)
-	# Into the bottom hand's frame at contact: the grip carries it with him.
-	var hb: Basis = line["hand"]
-	return {"turn": (hb.inverse() * Basis(steer["turn"] as Quaternion) * hb).get_rotation_quaternion(), "shift": hb.inverse() * (steer["shift"] as Vector3)}
-
-
-## Steers the captured bat (bat_steer's turn and shift), `weight` of the
-## way; grip_bat clears it, so set it after each grip_bat.
-func steer_bat(steer: Dictionary, weight: float) -> void:
-	if _grip_ik == null or steer.is_empty():
-		return
-	_grip_ik.steer_max_drop = STEER_MAX_DROP
-	_grip_ik.steer_turn = steer["turn"]
-	_grip_ik.steer_shift = steer["shift"]
-	_grip_ik.steer_weight = weight
+## Keep the lead foot where the hitter read the pitch. The hips,
+## shoulders and hands can still adjust to late break after the plant.
+func track_pitch(read: Vector2, aim: Vector3) -> void:
+	_plant.stride_read = read
+	_plant.swing_read = read if aim == Vector3.INF else BattingStyles.read_pitch(Vector2(aim.x, aim.y), _lefty)
 
 
 ## Crouching roles (catcher) idle in a crouch.
@@ -609,7 +571,9 @@ func reset_pose() -> void:
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.travel = Vector3.ZERO
 	_plant.pin = false
+	_plant.delivery = -1.0
 	_plant.batting = -1.0
+	track_pitch(Vector2.ZERO, Vector3.INF)
 	_sway = 0.0
 	_model.position = Vector3.ZERO
 	_model.scale = BUILD
@@ -620,6 +584,8 @@ func reset_pose() -> void:
 
 ## World position of the glove hand's wrist.
 func hand_position() -> Vector3:
+	if _pose == Pose.PITCH and _posture.gather <= 0.0:
+		return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand.bone_idx).origin
 	return _hand.global_position
 
 
@@ -655,8 +621,9 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
+		"stride_read": _plant.stride_read, "swing_read": _plant.swing_read,
 		"travel": _plant.travel, "batting": _plant.batting, "rest": Vector2(_plant.settle, _plant.recover),
-		"pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
+		"delivery": _plant.delivery, "pin": _plant.pin, "gesture": _posture.gesture, "gather": _posture.gather,
 		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
@@ -676,6 +643,8 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_posture.gesture = (a["gesture"] as Vector4).lerp(b["gesture"], weight) if a["pose"] == b["pose"] else frame["gesture"]
 	_posture.gather = lerpf(a["gather"], b["gather"], weight) if a["pose"] == b["pose"] else frame["gather"]
 	_plant.pin = frame["pin"]
+	_plant.stride_read = frame["stride_read"]
+	_plant.swing_read = frame["swing_read"]
 	_plant.batting = lerpf(a["batting"], b["batting"], weight) if a["pose"] == b["pose"] else frame["batting"]
 	_plant.lefty = _lefty
 	_plant.style = style
@@ -698,6 +667,9 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 			at = lerpf(start, end, weight)
 	_play(clip, 0.0, 0.0)
 	_player.seek(at, true)
+	_plant.delivery = -1.0
+	if _pose == Pose.PITCH and frame["delivery"] >= 0.0:
+		_pitch_drive(lerpf(a["delivery"], b["delivery"], weight) if a["clip"] == b["clip"] else frame["delivery"])
 
 
 func _resume_animation() -> void:
@@ -755,6 +727,7 @@ func _broadcast_pose(move: String, progress: float, pose: Pose) -> void:
 	_model.scale = BUILD
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.pin = false
+	_plant.delivery = -1.0
 	_plant.travel = Vector3.ZERO
 	_plant.batting = -1.0
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
@@ -801,6 +774,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		var ahead := -global_transform.basis.z * 0.8
 		fx.dust(global_position + ahead + Vector3.UP * 0.05, 1.0 if pose == Pose.SLIDE else 0.8)
 	_plant.pin = false
+	_plant.delivery = -1.0
 	_plant.travel = Vector3.ZERO
 	match pose:
 		Pose.IDLE, Pose.TURN:
@@ -877,10 +851,10 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 				var t := progress * release if progress <= BaseballMoves.PITCH_RELEASE \
 					else lerpf(release, end, (progress - BaseballMoves.PITCH_RELEASE) / (BaseballMoves.PITCH_LENGTH - BaseballMoves.PITCH_RELEASE))
 				_scrub("Windup_Mocap" if full_windup else "Pitch_Mocap", t, end)
+				_pitch_drive(progress)
 			else:
 				_scrub("Pitch", progress, BaseballMoves.PITCH_LENGTH)
-			# Planted through the stride; the kick leg (well up) stays free.
-			_plant.pin = progress > 0.05
+				_plant.pin = progress > 0.05
 		Pose.TAKE_STRIKE:
 			# Use the clip clock for the glance so it follows the step out.
 			# Keep the crossfade playing. Correct for late entry or a seek.
@@ -1091,6 +1065,61 @@ func _scrub(move: String, progress: float, length: float) -> void:
 	# scrubbed clip stands still, so it would never finish blending in.
 	_play(BaseballMoves.clip(move, _lefty), 0.0, 0.0)
 	_player.seek(clampf(progress, 0.0, length), true)
+
+
+# Apply the upper body changes immediately after seeking the captured
+# clip. The ball samples the palm on this frame, before skeleton modifiers
+# and attachments run. Keep all turns relative to the authored pose so
+# seeking to a pitch in replay produces the same release.
+func _pitch_drive(phase: float) -> void:
+	_plant.delivery = phase
+	_plant.lefty = _lefty
+	var sk := _skeleton
+	var side := -1.0 if _lefty else 1.0
+	var gather := smoothstep(0.30, 0.63, phase)
+	var stride := smoothstep(0.56, 0.86, phase)
+	var brace := smoothstep(0.80, 1.0, phase)
+	var push := stride * (1.0 - brace)
+	var hips := sk.find_bone("pelvis")
+	var hip := sk.get_bone_global_pose(hips)
+	# Flex under the raised knee. Drive the belt forward and down the
+	# slope before the shoulders open, then rise against the front leg.
+	hip.origin += Vector3(0, -0.057 * gather * (1.0 - brace), -0.034 * (gather - stride) + 0.093 * push)
+	hip.basis = Basis(Vector3.UP, side * 0.17 * push) * hip.basis
+	sk.set_bone_global_pose(hips, hip)
+	var spine := sk.find_bone("spine_01")
+	var chest := sk.get_bone_global_pose(spine)
+	chest.basis = Basis(Vector3.UP, -side * 0.26 * push) * chest.basis
+	sk.set_bone_global_pose(spine, chest)
+	# The shoulder starts bringing the elbow over the front side as
+	# the foot settles. Let the forearm trail that turn before it whips
+	# through, then ease out as the arm crosses the chest.
+	var whip := smoothstep(0.88, 1.01, phase) * (1.0 - smoothstep(1.01, 1.13, phase))
+	var shoulder := sk.find_bone("upperarm_l" if _lefty else "upperarm_r")
+	var upper := sk.get_bone_global_pose(shoulder)
+	upper.basis = Basis(Vector3.RIGHT, 0.65 * whip) * Basis(Vector3.BACK, 0.20 * side * whip) * upper.basis
+	sk.set_bone_global_pose(shoulder, upper)
+	var layback := smoothstep(0.78, 0.92, phase) * (1.0 - smoothstep(0.92, 1.0, phase))
+	var elbow := sk.find_bone("lowerarm_l" if _lefty else "lowerarm_r")
+	var arm := sk.get_bone_global_pose(elbow)
+	arm.basis = Basis(Vector3.RIGHT, -0.29 * layback) * arm.basis
+	sk.set_bone_global_pose(elbow, arm)
+	# At release the elbow must have cleared the shoulder. Extend down
+	# the throwing line, then carry the wrist across the lead leg.
+	var extend := smoothstep(0.91, 1.0, phase) * (1.0 - smoothstep(1.0, 1.12, phase))
+	if extend > 0.0:
+		var down := smoothstep(0.99, 1.12, phase)
+		_pitch_segment(shoulder, elbow, Vector3(-side * 0.56, 0.47 - 0.73 * down, 0.68), extend)
+		var wrist := sk.find_bone("hand_l" if _lefty else "hand_r")
+		_pitch_segment(elbow, wrist, Vector3(side * (0.04 + 0.6 * down), 0.30 - 1.13 * down, 0.95), extend)
+
+
+func _pitch_segment(bone: int, child: int, line: Vector3, weight: float) -> void:
+	var joint := _skeleton.get_bone_global_pose(bone)
+	var from := _skeleton.get_bone_global_pose(child).origin - joint.origin
+	var turn := Quaternion(from.normalized(), line.normalized())
+	joint.basis = Basis(Quaternion().slerp(turn, weight)) * joint.basis
+	_skeleton.set_bone_global_pose(bone, joint)
 
 
 ## The first quarter of the captured turn is still the stride. Play

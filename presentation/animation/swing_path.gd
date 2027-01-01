@@ -186,3 +186,24 @@ func at(t: float) -> Dictionary:
 ## Where the middle of the grip is for a sweet spot and axis (world).
 static func grip_for(sweet: Vector3, axis: Vector3, choke: float) -> Vector3:
 	return sweet - axis.normalized() * (GRIP_TO_SWEET - choke)
+
+
+## World-space bottom hand and barrel direction through contact. Roll
+## the hands around a shorter arc than the barrel. Inside pitches meet
+## a tucked grip farther out front, away pitches stay deep and extend.
+func through_zone(t: float, side: float, choke: float) -> Transform3D:
+	var loc := BattingStyles.read_pitch(Vector2(contact.x, contact.y), side < 0.0)
+	var low := maxf(-loc.y, 0.0)
+	var elevation := 0.53 - 0.30 * loc.y - 0.08 * loc.x + 0.46 * low
+	var ahead := 0.41 - 0.28 * loc.x - 0.08 * loc.y + 0.24 * low + 0.21 * low * maxf(loc.x, 0.0)
+	var square := Vector3(side, -elevation, -ahead).normalized()
+	# Preserve the hitter's own plane and attack angle.
+	square = square.slerp(m, 0.18)
+	var reach := BatMesh.LENGTH - SWEET_FROM_TIP - choke - BatGrip.KNOB_ROOM
+	var hand := contact - square * (reach - 0.105 + 0.12 * loc.x + low * (0.16 - 0.075 * loc.x))
+	var angle := clampf((t - to_contact) * _omega, -2.45, 1.96)
+	var spin := m.cross(u).normalized()
+	var axis := square.rotated(spin, angle)
+	var radius := m * 0.36
+	hand += radius.rotated(spin, angle * 0.77) - radius
+	return Transform3D(Basis.looking_at(axis, Vector3.UP), hand)

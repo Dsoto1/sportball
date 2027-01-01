@@ -85,19 +85,19 @@ func _process(_d: float) -> bool:
 	if frame >= PRESS:
 		var xf := _view._bat_pivot.global_transform
 		_samples.append({
-			"t": _view._view_clock - _view._bat_swing_start,
+			"t": _view._swing_t(),
 			"sweet": _v(xf * Vector3(0, 0, -BatMesh.LENGTH + SWEET_FROM_TIP)),
 			"knob": _v(xf.origin),
 			"hands": _v(_hands(batter)),
 			"clip_t": _clip_time(),
-			"path_sweet": _v(_view._swing_path.at(_view._view_clock - _view._bat_swing_start)["sweet"]) if _view._swing_path != null else [0, 0, 0],
+			"path_sweet": _v(_view._swing_path.at(_view._swing_t())["sweet"]) if _view._swing_path != null else [0, 0, 0],
 		})
-		if _view._view_clock - _view._bat_swing_start > MatchView.SWING_TIME * 0.8:
+		if _view._swing_t() > _view._swing_to_contact + MatchView.SWING_TIME * 0.8:
 			var data := {
 				"style": String(_style),
 				"bats_left": _view._bats_left,
-				"swing_time": MatchView.SWING_TIME,
-				"contact_t": MatchView.SWING_TIME * BattingStyles.CONTACT_AT,
+				"swing_time": _view._swing_to_contact + MatchView.SWING_TIME * (1.0 - BattingStyles.CONTACT_AT),
+				"contact_t": _view._swing_to_contact,
 				"batter": _v(batter.global_position),
 				"plate_front_z": -0.2159,
 				"profile": _view._swing_profile,
