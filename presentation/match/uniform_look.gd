@@ -51,9 +51,9 @@ static func _profile(p: Vector3) -> Color:
 ## The feet drawn smaller, inside the cleats (rest pose, m): below this
 ## height, pulled toward the foot's middle by FOOT_TUCK.
 const FOOT_TUCK_BELOW := 0.15
-const FOOT_TUCK := 0.76
+const FOOT_TUCK := 0.60
 const FOOT_X := 0.089
-const FOOT_MID_Y := 0.055
+const FOOT_MID_Y := 0.065
 const FOOT_MID_Z := -0.01
 
 

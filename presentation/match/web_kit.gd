@@ -159,14 +159,50 @@ static func _bill_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: V
 		st.add_vertex([a, b, c, d][i])
 
 
+## The toe and heel stud pairs sit under FootPlant's contact points.
+## Join all the layers in the same surface as the upper.
 static func _shoe(st: SurfaceTool) -> void:
-	_loft(st, CHALK, [[0, 0, 0, 0], [0.009, 0.056, 0.144, 0], [0.022, 0.061, 0.152, 0]])
-	_loft(st, INK, [[0.022, 0.061, 0.152, 0], [0.053, 0.063, 0.152, -0.003],
-		[0.08, 0.06, 0.138, -0.017], [0.128, 0.054, 0.066, -0.073], [0.128, 0, 0, -0.073]])
+	var rubber := Color("182135")
+	var leather := Color("2c3952")
+	var gold := Color("ffa634")
+	_loft(st, rubber, [[0.014, 0, 0, 0], [0.014, 0.060, 0.145, 0], [0.022, 0.065, 0.151, 0]])
+	_loft(st, CHALK, [[0.022, 0.065, 0.151, 0], [0.036, 0.065, 0.152, 0]])
+	_loft(st, leather, [[0.036, 0.065, 0.152, 0], [0.059, 0.066, 0.152, -0.002],
+		[0.080, 0.063, 0.142, -0.010], [0.097, 0.060, 0.108, -0.035],
+		[0.122, 0.053, 0.068, -0.071]])
+	_loft(st, rubber, [[0.122, 0.053, 0.068, -0.071], [0.137, 0.055, 0.065, -0.071],
+		[0.132, 0, 0, -0.071]])
+	for side in [-1, 1]:
+		_quarter(st, side, CHALK, 0.004, 0.030)
+		_quarter(st, side, gold, -0.031, 0.013)
+		for row in [[0.023, -0.107], [0.036, -0.055], [0.039, 0.058], [0.025, 0.113]]:
+			var z: float = row[1]
+			_loft(st, gold, [[0, 0, 0, z], [0, 0.011, 0.013, z], [0.016, 0.015, 0.016, z]], 4, side * row[0])
 	for i in 4:
-		var z := 0.082 - 0.019 * i
-		var y := 0.092 + 0.009 * i
-		_loft(st, CHALK, [[y - 0.007, 0, 0, z], [y, 0.036, 0.006, z], [y + 0.004, 0, 0, z]], 8)
+		var z := 0.085 - 0.021 * i
+		var y := 0.096 + 0.007 * i
+		_loft(st, CHALK, [[y - 0.008, 0, 0, z], [y, 0.039, 0.006, z], [y + 0.004, 0, 0, z]], 7)
+
+
+## Two swept panels on the outside and inside of the shoe. Follow the
+## changing section of the upper without a separate decal or material.
+static func _quarter(st: SurfaceTool, side: int, color: Color, start: float, width: float) -> void:
+	st.set_color(color)
+	var last := PackedVector3Array()
+	for row in [[0.037, 0.065, 0.152, 0, 0], [0.059, 0.066, 0.152, -0.002, -0.018],
+			[0.080, 0.063, 0.142, -0.010, -0.047], [0.097, 0.060, 0.108, -0.035, -0.070]]:
+		var pair := PackedVector3Array()
+		for edge in [0, 1]:
+			var z: float = start + edge * width + row[4]
+			var x: float = row[1] * sqrt(1.0 - pow((z - row[3]) / row[2], 2.0))
+			pair.append(Vector3(side * (x + 0.001), row[0], z))
+		if not last.is_empty():
+			var panel := [last[0], last[1], pair[0], pair[0], last[1], pair[1]]
+			if side < 0:
+				panel.reverse()
+			for vertex: Vector3 in panel:
+				st.add_vertex(vertex)
+		last = pair
 
 
 static func _face(st: SurfaceTool) -> void:

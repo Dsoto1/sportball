@@ -310,23 +310,32 @@ static var FOLLOW := _with(RELEASE, {
 	"hand_r": P(-0.3, 0.7, 0.42), "elbow_r": P(0, -0.2, 1),
 })
 
+# Pivot around the back cleat's front studs during the throw. Writing the
+# target in body space lets the ordinary two-bone solve and mirror handle it.
+static func _push_off(yaw: float, lift: float) -> Vector3:
+	var toe := P(0.06, 0.104, -0.26) + Basis(Vector3.UP, deg_to_rad(-80.0)) * FootPlant.TOE
+	return toe - Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, deg_to_rad(lift)) * FootPlant.TOE
+
+
 # A fielder's overhand throw: glove pointed at the target, arm cocked,
 # release over the top, and the arm swept through.
 static var THROW_COCK := {
 	"drop": 0.08, "hips": Vector3(0, -60, 0), "chest": Vector3(-5, -20, 0), "head": Vector3(-5, 75, 0),
-	"foot_l": P(-0.04, 0.1, 0.36), "foot_r": P(0.06, 0.1, -0.26), "toe_l": -45.0, "toe_r": -80.0,
+	"foot_l": P(-0.04, 0.104, 0.36), "foot_r": P(0.06, 0.104, -0.26), "toe_l": -45.0, "toe_r": -80.0,
 	"knee_l": P(0, 0, 1), "knee_r": P(1, 0, 0),
 	"hand_l": P(-0.22, 1.42, 0.48), "elbow_l": P(-0.5, 0.2, 0),
 	"hand_r": P(0.38, 1.62, -0.4), "elbow_r": P(1, -0.4, -0.4),
 }
 # The front foot braces and the belt opens while the forearm lays back.
 static var THROW_DRIVE := _with(THROW_COCK, {
-	"drop": 0.105, "shift": P(0, 0, 0.035),
+	"drop": 0.138, "shift": P(0, 0, 0.04),
+	"foot_r": _push_off(-66, 13), "toe_r": -66.0, "heel_r": 13.0,
 	"hips": Vector3(4, -17, 0), "chest": Vector3(-9, -33, 7), "head": Vector3(6, 48, -7),
 	"hand_l": P(-0.27, 1.28, 0.34), "elbow_l": P(-1, -0.15, 0.1),
 	"hand_r": P(0.39, 1.68, -0.31), "elbow_r": P(1, 0.25, 0.45),
 })
 static var THROW_RELEASE_POSE := _with(THROW_COCK, {
+	"foot_r": _push_off(-45, 34), "toe_r": -45.0, "heel_r": 34.0,
 	"drop": 0.12, "hips": Vector3(8, 10, 0), "chest": Vector3(20, 25, 0), "head": Vector3(-20, -30, 0),
 	"hand_r": P(0.1, 1.55, 0.5), "elbow_r": P(1, 0.2, 0),
 	"hand_l": P(-0.34, 1.11, 0.235), "elbow_l": P(-1, -0.4, 0),
@@ -335,7 +344,7 @@ static var THROW_RELEASE_POSE := _with(THROW_COCK, {
 static var THROW_SWEEP := _with(THROW_RELEASE_POSE, {
 	"drop": 0.155, "shift": P(-0.03, 0, 0.08), "curl_r": 0.16,
 	"hips": Vector3(13, 21, 0), "chest": Vector3(30, 36, 6), "head": Vector3(-32, -45, -6),
-	"foot_r": P(0.10, 0.16, -0.17), "toe_r": -37.0,
+	"foot_r": P(0.17, 0.245, -0.18), "toe_r": -22.0, "heel_r": 52.0,
 	# Carry the mitt around the turning ribs as the lead leg takes weight.
 	"hand_l": P(-0.42, 1.10, 0.28),
 	"hand_r": P(-0.23, 1.06, 0.67), "elbow_r": P(0.25, -0.4, 1),
@@ -343,7 +352,7 @@ static var THROW_SWEEP := _with(THROW_RELEASE_POSE, {
 static var THROW_FOLLOW := _with(THROW_RELEASE_POSE, {
 	"curl_r": 0.42, "hand_l": P(-0.38, 1.07, 0.24),
 	"drop": 0.16, "hips": Vector3(14, 25, 0), "chest": Vector3(32, 30, 0), "head": Vector3(-30, -25, 0),
-	"foot_r": P(0.18, 0.22, 0.05), "toe_r": 0.0,
+	"foot_r": P(0.18, 0.245, 0.05), "toe_r": 0.0, "heel_r": 37.0,
 	"hand_r": P(-0.26, 0.82, 0.44), "elbow_r": P(0, -0.2, 1),
 })
 
@@ -357,22 +366,39 @@ static var READY := {
 }
 # Load each leg in turn with the bare hand poised above the pocket.
 # Keep these offsets local to the loop. Many actions inherit READY.
-static var READY_SET := _with(READY, {"curl_r": 0.42})
+static var READY_SET := _with(READY, {
+	"curl_r": 0.42, "foot_l": P(-0.318, 0.105, 0.048), "foot_r": P(0.318, 0.105, -0.016),
+})
 static var READY_LOAD := _with(READY_SET, {
-	"drop": 0.18, "shift": P(0.048, 0, 0.018), "chest": Vector3(17, -5, 3),
+	"drop": 0.20, "shift": P(0.081, 0, 0.021), "knee_r": P(0.57, 0, 1), "chest": Vector3(17, -5, 3),
 	"head": Vector3(-34, 5, -3), "hand_l": P(-0.04, 0.74, 0.46),
 	"hand_r": P(0.18, 0.87, 0.47), "curl_r": 0.23,
 })
 static var READY_PUSH := _with(READY_SET, {
-	"drop": 0.16, "shift": P(-0.042, 0, 0.012), "chest": Vector3(13, 4, -3),
+	"drop": 0.183, "shift": P(-0.079, 0, 0.018), "knee_l": P(-0.57, 0, 1), "chest": Vector3(13, 4, -3),
 	"head": Vector3(-30, -4, 3), "hand_l": P(-0.19, 0.77, 0.44),
 	"hand_r": P(0.09, 0.92, 0.44), "curl_r": 0.31,
+})
+# Split step into the grounder. Open the stance one foot at a time,
+# keeping the weight on the other knee until the glove side plants.
+static var SPLIT := _with(READY_SET, {
+	"drop": 0.235, "shift": P(0.047, 0, 0.018),
+	"hips": Vector3(31, -4, 0), "chest": Vector3(19, 0, 0), "head": Vector3(-39, 4, 0),
+	"foot_l": P(-0.365, 0.165, 0.085), "heel_l": 13.0,
+	"hand_l": P(-0.09, 0.53, 0.54), "hand_r": P(0.13, 0.71, 0.50),
+})
+static var SETTLE := _with(SPLIT, {
+	"drop": 0.33, "shift": P(-0.041, 0, 0.026),
+	"hips": Vector3(44, 0, 0), "chest": Vector3(25, 0, 0), "head": Vector3(-48, 0, 0),
+	"foot_l": P(-0.4, 0.104, 0.12), "heel_l": 0.0,
+	"foot_r": P(0.36, 0.145, -0.052), "heel_r": 10.0,
+	"hand_l": P(-0.08, 0.285, 0.58), "hand_r": P(0.11, 0.45, 0.52),
 })
 # Down to the dirt: feet wide, glove out in front of the glove-side foot,
 # the bare hand over it.
 static var SCOOP := _with(READY, {
 	"drop": 0.42, "hips": Vector3(52, 0, 0), "chest": Vector3(30, 0, 0), "head": Vector3(-50, 0, 0),
-	"foot_l": P(-0.4, 0.1, 0.12), "foot_r": P(0.4, 0.1, -0.08),
+	"foot_l": P(-0.4, 0.104, 0.12), "foot_r": P(0.4, 0.104, -0.08),
 	"knee_l": P(-0.5, 0, 1), "knee_r": P(0.5, 0, 1),
 	"hand_l": P(-0.06, 0.1, 0.6), "hand_r": P(0.08, 0.22, 0.52),
 	"elbow_l": P(-1, 0, 0.2), "elbow_r": P(1, 0, 0.2),
@@ -405,7 +431,7 @@ static var NO_LOOK_COCK := _with(THROW_COCK, {
 static var NO_LOOK_RELEASE := _with(THROW_RELEASE_POSE, {"head": Vector3(-9, 68, 5)})
 static var NO_LOOK_FOLLOW := _with(THROW_FOLLOW, {
 	"hips": Vector3(10, 36, 0), "chest": Vector3(18, 38, 5), "head": Vector3(-18, 38, 0),
-	"foot_r": P(0.26, 0.26, -0.14), "hand_r": P(-0.46, 1.1, 0.46),
+	"foot_r": P(0.26, 0.26, -0.14), "heel_r": 31.0, "hand_r": P(-0.46, 1.1, 0.46),
 	"hand_l": P(-0.44, 1.18, -0.2),
 })
 # A rushed first grab misses. Follow the mitt down, then reach back in.
@@ -608,7 +634,8 @@ static var MOVES := {
 		[1.36, READY_PUSH], [1.84, READY_SET]], "loop": true},
 	# Played from CATCH_LEAD (0.3 s) before he has it: down by then, up into
 	# the gather as he comes out of it.
-	"Scoop": {"keys": [[0.0, READY], [0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},
+	"Scoop": {"keys": [[0.0, READY_SET], [0.08, SPLIT], [0.17, SETTLE],
+		[0.25, SCOOP], [0.38, SCOOP], [0.55, GATHER]]},
 	"Catch_High": {"keys": [[0.0, READY], [0.25, CATCH_HIGH], [0.6, CATCH_HIGH]]},
 	"Catch": {"keys": [[0.0, READY], [0.22, CATCH_MID], [0.6, CATCH_MID]]},
 	"WallJump": {"keys": [[0.0, READY], [WALL_PUSH, WALL_LOAD], [0.25, WALL_DRIVE],

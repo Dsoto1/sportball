@@ -357,3 +357,27 @@ func test_throw_tucks_the_mitt_outside_the_ribs() -> void:
 			var mitt := wrist + (wrist - elbow).normalized() * 0.12
 			check(mitt.distance_to(bones.spine_03.origin) > 0.265, "mitt clears chest through the throw")
 	model.free()
+
+
+func test_throw_braces_on_the_lead_leg_and_pivots_on_the_trailing_toe() -> void:
+	var model := _rig()
+	var sk := model.find_child("Skeleton3D") as Skeleton3D
+	for lefty in [false, true]:
+		var rear := "foot_l" if lefty else "foot_r"
+		var front := "foot_r" if lefty else "foot_l"
+		var rest := sk.get_bone_global_rest(sk.find_bone(rear)).basis
+		var fixed := Vector3.ZERO
+		var pivot := Vector3.ZERO
+		var rise := 0.0
+		for pose in [BaseballMoves.THROW_COCK, BaseballMoves.THROW_DRIVE, BaseballMoves.THROW_RELEASE_POSE]:
+			var bones := _posed(model, PoseBaker.mirror(pose) if lefty else pose)
+			var back: Transform3D = bones[rear]
+			var toe := back.origin + back.basis * rest.inverse() * FootPlant.TOE
+			if pose == BaseballMoves.THROW_COCK:
+				fixed = bones[front].origin
+				pivot = toe
+			check(fixed.distance_to(bones[front].origin) < 0.004, "front foot holds through release")
+			check(toe.distance_to(pivot) < 0.004, "back foot rolls on its studs")
+			check(back.origin.y > rise, "rear ankle climbs as hips turn")
+			rise = back.origin.y
+	model.free()

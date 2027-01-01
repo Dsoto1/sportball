@@ -79,6 +79,7 @@ var _mesh: MeshInstance3D
 ## Glove hand (left for a righty).
 var _hand: BoneAttachment3D
 var _plant: FootPlant
+var _stride_start := Vector3.ZERO
 var _glove: Node3D
 ## Throwing hand (right for a righty): holds the bat's handle and the ball.
 var _grip: BoneAttachment3D
@@ -191,6 +192,7 @@ func setup(color: Color, tag: String) -> void:
 	skeleton.add_child(_posture)
 	# Feet on the field's surface where each one stands (the mound's slope).
 	_plant = FootPlant.new()
+	_plant.player = _player
 	_plant.name = "FootPlant"
 	skeleton.add_child(_plant)
 	if WebProfile.enabled():
@@ -591,6 +593,8 @@ func turn_toward(target: Vector3, delta: float, rate: float = TURN_RATE) -> void
 func reset_pose() -> void:
 	_resume_animation()
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
+	_plant.travel = Vector3.ZERO
+	_plant.pin = false
 	_sway = 0.0
 	_model.position = Vector3.ZERO
 	_model.scale = BUILD
@@ -636,6 +640,7 @@ func wall_jump(delta: float, progress: float, reach: Vector3) -> void:
 ## The look and handedness stay the same until the next pitch.
 func replay_sample() -> Dictionary:
 	return {
+		"travel": _plant.travel, "pin": _plant.pin,
 		"drive": _posture.drive, "angles": _posture.angles, "transform": transform, "visible": visible, "body": _model.transform,
 		"clip": _clip, "time": _player.current_animation_position, "pose": _pose,
 	}
@@ -652,6 +657,10 @@ func apply_replay_sample(a: Dictionary, b: Dictionary, weight: float) -> void:
 	_pose = frame["pose"]
 	_posture.drive = (a["drive"] as Vector2).lerp(b["drive"], weight)
 	_posture.angles = (a["angles"] as Vector3).lerp(b["angles"], weight)
+	_plant.pin = frame["pin"]
+	_plant.travel = frame["travel"]
+	if a["clip"] == b["clip"]:
+		_plant.travel = (a["travel"] as Vector3).lerp(b["travel"], weight)
 	var clip: StringName = frame["clip"]
 	var at: float = frame["time"]
 	if a["clip"] == b["clip"]:
@@ -699,6 +708,7 @@ func signature(progress: float, paired := false) -> void:
 	_pose = Pose.CELEBRATE
 	_posture.step(rotation.y, 0.0, false, 0.0, 0.0, false)
 	_plant.pin = false
+	_plant.travel = Vector3.ZERO
 	_model.position = Vector3.UP * FieldLayout.ground_height(global_position)
 	_scrub("Bump" if paired else PlayerIdentity.MOVES[personality], progress, 1.0)
 
@@ -710,6 +720,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 	_resume_animation()
 	_clock += delta
 	var landing := pose == Pose.DIVE and field_clock >= 0.29 and (_pose != Pose.DIVE or _player.current_animation_position < 0.29)
+	var continuing := _pose in [Pose.RUN, Pose.CHASE]
 	var fresh := pose != _pose
 	_pose = pose
 	_ready_grip = 1.0 if pose == Pose.BAT_STANCE else 0.0
@@ -723,6 +734,7 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 		var ahead := -global_transform.basis.z * 0.8
 		fx.dust(global_position + ahead + Vector3.UP * 0.05, 1.0 if pose == Pose.SLIDE else 0.8)
 	_plant.pin = false
+	_plant.travel = Vector3.ZERO
 	match pose:
 		Pose.IDLE, Pose.TURN:
 			_play(_idle_clip(), 1.0)
@@ -733,7 +745,20 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			var phase := -1.0
 			if next != _clip and _clip in [&"Sprint", &"Jog_Fwd"]:
 				phase = _player.current_animation_position / maxf(0.001, _player.current_animation_length)
-			_play(next, clampf(speed / (SPRINT_SPEED if sprint else JOG_SPEED), 0.10, 1.7), 0.045)
+			# Shorten the stride at a shuffle instead of playing a long,
+			# nearly frozen run cycle. Keep the through-speed at the feet.
+			var rate := clampf(speed / (SPRINT_SPEED if sprint else JOG_SPEED), 0.74, 1.7)
+			_play(next, rate, 0.045)
+			var direction := Vector3.BACK
+			var motion := global_position - _stride_start
+			if continuing and motion.length_squared() > 0.000001:
+				direction = _model.global_basis.inverse() * motion
+				direction.y = 0.0
+				direction = direction.normalized()
+			_stride_start = global_position
+			var distance := speed * _player.current_animation_length / (rate * BUILD.z)
+			_plant.travel = direction * clampf(distance, 0.05, 4.4)
+			_plant.travel.y = clampf(-_posture.angles.z / _posture.MAX_BANK, -1.0, 1.0)
 			if phase >= 0.0:
 				_player.seek(phase * _player.current_animation_length, true)
 		Pose.KNEE_THROW:
@@ -928,7 +953,8 @@ func _build_cleats(skeleton: Skeleton3D) -> void:
 			# The model's toe runs along -X: turned to +Z.
 			node.transform = Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)
 		var foot := skeleton.get_bone_global_rest(skeleton.find_bone("foot_" + side)).origin
-		_attach(skeleton, "foot_" + side, holder, Transform3D(Basis.IDENTITY, Vector3(foot.x, CLEAT_SOLE, CLEAT_Z)))
+		var sole := -0.002 if WebProfile.enabled() else CLEAT_SOLE
+		_attach(skeleton, "foot_" + side, holder, Transform3D(Basis.IDENTITY, Vector3(foot.x, sole, CLEAT_Z)))
 		_cleats.append(holder)
 
 

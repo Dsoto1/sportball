@@ -8,6 +8,11 @@ extends SkeletonModifier3D
 ## A pitcher's back foot stays on the rubber and his stride foot comes
 ## down on the slope toward home. Visual only.
 
+## Horizontal travel per clip cycle (skeleton metres). Y carries the
+## signed bank into a turn. Replays supply the recorded vector directly.
+var travel := Vector3.ZERO
+var player: AnimationPlayer
+
 const SIDES := ["l", "r"]
 ## Below this (m) a foot is left as the animation put it.
 const TOLERANCE := 0.004
@@ -32,6 +37,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	var xf := sk.global_transform
 	var root_world := xf.origin
+	if travel != Vector3.ZERO and player != null and player.current_animation_length > 0.0:
+		_stride(sk, xf, player.current_animation_position / player.current_animation_length)
+		return
 	# Flat web turf: no slope or pin adjustment. Keep the live ankle
 	# shadow without solving two legs or allocating target dictionaries.
 	if shadow != null and not pin and root_world.distance_squared_to(FieldLayout.MOUND_CENTER) > 36.0:
@@ -74,9 +82,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var left := Vector3.ZERO
 	for side: String in targets:
 		var foot := sk.find_bone("foot_" + side)
-		var now := sk.get_bone_global_pose(foot).origin
-		if now.distance_to(targets[side]) > TOLERANCE:
-			_reach(sk, side, targets[side])
+		var now := sk.get_bone_global_pose(foot)
+		if now.origin.distance_to(targets[side]) > TOLERANCE:
+			_reach(sk, side, targets[side], now.basis)
 		var placed := xf * sk.get_bone_global_pose(foot).origin
 		if shadow != null:
 			if side == "l":
@@ -86,6 +94,86 @@ func _process_modification_with_delta(_delta: float) -> void:
 			continue
 		var ball := xf * sk.get_bone_global_pose(sk.find_bone("ball_" + side)).origin
 		last_gap[side] = [snappedf(placed.y - FieldLayout.ground_height(placed), 0.001), snappedf(ball.y - FieldLayout.ground_height(ball), 0.001)]
+
+
+# Both run clips land left at phase zero. For a short
+# stretch of each step the cleat moves back exactly as fast as the field
+# moves past the player. Compute it from phase so a seek has no history.
+const TOE := Vector3(0, -0.104, 0.168)
+const HEEL := Vector3(0, -0.104, -0.063)
+
+
+static func planted_foot(phase: float, side: float, cycle: Vector3) -> Transform3D:
+	var outside := maxf(0.0, -side * cycle.y)
+	var yaw := side * (0.055 + 0.12 * outside)
+	var roll := -0.12 * (1.0 - smoothstep(-0.025, 0.04, phase)) + 0.75 * smoothstep(0.056, 0.236, phase)
+	var rotation := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, roll)
+	var toe := rotation * TOE
+	var heel := rotation * HEEL
+	# During heel strike hold the heel, then pivot about the toe.
+	var lever := TOE if roll >= 0.0 else HEEL
+	var flat := Basis(Vector3.UP, yaw) * lever
+	var at := Vector3(side * (0.092 + 0.075 * outside), 0, -0.046)
+	at += Vector3(cycle.x, 0, cycle.z) * (0.098 - phase)
+	at += flat - rotation * lever
+	at.y = -minf(toe.y, heel.y)
+	return Transform3D(rotation, at)
+
+
+static func weight_shift(phase: float, bank: float) -> Vector3:
+	var support := cos(TAU * (phase - 0.10))
+	var load := pow(maxf(0.0, (absf(support) - 0.52) / 0.48), 2.0)
+	# Sink into the outside leg, then push the hips into the cut.
+	return Vector3(0.025 * support + 0.047 * bank, -0.025 * load - absf(bank) * (0.025 + 0.041 * load), 0)
+
+
+func _stride(sk: Skeleton3D, xf: Transform3D, phase: float) -> void:
+	var pelvis := sk.find_bone("pelvis")
+	# The right foot hits one source frame later in the 24-frame
+	# sprint. Follow the captured phase into recovery on that side.
+	var lag := 1.0 / 24.0 if player.current_animation == "Sprint" else 0.0
+	var hip := sk.get_bone_global_pose(pelvis)
+	hip.origin += weight_shift(phase - lag * 0.5, travel.y)
+	sk.set_bone_global_pose(pelvis, hip)
+	var left := _step_leg(sk, xf, "l", 1.0, fposmod(phase + 0.25, 1.0) - 0.25)
+	var right := _step_leg(sk, xf, "r", -1.0, fposmod(phase + 0.75 - lag, 1.0) - 0.25)
+	if shadow != null:
+		shadow.global_transform = shadow_transform(left, right)
+
+
+func _step_leg(sk: Skeleton3D, xf: Transform3D, side: String, sign_x: float, phase: float) -> Vector3:
+	var foot := sk.find_bone("foot_" + side)
+	var ankle := sk.get_bone_global_pose(foot)
+	var blend := smoothstep(-0.115, 0.014, phase) * (1.0 - smoothstep(0.192, 0.30, phase))
+	var at := ankle.origin
+	var stride := Vector2(travel.x, travel.z).length()
+	var extension := smoothstep(0.15, 3.5, stride)
+	# Don't kick a full metre behind the hips during a slow shuffle.
+	at.z *= lerpf(0.43, 1.0, extension)
+	at.y = lerpf(0.22, at.y, 0.60 + 0.40 * extension)
+	if blend > 0.0:
+		var step := planted_foot(phase, sign_x, travel)
+		var rest := sk.get_bone_global_rest(foot).basis
+		var rotation := ankle.basis.slerp(step.basis * rest, blend)
+		at = at.lerp(step.origin, blend)
+		# Meet the mound at the supporting end of the sole, even
+		# during the ease into heel strike and out of toe-off.
+		var basis := rotation * rest.inverse()
+		var toe := xf * (at + basis * TOE)
+		var heel := xf * (at + basis * HEEL)
+		var gap := minf(toe.y - FieldLayout.ground_height(toe), heel.y - FieldLayout.ground_height(heel))
+		at.y -= minf(gap, gap * blend) / xf.basis.y.length()
+		_reach(sk, side, at, rotation)
+		# Project the shadow toward the front studs at push-off.
+		return xf * (at + basis * TOE * blend * (0.40 + 0.52 * smoothstep(0.06, 0.19, phase)))
+	else:
+		# Fold the heel on recovery and bring the knee through faster
+		# during a cut. A short shuffle keeps the feet under the hips.
+		var lift := smoothstep(0.30, 0.54, phase) * (1.0 - smoothstep(0.60, 0.75, phase))
+		at.y += lift * (0.041 + 0.041 * absf(travel.y))
+		at.z += 0.065 * lift * extension
+		_reach(sk, side, at, ankle.basis)
+	return xf * sk.get_bone_global_pose(foot).origin
 
 
 static func shadow_transform(left: Vector3, right: Vector3) -> Transform3D:
@@ -100,7 +188,7 @@ static func shadow_transform(left: Vector3, right: Vector3) -> Transform3D:
 	return Transform3D(Basis(across * (spread + 0.86), up, depth * 0.8), middle)
 
 
-func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:
+func _reach(sk: Skeleton3D, side: String, target: Vector3, foot_basis: Basis) -> void:
 	var thigh := sk.find_bone("thigh_" + side)
 	var calf := sk.find_bone("calf_" + side)
 	var foot := sk.find_bone("foot_" + side)
@@ -120,7 +208,6 @@ func _reach(sk: Skeleton3D, side: String, target: Vector3) -> void:
 	bend = bend.normalized()
 	var cos_a := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
 	var knee := s + u * a * cos_a + bend * a * sqrt(1.0 - cos_a * cos_a)
-	var foot_basis := gf.basis
 	var parent_g := sk.get_bone_global_pose(sk.get_bone_parent(thigh))
 	var new_thigh := Basis(Quaternion((gc.origin - s).normalized(), (knee - s).normalized())) * gt.basis
 	sk.set_bone_pose_rotation(thigh, (parent_g.basis.inverse() * new_thigh).get_rotation_quaternion())

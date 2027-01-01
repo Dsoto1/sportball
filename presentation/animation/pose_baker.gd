@@ -18,6 +18,7 @@ extends RefCounted
 ##   hand_l, hand_r, foot_l, foot_r: P targets (wrist / ankle).
 ##   elbow_l, elbow_r, knee_l, knee_r: P pole directions for the bend.
 ##   curl_l, curl_r: finger grip, rest (0) to closed (1, the default).
+##   heel_l, heel_r: heel lift in degrees about the front studs.
 ##   toe_l, toe_r: float, foot yaw in degrees (default: follows the hips).
 
 const SKELETON_PATH := "Armature/Skeleton3D"
@@ -125,9 +126,9 @@ func solve(pose: Dictionary) -> Dictionary:
 		if targets.has(bone):
 			g.basis = _aim(g.basis, i, targets[bone])
 		elif bone.begins_with("foot"):
-			# Feet stay flat and point the way the hips face (or toe_*).
 			var yaw := deg_to_rad(float(pose.get("toe" + bone.right(2), rad_to_deg(hips.get_euler(EULER_ORDER_YXZ).y))))
-			g.basis = Basis(Vector3.UP, yaw) * _rest_global[i].basis
+			var lift := deg_to_rad(float(pose.get("heel" + bone.right(2), 0.0)))
+			g.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lift) * _rest_global[i].basis
 		elif bone.begins_with("hand"):
 			# Hands carry on from the forearm.
 			pass
