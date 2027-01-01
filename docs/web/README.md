@@ -27,14 +27,17 @@ godot --headless --fixed-fps 60 -s tools/field_throw_check.gd -- --web-playtest 
 
 [Delivery from the throwing side](../fielding/delivery.webp) · [Four corners with the same hitter](../fielding/corners.webp)
 
-[Rear elbow before and after](../fielding/elbow.webp) · [Batting grip in slow motion](../fielding/wrists.webp)
+[Rear elbow during the turn at quarter speed](../fielding/turn.webp) · [Batting grip in slow motion](../fielding/wrists.webp)
 
 Check both arms on a middle strike, an inside pitch and all four corners with
 `godot --headless -s tests/check_wrist_fit.gd -- --web-playtest`.
 The check covers six stances on each side of the plate. It measures
-elbow and wrist angles after the feet and grip have settled and checks
-the gap between each palm and the handle at contact. For the swing
-in the comparison, use the duel command below with `--side` in place
+elbow and wrist angles and the gap between each palm and the handle
+at contact. From 20% of the drive to contact it also tracks how far
+the rear elbow slips back relative to the rotating shoulders. A slide
+of 10 cm or more fails the check. Forward reach on a pitch away is fine.
+
+For the comparison swing, use the duel command below with `--side` in place
 of `--corners` at 60 fps. Watch the rear elbow pass the ribs and
 open through the ball. The arms should hold still during hit stop.
 

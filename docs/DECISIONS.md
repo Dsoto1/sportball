@@ -3481,3 +3481,21 @@ during the drive at 60 fps. Both arms now hold the contact pose
 through hit stop. Begin the play clock when the ball leaves the bat
 on a fair hit, even when the computer fields it and the first field
 update comes a frame later. Keep foul swings on their own clock.
+
+## 2027-01-01 - Rear elbow motion through the turn
+
+The inside swing passed the angle check but the rear elbow still
+slid backward as the hands dropped. Measure elbow depth relative
+to the shoulder along the moving chest normal. Track the largest
+drop from a previous peak during the drive so a hitter can still
+reach forward on an outside strike.
+
+Blend palm spacing out of the stance and bring both hands around
+the dropping elbow during the plant and turn. Give the pitch path
+full control at contact. Ease into extension while both hands still
+hold the bat so the elbow stays bent as the arms come across.
+
+In `tests/check_wrist_fit.gd` the largest backward slide across
+72 swings fell from 22.6 cm on `450b416` to 6.9 cm on `9874a4c`.
+The grip at contact stayed within 0.01 mm on both rigs. See
+[the same pitch from the side](fielding/turn.webp) at quarter speed.

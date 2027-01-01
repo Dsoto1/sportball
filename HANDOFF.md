@@ -135,6 +135,13 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Rear elbow during the turn** · [Same inside pitch at quarter speed](docs/fielding/turn.webp).
+  See `9874a4c`. The hands turn around the rear elbow and the arm
+  keeps some bend through extension. The [grip check](docs/web/README.md#pitching-and-batting)
+  measures backward travel relative to the turning chest. The largest
+  slide fell from 22.6 cm to 6.9 cm. Still review on hardware at game
+  speed with a controller, especially high inside pitches and low ones away.
+
 - **Rear elbow through contact** · [Same swing before and after](docs/fielding/elbow.webp).
   See `56c34f9`. SwingPath keeps the knob close to its contact path
   and BatGrip guides the rear elbow down beside the ribs. Start the
