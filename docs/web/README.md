@@ -8,9 +8,13 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 [All 18 clubs](../fielding/roster.jpg) · [Haircuts](../fielding/hairstyles.jpg) · [Expressions](../fielding/roster-close.jpg) · [Swing and sprint](../fielding/roster-motion.jpg) · [Batting](../fielding/roster-plate.jpg) · [Scouting](../fielding/roster-scout.jpg) · [Wall catch](../fielding/roster-wall.jpg)
 
-The local release export measured **9,849,760 bytes** for the game pack and
-**49,808,436 bytes** total. That saves 68,288 bytes against the previous
-local export. The game builds the head meshes from profiles and draws
+[Neck and collar comparison](../fielding/neck-comparison.jpg) with the
+previous build on top and the revised fit below.
+
+The local export after the collar adjustment measured **9,841,856 bytes**
+for the game pack and **49,800,532 bytes** total. The near body has
+6,004 vertices and 10,154 triangles. The compact body has 1,591 vertices
+and 2,538 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.
 The batting and scouting cards show one shared 192×192 cap portrait.
 A change of batter or team requests a new frame.

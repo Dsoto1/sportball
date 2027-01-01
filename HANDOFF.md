@@ -135,6 +135,12 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Neck and collar fit** · [Before and after](docs/fielding/neck-comparison.jpg).
+  The new head sits lower and farther back. `UniformLook` builds a tapered
+  neck and rolled collar into the skinned body. Keep the top inside the
+  skull and the bottom on the torso when changing these proportions.
+  Rebake the local browser actors after pulling, as below.
+
 - **Player faces and hair** · [League](docs/fielding/roster.jpg) ·
   [Cuts](docs/fielding/hairstyles.jpg) · [Scout card](docs/fielding/roster-scout.jpg).
   The head now follows the skull on both platforms. Tune named players in

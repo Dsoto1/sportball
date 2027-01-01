@@ -3268,3 +3268,19 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   texture. Render once on a player or club change, before the web HUD
   composites its panels. The robot keeps a visor. The photo uses the
   cap fit, team marks and face from the game without a second player rig.
+
+## 2027-01-01 - Fit the jaw, neck and collar together
+
+- [Comparison with 6fbb72b](fielding/neck-comparison.jpg). The earlier
+  stock jaw remap left a long cylinder and a broken shirt edge. Lower
+  the head by 27 mm and move it back by 21 mm. Keep the hat, catcher
+  mask and robot faceplate in head space. Sweep the longer hair back
+  over the shoulder line. The facial profiles and animation clips stay
+  unchanged.
+- Build the neck and ribbed collar on the same body surface. The base
+  blends from the spine into the neck. The top follows the head inside
+  the jaw. On this strip only, red vertex color is zero and UV.y is the
+  ring index. This lets the shader shade the throat, trim and inner lip
+  without sampling a face texture on the neck. Reduce the rim light
+  inside the neckline. Check both the [swing](fielding/roster-motion.jpg)
+  and the [rear views](fielding/hairstyles.jpg) after any fit change.
