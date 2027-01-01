@@ -11,10 +11,10 @@ enum Phase { PREGAME, PRE_PITCH, METER, PITCH_FLIGHT, CALL, BALL_IN_PLAY, GAME_O
 const AI_PRE_PITCH_DELAY := 1.8
 # The last part of the pre-pitch is the pitcher's visible windup.
 const WINDUP_TIME := 0.7
-## Arcade feedback: a clean release (meter error under this), the
+## Arcade feedback: the
 ## barrel's slow motion (real s, its time scale, the ease back), and
 ## m/s -> mph.
-const CLEAN_RELEASE := 0.08
+const Duel := preload("res://baseball/pitch/pitch_duel.gd")
 const SLOWMO_TIME := 0.55
 const SLOWMO_SCALE := 0.3
 const SLOWMO_EASE := 0.2
@@ -115,6 +115,15 @@ var _call_team := MatchState.HOME
 ## time he comes up hot).
 var _streak_batter: StringName = &""
 var _meter_intent: PitchIntent
+var _meter_start_usec := 0
+var _stop_usec := -1
+var _power_stop := false
+var _preview_speed := 1.0
+var _pad := -1
+var _last_pitch: PitchResult
+var _last_pair: Array[StringName] = []
+var _read: StringName = &""
+var _release_grade := ""
 var _phase_time := 0.0
 # Opt-in deterministic contact for the local browser benchmark only.
 var _bench_contact := OS.get_cmdline_user_args().has("--bench-contact")
@@ -243,6 +252,8 @@ func _series_line() -> String:
 
 func _reset_match(seed_value: int, preview: bool) -> void:
 	_preview = preview
+	_last_pitch = null
+	_last_pair.clear()
 	# A fast click (or gamepad A) can open the menu tile and count as
 	# swing_contact in the same frame. Consume it before polling the card.
 	_card_click = Vector2i(-1, 0) if Input.is_action_just_pressed(&"swing_contact") else NO_CLICK
@@ -431,7 +442,7 @@ func _process_pregame() -> void:
 	_hud.show_card([])
 	_view.sfx.play(&"ui_confirm")
 	_view.cheer(0.5)
-	var hint := "You bat first: swing as the white ring closes on the plate" if pick == MatchState.AWAY else "You pitch first: aim, then stop the meter in the white band"
+	var hint := "Track the pitch with the yellow ring. Swing on green." if pick == MatchState.AWAY else "Aim and start. Stop on white for command or gold for power."
 	_hud.show_callout("PLAY BALL", "You are the %s. %s" % [roster.teams[pick].full_name(), hint], 3.0)
 	_enter_pre_pitch()
 
@@ -684,9 +695,15 @@ func _input(event: InputEvent) -> void:
 			_card_click = _hud.matchup_hit(event.position)
 	# Prompts follow whichever device the player is using.
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		_pad = event.device
 		_hud.set_gamepad(true)
 	elif event is InputEventKey or event is InputEventMouseButton:
+		_pad = -1
 		_hud.set_gamepad(false)
+	if _phase == Phase.METER and _meter_intent == null and _stop_usec < 0:
+		if event.is_action_pressed(&"pitch_primary") or event.is_action_pressed(&"swing_power"):
+			_stop_usec = _now_usec()
+			_power_stop = event.is_action_pressed(&"swing_power")
 	if state == null or _phase != Phase.PITCH_FLIGHT or not user_is_batting():
 		return
 	if _contact != null or _pending_swing != SwingIntent.Type.NONE:
@@ -703,6 +720,13 @@ func _input(event: InputEvent) -> void:
 	_pending_swing = type
 	_pending_swing_usec = _now_usec()
 	_pending_stick = Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
+
+
+## A tight click on release, a heavier pulse off the barrel. Users
+## who disable camera shake also opt out of controller vibration.
+func _pulse(weak: float, strong: float, duration: float) -> void:
+	if _pad >= 0 and not _view.reduce_shake and _pad in Input.get_connected_joypads():
+		Input.start_joy_vibration(_pad, weak, strong, duration)
 
 
 func _after_impact(delta: float, scale_now: float) -> float:
@@ -854,6 +878,10 @@ func _enter_pre_pitch() -> void:
 	_bip = null
 	_outcome = null
 	_meter = 0.0
+	_release_grade = ""
+	_read = &""
+	if state.balls + state.strikes == 0 or not _same_matchup():
+		_last_pitch = null
 	_cursor = PitchResolver.zone_center(tuning)
 	if user_is_batting():
 		_view.set_camera_mode(MatchView.CameraMode.BAT)
@@ -866,7 +894,10 @@ func _enter_pre_pitch() -> void:
 		_view.set_cursor(_cursor, 0.07, 0.0, Color(0.3, 0.95, 1.0))
 		_selected_pitch = mini(_selected_pitch, _repertoire().size() - 1)
 		_hud.show_pitching(true, _repertoire(), _selected_pitch, _slide_step)
+		var pitcher := _player(state.pitcher(state.fielding_team()))
+		_preview_speed = roster.pitcher_mods(pitcher, state, tuning).get("speed", 1.0)
 		_hud.set_meter(0.0, tuning.pitch_meter_sweet_spot)
+		_pitch_hint(_repertoire()[_selected_pitch])
 	_hud.show_prompt(_hud_prompt_suffix())
 	_show_rival()
 
@@ -899,6 +930,18 @@ func _show_rival() -> void:
 				objective = "Avoid a strikeout" if user_is_batting() else "Strike out the batter"
 	var can_answer := user_is_batting() if read.kind != Rivals.DUEL else (user_is_batting() == (n < 0))
 	_hud.arcade.rematch(title, objective, Rivals.BONUS if can_answer else 0)
+
+
+func _same_matchup() -> bool:
+	return _last_pair.size() == 2 and _last_pair[0] == state.pitcher(state.fielding_team()) and _last_pair[1] == state.current_batter()
+
+
+func _pitch_hint(family: PitchFamilyDef) -> void:
+	var cue: StringName = &""
+	if _last_pitch != null and _same_matchup():
+		var speed := family.speed * _preview_speed
+		cue = Duel.read(_last_pitch, family.id, _cursor, speed * (tuning.slide_step_speed if _slide_step else 1.0))
+	_hud.pitch_hint(cue, _phase == Phase.METER)
 
 
 func _process_pre_pitch(delta: float) -> void:
@@ -965,17 +1008,20 @@ func _process_pre_pitch(delta: float) -> void:
 		_slide_step = not _slide_step
 		_view.sfx.play(&"ui_toggle")
 	_hud.show_pitching(true, repertoire, _selected_pitch, _slide_step)
+	_pitch_hint(repertoire[_selected_pitch])
 	if Input.is_action_just_pressed(&"pitch_primary"):
 		_hud.set_clock(-1.0)
 		_set_phase(Phase.METER)
+		_meter_start_usec = _now_usec()
+		_stop_usec = -1
+		_power_stop = false
 		_meter_intent = null
 		_user_windup = 0.0
-		_hud.show_prompt("Release in the white band {pitch_primary}")
+		_pitch_hint(repertoire[_selected_pitch])
+		_hud.show_prompt("")
 
 
 func _process_meter(delta: float) -> void:
-	_move_cursor(delta)
-	_view.set_cursor(_cursor, 0.07, 0.0, Color(0.3, 0.95, 1.0))
 	if _meter_intent != null:
 		# Pressed: the rest of his windup plays quickly, then the release.
 		_user_windup = minf(_user_windup + delta / (WINDUP_TIME * WINDUP_FINISH_SHARE), 1.0)
@@ -985,21 +1031,37 @@ func _process_meter(delta: float) -> void:
 			_meter_intent = null
 			_throw_pitch(intent)
 		return
-	# (The fill stops where it was pressed.)
-	_meter = minf(_meter + delta / tuning.pitch_meter_sweep_time, 1.0)
+	var family := _repertoire()[_selected_pitch]
+	# Synthetic actions (including the playtest bot) bypass _input.
+	if _stop_usec < 0 and (Input.is_action_just_pressed(&"pitch_primary") or Input.is_action_just_pressed(&"swing_power")):
+		_stop_usec = _now_usec()
+		_power_stop = Input.is_action_just_pressed(&"swing_power")
+	if _stop_usec < 0:
+		_move_cursor(delta)
+		_pitch_hint(family)
+	_view.set_cursor(_cursor, 0.07, 0.0, Color(0.3, 0.95, 1.0))
+	# Use the same pause-aware clock for the sweep and the actual input.
+	# A press arriving before a long render frame retains its original time.
+	var elapsed := float((_stop_usec if _stop_usec >= 0 else _now_usec()) - _meter_start_usec) * 0.000001
+	_meter = clampf(elapsed / tuning.pitch_meter_sweep_time, 0.0, 1.0)
 	_hud.set_meter(_meter, tuning.pitch_meter_sweet_spot)
-	# He winds up as the meter sweeps: the sweet spot is his release frame.
 	_user_windup = clampf(_meter / tuning.pitch_meter_sweet_spot, 0.0, 1.0)
 	_view.show_windup(minf(_user_windup, 0.999))
-	if Input.is_action_just_pressed(&"pitch_primary") or _meter >= 1.0:
-		var family := _repertoire()[_selected_pitch]
-		var error := PitchResolver.meter_error(_meter, tuning)
-		var intent := PitchIntent.new(family.id, _cursor, error)
-		intent.slide_step = _slide_step
-		_meter_intent = intent
-		_hud.meter_release(error)
-		if error < CLEAN_RELEASE:
-			_view.sfx.play(&"ui_confirm", -4.0, 1.25)
+	if _stop_usec >= 0 or _meter >= 1.0:
+		var offset := (_meter - tuning.pitch_meter_sweet_spot) * tuning.pitch_meter_sweep_time
+		var clean := absf(offset) <= (Duel.POWER if _power_stop else Duel.COMMAND)
+		_meter_intent = Duel.release(family, _cursor, offset, _power_stop, tuning)
+		_meter_intent.slide_step = _slide_step
+		if _power_stop:
+			_release_grade = ("HEAT" if family.category == &"fastball" else "SHARP BREAK") if clean else "HUNG IT"
+		else:
+			_release_grade = "PAINT" if clean else ("EARLY" if offset < 0.0 else "LATE")
+		_hud.meter_release(_release_grade, offset, clean)
+		if clean:
+			_pulse(0.45, 0.34 if _power_stop else 0.10, 0.065)
+			_view.sfx.play(&"ui_confirm", -3.0, 1.48 if _power_stop else 1.18)
+		elif _power_stop:
+			_view.sfx.play(&"ui_tick", -3.0, 0.72)
 
 
 func _throw_pitch(intent: PitchIntent) -> void:
@@ -1010,12 +1072,19 @@ func _throw_pitch(intent: PitchIntent) -> void:
 		_pitch.location = PitchResolver.zone_center(tuning)
 	state.record_pitch(_pitch.to_dict())
 	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "slide_step": intent.slide_step})
-	_ai_swing = null
+	_ai_swing = SwingIntent.take()
 	_contact = null
 	_pitch_hold = INF
 	_decide_steals()
-	if not user_is_batting():
+	if user_is_batting():
+		_last_pitch = null
+	else:
 		_ai_swing = AiBatter.decide(_pitch, family, state, tuning, rng, _club(state.batting_team()), _player(state.current_batter()), roster)
+		if _same_matchup():
+			_read = Duel.read(_last_pitch, _pitch.family_id, _pitch.location, _pitch.speed)
+			Duel.adjust(_ai_swing, _last_pitch, _pitch, _read)
+		_last_pair = [pitcher, state.current_batter()]
+		_last_pitch = _pitch
 		_hud.show_pitching(false)
 		_view.set_cursor(_cursor, 0.0, 0.0, Color.WHITE)
 	_debug.clear_section("contact")
@@ -1038,7 +1107,7 @@ func _process_pitch_flight(_delta: float) -> void:
 		_view.set_runner_off_base(state.runner_on(base), base, _steal_head(base, minf(flight, travel)))
 	var timing := flight - travel
 	if user_is_batting():
-		_view.show_timing_ring(flight / travel if _contact == null or flight < travel else -1.0)
+		_view.show_timing_ring(flight / travel if _contact == null or flight < travel else -1.0, travel)
 	if _bench_contact and _contact == null and timing >= -0.05:
 		_resolve_swing(SwingIntent.swing(SwingIntent.Type.CONTACT, 0.0, Vector2.DOWN * 0.4))
 	if _contact == null:
@@ -1048,13 +1117,18 @@ func _process_pitch_flight(_delta: float) -> void:
 				var offset := SwingTiming.offset(_pending_swing_usec, _pitch_release_usec, travel,
 					_frame_interval, tuning.swing_latency_calibration)
 				var swing := SwingIntent.swing(_pending_swing, offset, _pending_stick)
+				swing.track_zone = true
+				swing.protect = state.strikes == 2
 				roster.apply_batter(swing, _player(state.current_batter()), state, _pitch, tuning)
 				if tuning.rookie_assist:
 					swing.window_scale *= tuning.assist_timing_window_scale
 				_resolve_swing(swing)
 		elif _ai_swing.type != SwingIntent.Type.NONE and timing >= _ai_swing.timing_offset:
 			_resolve_swing(_ai_swing)
-		if _contact == null and timing >= tuning.swing_late_cutoff:
+		# A CPU take is already decided. Do not park the ball at
+		# the plate for the player's late-input allowance on defense.
+		var cutoff := tuning.swing_late_cutoff if user_is_batting() else _ai_swing.timing_offset
+		if _contact == null and timing >= cutoff:
 			_resolve_swing(SwingIntent.take())
 	# The ball always reaches the plate (or, met, the spot where the bat
 	# meets it) before the result plays out; a ball the bat meets leaves
@@ -1067,6 +1141,7 @@ func _process_pitch_flight(_delta: float) -> void:
 		_view.set_aim_preview(false)
 		var call_text := ""
 		var bases_before := state.bases.duplicate()
+		var hitting := user_is_batting()
 		if _contact.outcome == ContactResult.Outcome.IN_PLAY:
 			var start_us := Time.get_ticks_usec() if _bench_contact else 0
 			if _bench_contact:
@@ -1087,6 +1162,12 @@ func _process_pitch_flight(_delta: float) -> void:
 			_show_contact_feedback(call_text)
 			if _profile:
 				_feedback_us = Time.get_ticks_usec() - feedback_start
+		if not hitting and (_contact.outcome == ContactResult.Outcome.WHIFF or (_contact.outcome == ContactResult.Outcome.TAKE and _pitch.in_zone)):
+			_pulse(0.18, 0.30, 0.075)
+		if hitting and _contact.swing_type in [SwingIntent.Type.CONTACT, SwingIntent.Type.POWER]:
+			_hud.swing_result(_contact)
+		elif not hitting and not _release_grade.is_empty():
+			_hud.pitch_result(_read, _release_grade, _pitch)
 		if _contact.outcome != ContactResult.Outcome.IN_PLAY and _contact.outcome != ContactResult.Outcome.FOUL:
 			_start_steal_play(bases_before)
 		_steals.clear()
@@ -1120,22 +1201,21 @@ func _show_contact_feedback(call_text: String) -> void:
 		if not user_is_batting():
 			return
 		_hit_stop = HIT_STOP.get(f["tier"], 0.0)
+		if _hit_stop > 0.0:
+			_pulse(0.38, 0.72 if f["tier"] == ContactFeedback.Tier.SWEET else 0.36, 0.11)
 		if f["tier"] == ContactFeedback.Tier.SWEET:
 			# The barrel: a beat of slow motion off the bat.
 			_slow_motion(SLOWMO_TIME, SLOWMO_SCALE)
 		return
 	# A timing stamp belongs to the hitter. Keep it out of the field
 	# camera and don't grade a computer opponent's timing for the player.
+	if not user_is_batting():
+		return
 	var detail: String = f["detail"]
 	var readout := _view.swing_readout()
 	if not readout.is_empty() and not _contact.is_bunt and _contact.outcome == ContactResult.Outcome.FOUL:
 		detail += " · bat %d mph, %d° attack" % [roundi(readout["bat_speed"]), roundi(readout["attack_angle"])]
 	_hud.show_callout(call_text, detail, 2.2)
-	if user_is_batting() and not _contact.is_bunt:
-		var perfect := absf(_contact.timing_norm) < ContactFeedback.PERFECT_NORM
-		var chased := _contact.location_norm > tuning.reach_limit
-		var word := "PERFECT!" if perfect else ("EARLY" if _contact.timing_offset < 0.0 else "LATE")
-		_hud.show_timing("CHASED" if chased else word, perfect and not chased)
 
 
 ## `seconds` (real time) at `scale` speed, easing back to full speed.
@@ -1867,7 +1947,7 @@ func _update_debug() -> void:
 
 
 func _timing_detail() -> String:
-	if _contact == null or _contact.swing_type == SwingIntent.Type.NONE:
+	if _contact == null or _contact.swing_type == SwingIntent.Type.NONE or not _release_grade.is_empty():
 		return ""
 	return "timing %+d ms" % roundi(_contact.timing_offset * 1000.0)
 
@@ -1918,12 +1998,12 @@ func _hud_prompt_suffix() -> String:
 	return "%s\n%s      {switch_side} switch side   {toggle_debug} debug   {restart_match} restart   %s" % [base, role, assist]
 
 
-## Reads the batting stick and shows it as a small marker on the zone:
-## where in the zone it points is the direction/loft it will add.
+## The marker tracks the edge. The arrow previews the full steering input.
 func _show_stick_marker() -> Vector2:
 	var stick := Input.get_vector(&"aim_left", &"aim_right", &"aim_down", &"aim_up")
 	var half := Vector2(tuning.zone_half_width, (tuning.zone_top - tuning.zone_bottom) * 0.5)
-	_view.set_cursor(PitchResolver.zone_center(tuning) + stick * half, 0.05, 0.0, Color(1.0, 0.85, 0.2))
+	var tracking := stick.length() > 0.25
+	_view.set_cursor(PitchResolver.zone_center(tuning) + stick * half, 0.092 if tracking else 0.05, 0.028 if tracking else 0.0, Color(1.0, 0.85, 0.2))
 	_view.set_aim_preview(true, stick.x * tuning.stick_spray, stick.y)
 	return stick
 

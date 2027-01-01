@@ -7,7 +7,10 @@ var family_id: StringName
 var aim: Vector2
 ## 0 = perfect meter, 1 = fully missed.
 var meter_error: float
-## Assist: multiplies the family's speed (1 = normal).
+var scatter_scale := 1.0
+var movement_scale := 1.0
+var deception_bonus := 0.0
+## Power releases and assist can change speed (1 = normal).
 var speed_scale: float = 1.0
 ## Quick delivery from the stretch: less time for a base stealer, at the
 ## cost of command and a little velocity.

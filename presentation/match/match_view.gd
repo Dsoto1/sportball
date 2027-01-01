@@ -992,14 +992,20 @@ func show_windup(progress: float) -> void:
 
 ## Timing aid: a ring on the plate that closes as the pitch arrives
 ## (u = flight / travel time; hidden outside 0..1.2).
-func show_timing_ring(u: float) -> void:
+func show_timing_ring(u: float, travel := 0.42) -> void:
 	_timing_ring.visible = u >= 0.0 and u <= 1.2
 	if not _timing_ring.visible:
 		return
 	var r := lerpf(0.75, tuning.zone_half_width * 0.6, clampf(u, 0.0, 1.0))
 	_timing_ring.scale = Vector3.ONE * r
-	var now := absf(u - 1.0) < 0.08
-	(_timing_ring.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4) if now else Color(1, 1, 1, 0.8)
+	# A fixed time cue is consistent across heaters and slow breaking balls.
+	var remaining := (1.0 - u) * travel
+	var tint := Color(1, 1, 1, 0.84)
+	if absf(remaining) <= 0.035:
+		tint = Color(0.3, 1.0, 0.4)
+	elif remaining > 0.0 and remaining <= tuning.contact_timing_window:
+		tint = Color(1.0, 0.74, 0.08)
+	(_timing_ring.material_override as StandardMaterial3D).albedo_color = tint
 
 
 ## tell: the pitch family's colour and trail length (batter's read).

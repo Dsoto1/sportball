@@ -10,8 +10,11 @@ var type: Type = Type.NONE
 var timing_offset: float = 0.0
 ## Stick held at the swing, each axis -1..1. +X sends the ball toward
 ## right field, -X toward left; +Y lifts it, -Y chops it down. The bat finds
-## the pitch's height on its own; this only shapes direction and loft.
+## the pitch's height on its own. Tracking also improves edge coverage.
 var stick: Vector2 = Vector2.ZERO
+## Direct control lets the hitter track an edge and fight off a close pitch.
+var track_zone := false
+var protect := false
 var bats_left: bool = false
 ## Multiplies the timing window (batter's contact rating, Rookie assist).
 var window_scale: float = 1.0

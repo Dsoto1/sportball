@@ -251,9 +251,12 @@ func _ready() -> void:
 	_speed.add_theme_constant_override("outline_size", 10)
 	_speed.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.14))
 	_speed.modulate.a = 0.0
-	_timing = _label(self, 52)
-	_timing.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_timing.position += Vector2(-260, -40)
+	_timing = _label(self, 40)
+	_timing.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_timing.size = Vector2(530, 60)
+	_timing.offset_left = -265
+	_timing.offset_right = 265
+	_timing.add_theme_font_override("font", MenuStyle.HEAD_FONT)
 	_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_timing.add_theme_constant_override("outline_size", 12)
 	_timing.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.14))
@@ -262,8 +265,8 @@ func _ready() -> void:
 	add_child(_k_stamp)
 	_meter = PitchMeter.new()
 	_meter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_meter.size = Vector2(360, 22)
-	_meter.position = Vector2(-180, -64)
+	_meter.size = Vector2(540, 20)
+	_meter.position = Vector2(-270, -54)
 	add_child(_meter)
 	_clock = _label(self, 46)
 	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -707,13 +710,13 @@ func _refresh_batting() -> void:
 		(pair[1] as Label).text = str(ratings[i])
 	var pad := gamepad
 	if _scouting:
-		_swing_text.text = heading("SWING") + "\n%s  CONTACT\n%s  POWER\n%s  BUNT\n%s  AIM · LIFT · CHOP" % [
+		_swing_text.text = heading("SWING") + "\n%s  CONTACT\n%s  POWER\n%s  BUNT\n%s  TRACK · LIFT · CHOP" % [
 			PromptIcons.icons(&"swing_contact", pad, 28), PromptIcons.icons(&"swing_power", pad, 28),
 			PromptIcons.icons(&"swing_bunt", pad, 28), PromptIcons.icons(&"move", pad, 28)]
 	else:
-		_swing_text.text = "%s CONTACT   %s POWER   %s BUNT   %s HOLD TO SCOUT" % [
-			PromptIcons.icons(&"swing_contact", pad, 26), PromptIcons.icons(&"swing_power", pad, 26),
-			PromptIcons.icons(&"swing_bunt", pad, 26), PromptIcons.icons(&"pickoff", pad, 26)]
+		_swing_text.text = "%s %s   %s POWER   %s BUNT   %s TRACK   %s SCOUT" % [
+			PromptIcons.icons(&"swing_contact", pad, 26), "PROTECT" if _state.strikes == 2 else "CONTACT", PromptIcons.icons(&"swing_power", pad, 26),
+			PromptIcons.icons(&"swing_bunt", pad, 26), PromptIcons.icons(&"move", pad, 26), PromptIcons.icons(&"pickoff", pad, 26)]
 	_bat_options.text = "%s  PINCH HIT / ROSTERS\n%s %s  STEAL / CALL IT OFF" % [
 		PromptIcons.icons(&"open_subs", pad, 28), PromptIcons.icons(&"runner_advance", pad, 28), PromptIcons.icons(&"runner_retreat", pad, 28)]
 	# Rich text computes its minimum size after the icons are laid out.
@@ -964,13 +967,47 @@ func _refresh_pitches() -> void:
 		PromptIcons.icons(&"slide_step", pad, 28), "ON" if _slide_step else "OFF"]
 
 
-func meter_release(error: float) -> void:
-	_meter.release(error)
+func pitch_hint(cue: StringName, moving: bool) -> void:
+	_meter.sweep = tuning.pitch_meter_sweep_time
+	_meter.hint(cue, moving, gamepad)
+
+
+func meter_release(grade: String, offset: float, clean: bool) -> void:
+	_meter.release(grade, offset, clean)
+
+
+func pitch_result(cue: StringName, grade: String, pitch: PitchResult) -> void:
+	var text := grade
+	if cue == &"repeat":
+		text = "BATTER READY"
+	elif cue == &"change":
+		text = "SPEED CHANGE"
+	elif grade == "PAINT" and (not pitch.in_zone or ContactResolver.location_norm(pitch.location, tuning) < 0.78):
+		text = "ON TARGET"
+	show_timing(text, cue == &"change" or (cue == &"" and grade in ["PAINT", "HEAT", "SHARP BREAK"]))
+
+
+func swing_result(hit: ContactResult) -> void:
+	var ms := roundi(hit.timing_offset * 1000.0)
+	var text := "PERFECT" if absf(hit.timing_norm) < ContactFeedback.PERFECT_NORM else ("%d MS %s" % [absi(ms), "EARLY" if ms < 0 else "LATE"])
+	if hit.fought_off:
+		text = "FOUGHT OFF"
+	elif hit.outcome == ContactResult.Outcome.WHIFF and hit.location_norm > tuning.reach_limit:
+		text = "CHASED"
+	elif hit.outcome == ContactResult.Outcome.IN_PLAY:
+		if hit.squared_edge:
+			text = "ON THE EDGE"
+		elif ContactFeedback.tier(hit) == ContactFeedback.Tier.SWEET:
+			text = "CRUSHED" if hit.swing_type == SwingIntent.Type.POWER else "BARRELED"
+		text += "   /   %d MPH" % roundi(hit.exit_velocity * MPH)
+	show_timing(text, hit.fought_off or hit.squared_edge or ContactFeedback.tier(hit) == ContactFeedback.Tier.SWEET)
 
 
 ## The swing's timing word popping up by the zone: PERFECT (gold),
 ## EARLY or LATE.
 func show_timing(word: String, perfect: bool) -> void:
+	# Keep the read below the Show bar on live plays.
+	_timing.position.y = 88 if _live_field and arcade.visible else 24
 	_timing.text = word
 	_timing_left = SPEED_TIME
 	_timing.add_theme_color_override("font_color", MenuStyle.GOLD if perfect else Color(0.75, 0.88, 1.0))
@@ -1149,7 +1186,7 @@ func _process(delta: float) -> void:
 		_timing_left = maxf(_timing_left - delta, 0.0)
 		var v := 1.0 - _timing_left / SPEED_TIME
 		_timing.pivot_offset = _timing.size * 0.5
-		_timing.scale = Vector2.ONE * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.15, v)))
+		_timing.scale = Vector2.ONE * (1.0 + 0.18 * (1.0 - smoothstep(0.0, 0.15, v)))
 		_timing.modulate.a = 1.0 - smoothstep(0.7, 1.0, v)
 	if _speed_left > 0.0:
 		_speed_left = maxf(_speed_left - delta, 0.0)

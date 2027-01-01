@@ -10,7 +10,7 @@ static func resolve(intent: PitchIntent, family: PitchFamilyDef, tuning: Basebal
 	result.family_id = family.id
 	result.aim = intent.aim
 	result.meter_error = intent.meter_error
-	var sigma: float = lerpf(tuning.pitch_scatter_min, tuning.pitch_scatter_max, intent.meter_error) * family.scatter_scale * mods.get("scatter", 1.0)
+	var sigma: float = lerpf(tuning.pitch_scatter_min, tuning.pitch_scatter_max, intent.meter_error) * intent.scatter_scale * family.scatter_scale * mods.get("scatter", 1.0)
 	if intent.slide_step:
 		sigma *= tuning.slide_step_scatter
 	result.slide_step = intent.slide_step
@@ -26,7 +26,7 @@ static func resolve(intent: PitchIntent, family: PitchFamilyDef, tuning: Basebal
 	result.travel_time = result.release_point.distance_to(Vector3(location.x, location.y, 0.0)) / result.speed
 	result.in_zone = in_zone(location, tuning)
 	result.lefty = mods.get("lefty", false)
-	result.break_amount = family.break_amount * mods.get("break", 1.0)
+	result.break_amount = family.break_amount * intent.movement_scale * mods.get("break", 1.0)
 	if result.lefty:
 		result.break_amount.x = -result.break_amount.x
 		result.release_point.x = -result.release_point.x
@@ -36,7 +36,7 @@ static func resolve(intent: PitchIntent, family: PitchFamilyDef, tuning: Basebal
 	result.motion_strength = family.motion_strength
 	if family.motion == &"knuckle":
 		result.wobble_phase = Vector2(rng.randf_range(0.0, TAU), rng.randf_range(0.0, TAU))
-	result.deception = maxf(family.deception + mods.get("deception", 0.0), 0.0)
+	result.deception = maxf(family.deception + intent.deception_bonus + mods.get("deception", 0.0), 0.0)
 	return result
 
 

@@ -18,6 +18,8 @@ var launch_angle: float = 0.0
 var spray_angle: float = 0.0
 ## A bunt: fouls count as strikes even with two strikes.
 var is_bunt: bool = false
+var squared_edge := false
+var fought_off := false
 
 
 func to_dict() -> Dictionary:
