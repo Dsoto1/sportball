@@ -97,16 +97,12 @@ func _process(delta: float) -> bool:
 		5:
 			if phase in [Phase.CALL, Phase.BALL_IN_PLAY] and t > 0.38:
 				_capture("call")
-				d._reset_match(3575, false)
-				d.user_team = MatchState.HOME
-				d._enter_pre_pitch()
-				d.state.strikes = 1
-				d._last_pair = [d.state.pitcher(d.state.fielding_team()), d.state.current_batter()]
-				d._last_pitch = d._pitch
-				d.debug_set_cursor(d._pitch.location)
+				_check(phase == Phase.CALL and d.state.strikes == 1, "Expected a first-pitch strike")
 				stage = 6
 		6:
-			if phase == Phase.PRE_PITCH and t > 0.2:
+			if phase == Phase.PRE_PITCH and t <= 0.2:
+				d.debug_set_cursor(d._pitch.location)
+			elif phase == Phase.PRE_PITCH:
 				_capture("repeat")
 				_tap(&"pitch_primary")
 				stage = 7
@@ -119,6 +115,7 @@ func _process(delta: float) -> bool:
 				_check(d._release_grade == "PAINT" and d._read == &"repeat", "Command or read failed")
 				d._reset_match(3575, false)
 				d.user_team = MatchState.AWAY
+				_check(d._last_pitch == null, "Read survived a new game")
 				d.state.strikes = 2
 				d._enter_pre_pitch()
 				Input.action_press(&"aim_right")

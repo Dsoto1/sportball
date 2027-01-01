@@ -4,6 +4,29 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ![The browser menu at dusk](home-screen.png)
 
+## Pitching and batting
+
+[Watch a power release and an edge strike](../fielding/at-bat.webp) · [Four frames](../fielding/at-bat.jpg)
+
+Start the meter with Space or A. Use the same button in white for
+command, or K / X inside gold for power. At bat, move toward the
+pitch as you swing. With two strikes, J / A protects the plate.
+
+The fixture taps the actual actions on a virtual clock. It sets up a
+repeat for the second delivery and places the final pitch at the right
+edge to test tracking. The film shows the first delivery and final
+swing. The intermediate warning appears in the stills. Repeat with
+`--shots` instead of `--film` for individual HUD frames.
+
+```sh
+godot --headless -s res://tools/bake_web_actors.gd
+for rate in 30 60 120; do
+  godot --headless --fixed-fps "$rate" -s res://tools/duel_check.gd -- --web-playtest --seed=3575
+done
+godot --fixed-fps 30 --resolution 896x504 --rendering-method gl_compatibility -s res://tools/duel_check.gd -- --web-playtest --seed=3575 --film
+ffmpeg -framerate 30 -i build/duel/play-%03d.png -filter:v fps=24 -c:v libwebp_anim -quality 77 -loop 0 build/at-bat.webp
+```
+
 ## Player portraits
 
 [All 18 clubs](../fielding/roster.jpg) · [Haircuts](../fielding/hairstyles.jpg) · [Expressions](../fielding/roster-close.jpg) · [Swing and sprint](../fielding/roster-motion.jpg) · [Batting](../fielding/roster-plate.jpg) · [Scouting](../fielding/roster-scout.jpg) · [Wall catch](../fielding/roster-wall.jpg)
@@ -15,8 +38,8 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 [Neck and collar comparison](../fielding/neck-comparison.jpg) with the
 previous build on top and the revised fit below.
 
-The local export after adding post-play reactions measured **9,914,956 bytes**
-for the game pack and **49,873,632 bytes** total. The near body has
+The local export after the pitching and batting pass measured **9,923,280 bytes**
+for the game pack and **49,881,956 bytes** total. The near body has
 6,412 vertices and 10,890 triangles. The compact body has 1,730 vertices
 and 2,721 triangles. The game builds the head meshes from profiles and draws
 features in the skin shader. The old hair meshes stay out of the export.

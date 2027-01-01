@@ -3364,3 +3364,26 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   home run, take 1.26 s of the existing trot shot for the pitcher.
 - Keep live inputs, scoring, practice and Glove Rush timing unchanged.
   Run `tools/reaction_check.gd` after changes to the broadcast cameras.
+
+## 2027-01-01 - Command, power and tracking the plate
+
+- [Watch the duel](fielding/at-bat.webp). Timestamp the stop on the same
+  pause-aware clock as the sweep. White gives 55 ms on either side for
+  command. Gold gives 24 ms for power. Unattended meters still miss.
+  Miss gold and the pitch loses movement and command. Stop moving the
+  target on the press. Skip the human late-input wait on a CPU take.
+- PitchDuel compares consecutive actual pitches to the same batter by
+  the same pitcher. Within 18 cm on the same pitch the hitter can sit
+  on it. A different pitch at least 4 m/s apart and within 43 cm biases
+  timing toward the previous speed. The preview uses the intended target.
+  Take and bunt decisions stand. No extra RNG draws.
+- Human swings reward close timing and tracking a strike toward the
+  edge. Reduce steering when tracking to preserve line drives. Never
+  extend reach. With two strikes, contact can turn a narrow miss into
+  a foul only in the zone. Power, bunts and simulation retain their
+  existing foul windows. The controlled swing tests use the same seeds
+  for both sides of each comparison.
+- Keep timing and exit speed clear of the score, Show bar and plate.
+  Controller pulses follow the last active device and reduced camera
+  shake disables them. The fixed-rate fixture checks input, release,
+  pitch memory and tracked contact. It cannot measure hardware latency.

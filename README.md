@@ -12,7 +12,7 @@ for the original vertical slice.
 
 ![Roxy Vandermeer at bat at sunset in the Halo Dome](docs/fielding/roster-plate.jpg)
 
-[After the play](docs/fielding/play-reactions.webp) · [Between pitches](docs/fielding/between-pitches.webp) · [Four strike reactions](docs/fielding/strike-reactions.webp) · [Pitcher comparison](docs/fielding/set-comparison.jpg) · [Cut and push-off](docs/fielding/footwork.webp) · [Cleat comparison](docs/fielding/cleat-comparison.jpg) · [Field, run and throw](docs/fielding/athletes.webp) · [Body comparison](docs/fielding/body-comparison.jpg) · [All 18 clubs](docs/fielding/roster.jpg) · [Haircuts](docs/fielding/hairstyles.jpg) · [Close-ups](docs/fielding/roster-close.jpg) · [In motion](docs/fielding/roster-motion.jpg) · [At the wall](docs/fielding/roster-wall.jpg)
+[Pitching and batting](docs/fielding/at-bat.webp) · [Release and contact](docs/fielding/at-bat.jpg) · [After the play](docs/fielding/play-reactions.webp) · [Between pitches](docs/fielding/between-pitches.webp) · [Four strike reactions](docs/fielding/strike-reactions.webp) · [Pitcher comparison](docs/fielding/set-comparison.jpg) · [Cut and push-off](docs/fielding/footwork.webp) · [Cleat comparison](docs/fielding/cleat-comparison.jpg) · [Field, run and throw](docs/fielding/athletes.webp) · [Body comparison](docs/fielding/body-comparison.jpg) · [All 18 clubs](docs/fielding/roster.jpg) · [Haircuts](docs/fielding/hairstyles.jpg) · [Close-ups](docs/fielding/roster-close.jpg) · [In motion](docs/fielding/roster-motion.jpg) · [At the wall](docs/fielding/roster-wall.jpg)
 
 Look for the hitter’s cap portrait beside the jersey number. Bring up
 [scouting](docs/fielding/roster-scout.jpg) for a larger view. Wren Calloway
@@ -68,10 +68,11 @@ fast runners beat out grounders, good gloves bobble less.
 | ...hold 1 / 2 + steal: send just that runner | 1-2 + E | B / Y + RB |
 | Pitching: slide step on/off (quicker delivery, less control) | Shift | RT |
 | Pitching, before the pitch: pickoff throw (point → 1st, ↑ 2nd, ← 3rd; none = the likeliest runner) | F (+ WASD) | LT (+ stick) |
-| While swinging: steer left/right field, lift (up) or chop (down) | WASD or arrows | Left stick |
+| Track a strike, steer left/right, lift or chop | WASD or arrows | Left stick |
 | Aim pitch target | WASD or arrows | Left stick / D-pad |
 | Pick pitch | Q / E | LB / RB |
-| Start meter, then release | Space, J or left click | A |
+| Start the meter, tap again for command | Space, J or left click | A |
+| Power release once the meter starts | K or right click | X |
 | Run with the fielder (yellow ring) | WASD or arrows | Left stick |
 | Sprint while chasing the ball | Hold E or K | Hold R3 |
 | Dive | Shift or L | RT |
@@ -110,15 +111,30 @@ ratings and traits, and today's stats. Release to clear the view.
 The pitch keeps moving while you scout. F / LT still attempts a pickoff
 when you pitch.
 
-Batting is about timing. Watch the pitcher wind up, then swing as the
-white ring on the plate closes (it turns green when the ball arrives).
-Rookie assist (toggle with T or a left-stick click) slows pitches a little and widens the timing
-window while you bat. The bat finds the ball's height on its own. Lay off
-pitches far off the plate, since they cost contact quality or can't be
-reached. The small yellow marker on the zone shows what your stick is
-adding, and the arrow on the field shows where it sends an on-time swing
-(blue and long = in the air, brown and short = on the ground). Swinging
-early pulls the ball left of the arrow, late pushes it right.
+**Batting.** Watch the white ring close. Gold means the pitch is almost
+there. Swing on green. Use **J / A** for contact or **K / X** for power.
+Leave the stick centered on a pitch down the middle. For an edge strike,
+move the yellow marker toward the ball and hold that direction as you
+swing. Matching the pitch helps you drive it. Chasing a ball outside the
+zone gets no bonus. With two strikes a contact swing can foul off a
+strike you would otherwise just miss. The controls show **Protect**.
+
+The field arrow previews your steering. Up adds lift, down chops, and
+left or right steers the ball. Tracking an edge spends some of that
+input reaching the pitch. Early swings tend to pull, late swings go the
+other way. Toggle Rookie assist with T or a left-stick click to slow
+pitches and widen the timing window.
+
+**Pitching.** Aim at the edge, then tap **Space / A** to start. Tap
+again on white for command. For a power release, tap **K / X** on
+gold instead. Fastballs gain speed and breaking pitches get extra bite.
+Miss gold and you risk leaving a flat pitch over the plate or missing
+your target. You can keep aiming until you press the second button.
+
+Try a fastball up, then a splitter a little lower. Changing speed near
+the previous pitch can get the hitter out in front. The same pitch to
+the same spot twice lets the CPU sit on it. The meter previews that
+risk. The actual pitches determine what the hitter reads.
 
 **Small ball.** Bunt with B: the timing window is wide, but the ball comes
 off soft and on the ground, so runners move up (a sacrifice) or a fast
@@ -164,9 +180,9 @@ left-hander's pitches break the other way. Breaking balls are nastier
 against same-handed hitters, and changeups and splitters against
 opposite-handed ones.
 
-On a miss or foul, the callout tells you how you swung. On a fair ball,
-the cards and timing readout step aside until the play ends. The result
-then shows exit speed, launch angle and distance. For a home run, try a
+On a miss or foul the callout explains the swing. On a fair ball a
+brief readout shows contact and exit speed. The result adds launch
+angle and distance. For a home run, try a
 power swing with the stick up and time it on a pitch over the middle.
 
 ### Reading contact and the call at first

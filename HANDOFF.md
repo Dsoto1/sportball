@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 404 headless tests plus the live rig check.
+(`presentation/`, `ui/`, `app/`). 411 headless tests plus the live rig check.
 
 ### Browser playtest
 
@@ -134,6 +134,15 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Pitching and batting** · [Duel](docs/fielding/at-bat.webp) · [Stills](docs/fielding/at-bat.jpg).
+  Start at `be0bcf0`. The second tap is command or power. PitchDuel
+  remembers only the previous pitch in the matchup. Tracking and
+  protection are opt-in on the human swing intent. Keep ball calls,
+  reach limits and bunt rules separate. [Controls](README.md) and
+  [scripted duel](docs/web/README.md#pitching-and-batting). Check the
+  release and the edge strike at 30, 60 and 120 FPS. Real controller
+  vibration and the feel on a high-refresh display need a hardware pass.
 
 - **After the play** · [Motion](docs/fielding/play-reactions.webp) · [Four shots](docs/fielding/play-reactions.jpg).
   Start at `e69dca0`. Check the final safe call, a bobble, a spectacular
