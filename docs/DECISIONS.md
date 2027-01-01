@@ -3466,3 +3466,18 @@ arm could fold it back at contact. Across six stances, both sides
 and five pitch locations the largest hand-to-forearm angle at
 contact fell from 145.4 to 37.1 degrees. Both grips stayed on the
 handle. Keep `tests/check_wrist_fit.gd` in the headless suite.
+
+## 2027-01-01 - Elbow room on the inside pitch
+
+Keep the barrel on its existing arc and give the hands a shorter
+path into contact. The old arc pulled the handle back against the
+chest halfway through the drive. The elbow had to fold behind the
+shoulder to keep the grip. Bring the rear elbow below the shoulder,
+leave room for the lead arm to reach and extend through the ball.
+
+The left-handed slap swing on the inside strike in the duel check
+went from a minimum interior elbow angle of 31.6 degrees to 56.8
+during the drive at 60 fps. Both arms now hold the contact pose
+through hit stop. Begin the play clock when the ball leaves the bat
+on a fair hit, even when the computer fields it and the first field
+update comes a frame later. Keep foul swings on their own clock.

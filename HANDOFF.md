@@ -135,6 +135,13 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Rear elbow through contact** · [Same swing before and after](docs/fielding/elbow.webp).
+  See `56c34f9`. SwingPath keeps the knob close to its contact path
+  and BatGrip guides the rear elbow down beside the ribs. Start the
+  play clock at fair contact or the arms can rewind on hit stop.
+  Keep the inside pitch in the [grip and duel checks](docs/web/README.md#pitching-and-batting).
+  Review inside swings on hardware with the normal game camera.
+
 - **Fielding footwork and batting grip** · [Two throws](docs/fielding/throws.webp) · [Grip close-up](docs/fielding/wrists.webp).
   See `8940d63`. FieldMotion tracks the approach on the play clock.
   Keep its plant and release in world space and reset it each pitch.
