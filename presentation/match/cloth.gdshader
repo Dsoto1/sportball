@@ -153,6 +153,9 @@ void fragment() {
 	}
 	// Stadium edge light separates the silhouette from the stands.
 	float edge_light = 1.0 - abs(dot(NORMAL, VIEW));
+	// The inset at the neck is under the jaw, away from the outer rim.
+	float collar = (1.0 - smoothstep(0.085, 0.14, abs(p.x))) * smoothstep(1.45, 1.53, p.y);
+	edge_light *= 1.0 - 0.84 * collar;
 	EMISSION = mix(vec3(0.28, 0.68, 1.0), vec3(1.0, 0.54, 0.18), smoothstep(-0.45, 0.45, NORMAL.x)) * pow(edge_light, 2.5) * 1.25;
 	ALBEDO = col;
 	ROUGHNESS = rough;

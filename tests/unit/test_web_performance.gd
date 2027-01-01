@@ -120,3 +120,37 @@ func test_windup_keeps_scouting_across_input_device_changes() -> void:
 	check_eq(hud._families, families, "scout list survives hiding pitch controls")
 	check(hud._pitch_rows[0].row.visible, "first scouting row visible")
 	hud.free()
+
+
+func test_neck_follows_the_shirt_at_the_base_and_head_at_the_top() -> void:
+	var body := _body()
+	var arrays := UniformLook.mesh_for(body).surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var upper := 0
+	var base := 0
+	for i in verts.size():
+		if colors[i].r > 0.5:
+			continue
+		var total := 0.0
+		var head := 0.0
+		var spine := 0.0
+		for k in 4:
+			var slot := 4 * i + k
+			total += weights[slot]
+			match body.skin.get_bind_name(bones[slot]):
+				&"Head": head += weights[slot]
+				&"spine_03": spine += weights[slot]
+		check_near(total, 1.0, 0.001, "normalized neck influences")
+		if head > 0.99:
+			upper += 1
+			var p := verts[i] - ActorView.CROWN
+			check(p.y > -0.035 and p.y < 0.0 and p.length() < 0.075, "top tucked inside skull")
+		if spine > 0.7:
+			base += 1
+			check(head == 0.0 and verts[i].y < 1.52, "shirt stays down as the head turns")
+	check_eq(upper, UniformLook.SIDES)
+	check_eq(base, UniformLook.SIDES)
+	body.free()

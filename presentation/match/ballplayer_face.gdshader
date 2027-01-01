@@ -152,6 +152,8 @@ void fragment() {
 		}
 	}
 	float edge = pow(max(0.0,1.0-abs(dot(NORMAL,VIEW))), 2.6);
+	// Keep the underside of the chin in the shadow over the throat.
+	edge *= mix(0.18, 1.0, smoothstep(-104.0, -76.0, q.y));
 	vec3 rim = mix(vec3(0.25,0.55,0.96),vec3(1.0,0.46,0.16),smoothstep(-0.52,0.42,NORMAL.x));
 	EMISSION = col * vec3(0.22,0.17,0.15) + edge * rim * 0.76;
 	ALBEDO = col * 0.88;

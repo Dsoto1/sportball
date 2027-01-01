@@ -29,7 +29,7 @@ const GLOVE_SCALE := 0.15
 const GEAR_DIR := "res://assets/generated/meshy/gear/"
 const WEB_GEAR := "res://web_generated/%s.res"
 ## Crown in skeleton rest space (+Z faces forward).
-const CROWN := Vector3(0.0, 1.68, 0.0)
+const CROWN := Vector3(0.0, 1.653, -0.021)
 const BLEND := 0.12
 ## Cleats over the feet (the foot is 27 cm long, from z -0.14 to 0.13 at
 ## rest): the shoe's length, its sole's height and its middle along Z.
@@ -858,8 +858,8 @@ func _attach(skeleton: Skeleton3D, bone: String, node: Node3D, at: Transform3D) 
 
 ## Local to the sculpt, also used for the scouting photo.
 static func hat_fit(helmet: bool) -> Transform3D:
-	var top := Vector3(0, 1.831, 0.001) if helmet else Vector3(0, 1.823, 0.010)
-	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(3.0)), top - CROWN)
+	var top := Vector3(0, 0.151, 0.001) if helmet else Vector3(0, 0.143, 0.010)
+	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(3.0)), top)
 
 
 ## One fitted shell per role, shared across platforms. The crest, binding
@@ -892,7 +892,7 @@ func _build_headwear(skeleton: Skeleton3D) -> void:
 
 func _build_catcher_gear() -> void:
 	var skeleton := _skeleton
-	_mask = _gear(skeleton, "catcher_mask", "Head", 0.25, Vector3(0, 1.87, 0.0), &"top", "main", 0.22)
+	_mask = _gear(skeleton, "catcher_mask", "Head", 0.25, CROWN + Vector3.UP * 0.19, &"top", "main", 0.22)
 	_chest = _gear(skeleton, "chest_protector", "spine_03", 0.52, Vector3(0, 1.52, 0.02), &"top", "main")
 	for side: float in [1.0, -1.0]:
 		var bone := "calf_l" if side > 0.0 else "calf_r"

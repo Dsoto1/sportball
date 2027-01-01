@@ -70,7 +70,7 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 	for s in src.get_surface_count():
 		var arrays := src.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var original := verts.duplicate()
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var per := bones.size() / verts.size()
@@ -84,37 +84,82 @@ static func mesh_for(source: MeshInstance3D, cleats: bool = WebProfile.enabled()
 					best = k
 			var bone_name := names[bones[i * per + best]]
 			var region := region_for(bone_name, verts[i])
+			if region == Region.SKIN and verts[i].y > 1.46 and absf(verts[i].x) < 0.15:
+				# Close the shirt under the new collar. Retain the shoulder
+				# weights below it, but tuck the old throat into the torso.
+				var v := verts[i]
+				var tuck := smoothstep(1.51, 1.57, v.y)
+				verts[i] = v.lerp(Vector3(0, 1.526, -0.04), tuck)
+				region = Region.JERSEY
 			regions[i] = Vector2(float(region), float(region == Region.SKIN))
 			profile.append(_profile(verts[i]))
-			if region == Region.SKIN and verts[i].y > 1.51:
-				# Round the old jaw into the neck, blending out at the collar.
-				var v := verts[i]
-				var blend := smoothstep(1.51, 1.559, v.y)
-				profile[i].r = 1.0 - blend
-				var axis := Vector3(0, v.y, -0.006)
-				var outward := (v - axis).normalized()
-				verts[i] = v.lerp(axis + 0.051 * outward, blend)
-				normals[i] = normals[i].lerp(outward, blend).normalized()
 			if wears_cleats and (bone_name.begins_with("foot_") or bone_name.begins_with("ball_")) and verts[i].y < FOOT_TUCK_BELOW:
 				# Tucked inside the cleat that covers it (toes included).
 				var v := verts[i]
 				var centre := Vector3(signf(v.x) * FOOT_X, FOOT_MID_Y, FOOT_MID_Z)
 				verts[i] = centre + (v - centre) * FOOT_TUCK
-		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = profile
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_TEX_UV2] = regions
-		# The moving head and ears now have their own geometry. Keep
-		# the base neck up inside the jaw and compact away unused vertices.
+		# The stock head and jaw no longer contribute to the body.
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var kept := PackedInt32Array()
 		for i in range(0, indices.size(), 3):
-			if minf(verts[indices[i]].y, minf(verts[indices[i + 1]].y, verts[indices[i + 2]].y)) > 1.618:
+			if original[indices[i]].y > 1.553 and original[indices[i + 1]].y > 1.553 and original[indices[i + 2]].y > 1.553:
 				continue
 			for j in 3:
 				kept.append(indices[i + j])
-		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _compact(arrays, kept))
+		var compact := _compact(arrays, kept)
+		_add_neck(compact, names)
+		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, compact)
 	return _mesh
+
+
+## In millimetres, each row gives height, half width, half depth, centre Z,
+## drop at the throat, spine weight and head weight. The rest follows neck_01.
+## The first rings form a rolled undershirt above the jersey's V.
+const NECK := [
+	[1504, 95, 90, -43, 24, 0.80, 0.00],
+	[1535, 86, 84, -42, 24, 0.56, 0.00],
+	[1551, 78, 78, -39, 19, 0.40, 0.00],
+	[1556, 74, 74, -38, 18, 0.34, 0.00],
+	[1555, 68, 68, -38, 18, 0.34, 0.00],
+	[1551, 66, 65, -37, 17, 0.32, 0.00],
+	[1568, 60, 62, -32, 11, 0.12, 0.12],
+	[1592, 56, 60, -26, 4, 0.00, 0.49],
+	[1624, 50, 54, -21, 0, 0.00, 1.00],
+]
+const SIDES := 24
+const NECK_SLOPE := [0.3, 0.4, 0.54, 0.95, 1.0, 0.36, 0.18, 0.09, 0.03]
+
+
+static func _add_neck(arrays: Array, names: PackedStringArray) -> void:
+	var first: int = arrays[Mesh.ARRAY_VERTEX].size()
+	var joints := PackedInt32Array([names.find("neck_01"), names.find("spine_03"), names.find("Head"), 0])
+	for j in NECK.size():
+		var row: Array = NECK[j]
+		var weights := PackedFloat32Array([1.0 - row[5] - row[6], row[5], row[6], 0.0])
+		for i in SIDES:
+			var a := TAU * i / SIDES
+			var front := maxf(0.0, cos(a))
+			var y: float = row[0] - row[4] * front * front
+			var v := Vector3(row[1] * sin(a), y, row[3] + row[2] * cos(a))
+			var slope: float = NECK_SLOPE[j]
+			var normal := Vector3(sin(a), slope - 0.24 * cos(a), cos(a)).normalized()
+			arrays[Mesh.ARRAY_VERTEX].append(v * 0.001)
+			arrays[Mesh.ARRAY_NORMAL].append(normal)
+			arrays[Mesh.ARRAY_TANGENT].append_array(PackedFloat32Array([cos(a), 0, -sin(a), 1]))
+			arrays[Mesh.ARRAY_COLOR].append(Color(0, 1, 1, 0))
+			arrays[Mesh.ARRAY_TEX_UV].append(Vector2(front, j))
+			arrays[Mesh.ARRAY_TEX_UV2].append(Vector2(Region.SKIN, 1))
+			arrays[Mesh.ARRAY_BONES].append_array(joints)
+			arrays[Mesh.ARRAY_WEIGHTS].append_array(weights)
+			if j == 0:
+				continue
+			var k := first + j * SIDES + i
+			var next := first + j * SIDES + (i + 1) % SIDES
+			for corner in [k - SIDES, k, next - SIDES, next - SIDES, k, next]:
+				arrays[Mesh.ARRAY_INDEX].append(corner)
 
 
 ## The uniform as cloth: the jersey, sleeve trim, belt and pants of the

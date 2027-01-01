@@ -68,11 +68,11 @@ func _nape(cut: int, covered: bool) -> void:
 			Cut.SWEEP:
 				_lock(anchor, root+out*20+Vector3(8,-42,0), root + Vector3(23,-58+14*jitter,11), 16, 0.17)
 			Cut.FLOW:
-				var flick := out*(26+13*jitter) + Vector3(10,-89+jitter*13,0)
+				var flick := out*(38+13*jitter) + Vector3(10,-84+jitter*13,-9)
 				_lock(anchor, root+out*7+Vector3(-10,-71,18), root+flick, 19, 0.11)
 				_lock(anchor+out*4, root+out*18+Vector3(4,-40,0), root+flick*0.72, 14, 0.09)
 			Cut.LOCS:
-				var tip := root + out*28 + Vector3(jitter*10,-102+jitter*21,0)
+				var tip := root + out*41 + Vector3(jitter*10,-91+jitter*18,-16)
 				var bend := root + out*15 + Vector3(-jitter*32,-60,0)
 				_lock(anchor,bend,tip,11,0.73,0.70)
 				_lock(tip,tip+(tip-bend).normalized()*5,tip+(tip-bend).normalized()*8,8.03,0.0,0.70,2,false,0.70)
@@ -103,7 +103,8 @@ func _puff(root: Vector3) -> void:
 
 
 func _plait(root: Vector3, size: float, side: float) -> void:
-	var axis := Vector3(side*0.33,-0.80,-0.60).normalized()
+	# Sweep out over the shoulder line before the tips fall.
+	var axis := Vector3(side * 0.36, -0.62, -0.80).normalized()
 	var across := axis.cross(Vector3.UP if side != 0.0 else Vector3.BACK).normalized()
 	var depth := axis.cross(across)
 	_band(root+axis*19,axis,30*size,0.0)
