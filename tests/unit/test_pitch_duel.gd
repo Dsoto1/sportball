@@ -91,3 +91,17 @@ func test_protection_requires_two_strike_contact_on_a_strike() -> void:
 	check_eq(_hit(Vector2.ZERO, Vector2.ZERO, 0.128, true, true).outcome, ContactResult.Outcome.WHIFF)
 	check_eq(_hit(Vector2(0.3, 0), Vector2.ZERO, 0.128, false, true).outcome, ContactResult.Outcome.WHIFF)
 	check_eq(_hit(Vector2.ZERO, Vector2.ZERO, 0.165, false, true).outcome, ContactResult.Outcome.WHIFF)
+
+
+func test_stalled_meter_shows_the_target_without_granting_an_auto_stop() -> void:
+	var sweet := 0.968
+	var shown := Duel.meter_time(0.84, 1.18, sweet, false)
+	check(shown < sweet and sweet - shown < Duel.POWER, "one visible gold frame")
+	check_eq(Duel.meter_time(shown, 1.25, sweet, true), shown, "read the displayed stop through a hitch")
+	check_eq(Duel.meter_time(shown, 1.25, sweet, false), 1.25, "still times out")
+	check_eq(Duel.meter_time(0.84, 1.18, sweet, true), 1.18, "no free stop from outside gold")
+	for rate: int in [30, 60, 120]:
+		for i in range(1, rate + 1):
+			var now := float(i) / rate
+			check_eq(Duel.meter_time(now - 1.0 / rate, now, sweet, true), now, "normal input clock")
+			check_eq(Duel.meter_time(now - 1.0 / rate, now, sweet, false), now, "normal sweep clock")

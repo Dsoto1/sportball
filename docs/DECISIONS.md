@@ -3369,7 +3369,10 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
 
 - [Watch the duel](fielding/at-bat.webp). Timestamp the stop on the same
   pause-aware clock as the sweep. White gives 55 ms on either side for
-  command. Gold gives 24 ms for power. Unattended meters still miss.
+  command. Gold gives 24 ms for power. When a render stall
+  would skip gold entirely, show the early side of the band once.
+  A delayed tap while gold was visible can still stop there. No change
+  to normal frame intervals or swing timing. Unattended meters still miss.
   Miss gold and the pitch loses movement and command. Stop moving the
   target on the press. Skip the human late-input wait on a CPU take.
 - PitchDuel compares consecutive actual pitches to the same batter by

@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 411 headless tests plus the live rig check.
+(`presentation/`, `ui/`, `app/`). 412 headless tests plus the live rig check.
 
 ### Browser playtest
 

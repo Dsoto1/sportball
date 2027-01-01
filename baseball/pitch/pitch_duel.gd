@@ -52,3 +52,17 @@ static func adjust(swing: SwingIntent, last: PitchResult, pitch: PitchResult, cu
 	elif cue == CHANGE:
 		# Sitting on heat makes the batter early on a changeup, and vice versa.
 		swing.timing_offset += clampf((last.travel_time - pitch.travel_time) * 0.52, -0.044, 0.044)
+
+
+## A stalled frame can jump over the entire target. In that case show
+## one early frame inside the band and resume from there. A stop delivered
+## after a long frame while gold was visible uses that displayed position.
+## Never correct a stop pressed outside the band or auto-stop the sweep.
+static func meter_time(previous: float, elapsed: float, sweet: float, pressed: bool) -> float:
+	if elapsed - previous <= 2.0 * POWER:
+		return elapsed
+	if pressed:
+		return previous if absf(previous - sweet) <= POWER else elapsed
+	if previous < sweet - POWER and elapsed > sweet + POWER:
+		return sweet - POWER * 0.75
+	return elapsed

@@ -1043,7 +1043,10 @@ func _process_meter(delta: float) -> void:
 	# Use the same pause-aware clock for the sweep and the actual input.
 	# A press arriving before a long render frame retains its original time.
 	var elapsed := float((_stop_usec if _stop_usec >= 0 else _now_usec()) - _meter_start_usec) * 0.000001
-	_meter = clampf(elapsed / tuning.pitch_meter_sweep_time, 0.0, 1.0)
+	var sweep := tuning.pitch_meter_sweep_time
+	var shown := Duel.meter_time(_meter * sweep, elapsed, tuning.pitch_meter_sweet_spot * sweep, _stop_usec >= 0)
+	_meter_start_usec += roundi((elapsed - shown) * 1000000.0)
+	_meter = clampf(shown / sweep, 0.0, 1.0)
 	_hud.set_meter(_meter, tuning.pitch_meter_sweet_spot)
 	_user_windup = clampf(_meter / tuning.pitch_meter_sweet_spot, 0.0, 1.0)
 	_view.show_windup(minf(_user_windup, 0.999))
@@ -1071,7 +1074,7 @@ func _throw_pitch(intent: PitchIntent) -> void:
 	if _bench_contact:
 		_pitch.location = PitchResolver.zone_center(tuning)
 	state.record_pitch(_pitch.to_dict())
-	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "slide_step": intent.slide_step})
+	_log({"pitch": state.pitch_count, "family": intent.family_id, "aim": intent.aim, "meter_error": snappedf(intent.meter_error, 0.001), "release": _release_grade, "slide_step": intent.slide_step})
 	_ai_swing = SwingIntent.take()
 	_contact = null
 	_pitch_hold = INF
