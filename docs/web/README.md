@@ -6,6 +6,25 @@ The browser build includes six-inning exhibitions with any two of the 18 clubs, 
 
 ## Pitching and batting
 
+[Delivery from the throwing side](../fielding/delivery.webp) · [Four corners with the same hitter](../fielding/corners.webp)
+
+Try a low pitch away, then one high and tight. Look for the front
+cleat to stay planted while the hands change height and extension.
+Check a miss as well. A hitter who goes too early should finish as
+the pitch comes in. Press on green as usual.
+
+With web actors baked, record the mound angle to `build/delivery/side`
+and the four synchronized swings to `build/corners`. The left column
+shows inside strikes to a left-handed hitter. The four targets are
+set in the test fixture only. Both captures use the match rig.
+
+```sh
+godot --fixed-fps 30 --resolution 768x432 --rendering-method gl_compatibility -s tools/delivery_check.gd -- --web-playtest --seed=3575
+godot --fixed-fps 30 --resolution 640x360 --rendering-method gl_compatibility -s tools/duel_check.gd -- --web-playtest --seed=3575 --corners
+```
+
+### Earlier swing and stride comparisons
+
 [Swing from both cameras](../fielding/swing.webp) · [Before and after](../fielding/swing.jpg)
 
 Watch for the heel landing as the timing ring closes. The back heel

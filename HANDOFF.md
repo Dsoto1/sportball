@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 412 headless tests plus the live rig check.
+(`presentation/`, `ui/`, `app/`). 414 headless tests plus the live rig check.
 
 ### Browser playtest
 
@@ -134,6 +134,16 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Drive and pitch location** · [Pitcher](docs/fielding/delivery.webp) · [All four corners](docs/fielding/corners.webp).
+  See `28f0856` and `03a8799`. The meter stop commits the stride.
+  MatchView samples the release hand and uses a separate clock for
+  the barrel. The live ball and any hit stop must share the contact
+  frame. Keep pitch judgment on the input clock. Recheck both hands,
+  both pitching starts, all six batting styles and the feet on the
+  [rig and duel checks](docs/web/README.md#pitching-and-batting).
+  Remaining feel check on hardware includes early misses, breaking
+  pitches and a controller at 30 and 60 Hz.
 
 - **Swing and stride** · [Both angles](docs/fielding/swing.webp) · [Before and after](docs/fielding/swing.jpg).
   Start at `8b78be3`. MatchView drives the stride with the pitch.

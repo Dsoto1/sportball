@@ -3409,3 +3409,32 @@ Reproduce with `godot --resolution 400x400 --fixed-fps 60 -s res://tools/headwea
   so the bat cannot flip as the top hand crosses the bottom wrist.
   Let the compact swing finish with two hands. The other captures
   ease onto the lead wrist. [Compare the two swings](fielding/swing.jpg).
+
+## 2027-01-01 - Drive off the rubber and swing to the pitch
+
+The pitch meter still grades the second press. Its sweet spot now
+lines up with the end of the stride. The last fifth of the delivery
+takes about 145 ms. FootPlant locates the pivot toe at the rubber
+and plants the lead cleat on the mound slope. ActorView sequences
+hips, chest, elbow and wrist, also on replay. MatchView samples the
+release key even when a frame crosses it.
+
+Keep batting decisions on the original pitch clock. Read the visible
+flight after release for stance and stride. Freeze that read before
+landing. Use the swing target for hip clearance, shoulder tilt, reach
+and extension through the finish. A miss has its own offset target.
+On a very early miss the pitch still travels to the plate.
+
+The drive takes about 125 ms at league bat speed. Each frame advances
+by at most 1/30 s and samples impact exactly. Reserve the last part
+of the visible pitch for that drive, keeping the timing ring on the
+input clock. SwingPath supplies a grip position and barrel direction.
+Fit both palms together after the legs and torso move. Release the path
+over 130 ms while the captured finish takes over. Hits and fouls leave
+from contact. Runner start times and contact grading are unchanged.
+
+Reproduce the [delivery and corner comparison](web/README.md#pitching-and-batting).
+The live rig checks both hands, the rubber and plant, extension at
+release, replay, grip and the barrel over five locations from both
+sides for all six stances. The duel fixture checks the step between
+the actual button press and the first frame of the batted ball.

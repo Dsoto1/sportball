@@ -114,7 +114,11 @@ when you pitch.
 **Batting.** Watch the white ring close. Gold means the pitch is almost
 there. As the pitcher releases, the hitter gathers on the back leg.
 The front foot lands just before the ring closes. Swing on green.
-The stride happens automatically, and the game judges the button press.
+The game judges the button press. You can let the hitter take the
+stride automatically. Watch the knees bend on a low pitch. The hitter
+clears the hips to turn on an inside pitch and reaches across the
+plate to hit an outside pitch deeper in the box.
+[Watch one hitter cover all four corners](docs/fielding/corners.webp).
 Use **J / A** for contact or **K / X** for power.
 Leave the stick centered on a pitch down the middle. For an edge strike,
 move the yellow marker toward the ball and hold that direction as you
@@ -133,6 +137,9 @@ again on white for command. For a power release, tap **K / X** on
 gold instead. Fastballs gain speed and breaking pitches get extra bite.
 Miss gold and you risk leaving a flat pitch over the plate or missing
 your target. You can keep aiming until you press the second button.
+That tap commits the pitch. The pitcher drives off the rubber and
+braces the front leg before the arm comes through. There is no third
+tap at release. [Watch the delivery](docs/fielding/delivery.webp).
 
 Try a fastball up, then a splitter a little lower. Changing speed near
 the previous pitch can get the hitter out in front. The same pitch to
