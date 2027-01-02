@@ -226,6 +226,13 @@ class RigCheck extends TestCase:
 		check_eq(actor._plant.batting, -1.0, "release legs for running")
 
 
+	func _knee_angle(sk: Skeleton3D, leg: String) -> float:
+		var hip := sk.get_bone_global_pose(sk.find_bone("thigh_" + leg)).origin
+		var knee := sk.get_bone_global_pose(sk.find_bone("calf_" + leg)).origin
+		var ankle := sk.get_bone_global_pose(sk.find_bone("foot_" + leg)).origin
+		return rad_to_deg((hip - knee).angle_to(ankle - knee))
+
+
 	func _check_zone(actor: ActorView, lefty: bool) -> void:
 		var bat := Node3D.new()
 		actor.get_parent().add_child(bat)
@@ -240,10 +247,13 @@ class RigCheck extends TestCase:
 			actor.position = MatchView.BATTER_SPOT
 			actor.position.x = (actor.position.x - BattingStyles.off_plate(style)) * side
 			actor.face(actor.position + Vector3.RIGHT * side)
-			var low := 0.0
+			var low_hip := 0.0
+			var middle_heel := 0.0
+			var middle_plant := 0.0
 			var neutral_hips := Vector3.ZERO
 			var neutral_shoulder := Vector3.ZERO
 			for aim: Vector2 in [Vector2(0, 0.79), Vector2(-side * 0.235, 0.79), Vector2(side * 0.235, 0.79),
+					Vector2(0.0, 0.505), Vector2(0.0, 1.075),
 					Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
 					Vector2(-0.26, 1.10), Vector2(0.26, 1.10)]:
 				var label := "%s %s %s " % [style, front, aim]
@@ -254,14 +264,24 @@ class RigCheck extends TestCase:
 				actor.animate(ActorView.Pose.APPROACH, 0.016, 0.0, false, 1.0)
 				actor._plant._process_modification_with_delta(0.0)
 				var toe := _sole(sk, front, FootPlant.TOE)
+				var pivot := _sole(sk, back, FootPlant.TOE)
+				var planted := _knee_angle(sk, front)
 				actor.animate(ActorView.Pose.SWING, 0.016, 0.0, false, BattingStyles.CONTACT_AT)
 				actor._plant._process_modification_with_delta(0.0)
 				check(toe.distance_to(_sole(sk, front, FootPlant.TOE)) < 0.004, label + "brace")
+				check(pivot.distance_to(_sole(sk, back, FootPlant.TOE)) < 0.004, label + "rear pivot")
+				var knee := _knee_angle(sk, front)
+				var heel := _sole(sk, back, FootPlant.HEEL).y
 				var hip := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin).y
-				if aim.y < 0.5:
-					low = hip
+				if aim.y < 0.55:
+					low_hip = maxf(low_hip, hip)
+					check(planted < middle_plant - 8.0, label + "sit before the low swing")
+					check(knee < 130.0 and knee > planted - 3.0, label + "stay low without collapsing")
+					check(heel < middle_heel - 0.01, label + "lower rear heel")
 				elif aim.y > 1.0:
-					check(hip > low + 0.03, label + "low pitch uses knees")
+					check(hip > low_hip + 0.08, label + "raise hips for high pitch")
+					check(knee > planted + 12.0 and knee < 170.0, label + "extend without locking")
+					check(heel > middle_heel + 0.01, label + "push off rear cleat")
 				if is_equal_approx(aim.y, 0.79):
 					# Measure the belt line in the box and the shoulder relative
 					# to the chest. A whole-body lean can't substitute for reach.
@@ -272,6 +292,8 @@ class RigCheck extends TestCase:
 					var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + front)).origin
 					var local := sk.get_bone_global_pose(chest).affine_inverse() * shoulder
 					if is_zero_approx(aim.x):
+						middle_plant = planted
+						middle_heel = heel
 						neutral_hips = hips
 						neutral_shoulder = local
 					else:
@@ -296,6 +318,13 @@ class RigCheck extends TestCase:
 				check(bottom.distance_to(grip) < 0.03, label + "bottom hand")
 				check(top.distance_to(grip + axis * MatchView.SWING_GRIP) < 0.03, label + "top hand")
 				actor.grip_bat(null)
+				# Check the actual cleats after the turn, when a straightening
+				# knee can pull a foot away from its target.
+				actor.animate(ActorView.Pose.SWING, 0.016, 0.0, false, 0.30)
+				actor._plant._process_modification_with_delta(0.0)
+				check(toe.distance_to(_sole(sk, front, FootPlant.TOE)) < 0.004, label + "front toe at extension")
+				check(pivot.distance_to(_sole(sk, back, FootPlant.TOE)) < 0.004, label + "rear toe at extension")
+				check_near(_sole(sk, front, FootPlant.HEEL).y, 0.0, 0.004, label + "front heel at extension")
 				actor.reset_pose()
 		actor.position = Vector3.ZERO
 		bat.free()

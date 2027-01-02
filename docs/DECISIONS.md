@@ -3539,3 +3539,23 @@ swing. The same pitch and stance now measure 3.7 cm. The worst across
 84 swings is 4.6 cm on both rigs. Tighten the limit to 6 cm. Both rigs
 also passed the grip and wrist checks at 13,776 samples each. At seed
 3575 the inside and outside hip angles remain 47.4 and 29.3 degrees.
+
+## 2027-01-02 - Load and brace for pitch height
+
+On `d97dd4e` the slap capture sank even on a high pitch. On a low
+pitch much of the knee bend came in the last eight frames. Set the
+leg bend during the stride. Keep a quarter of that height read through
+the drive so late movement affects the arms more than the legs. On a
+low pitch sit back and lift the lead hip slightly as the back knee
+turns under it. On a high pitch drive up through the front leg and
+lift the rear heel farther around the same pivot. Give the slap capture
+extra lift, then fade it as the original finish straightens the legs.
+The swing clock and ball path are unchanged.
+
+In the seed 3575 duel at 60 fps, Wren Calloway's lead knee opened from
+115 to 135 degrees on the high pitch and 99 to 102 on the low pitch
+between frames 101 and 109. In skeleton space the belt rose 5.2 cm
+on the high pitch and dropped 0.5 cm on the low one, previously a
+2.2 cm and 8.3 cm drop respectively. The inside and outside hip turns
+remained 47.4 and 29.3 degrees. Check joint angles and the actual
+cleat positions on both sides of the plate in all six stances.

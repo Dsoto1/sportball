@@ -201,15 +201,30 @@ func _batting_stance(sk: Skeleton3D, xf: Transform3D) -> void:
 	var carry := 1.0 - smoothstep(1.24, 1.88, batting)
 	var load := maxf(smoothstep(0.50, 0.95, batting), smoothstep(0.0, 1.0, recover))
 	var reach := read * carry * (0.50 * load + 0.50 * drive)
-	var low := maxf(-reach.y, 0.0)
-	shift += Vector3(-side * 0.033 * reach.x, -0.125 * low + 0.014 * reach.y, 0.054 * reach.x)
+	# Set the legs as the stride lands. The hands can follow a late
+	# break faster than the hips, so leave some weight in the plant.
+	var brace := smoothstep(1.05, 1.22, batting)
+	var height := lerpf(stride_read.y, swing_read.y, 0.75 * brace) * load * carry
+	var high := maxf(height, 0.0)
+	var low := maxf(-height, 0.0)
+	var slap := style == &"slap"
+	var squat := low * lerpf(0.150 if slap else 0.115, 0.134, brace)
+	# Sit before driving up to the high ball. Ease off as the lead
+	# leg straightens so the heel stays down through extension.
+	var extend := 1.0 - smoothstep(1.0 + BattingStyles.CONTACT_AT, 1.39, batting)
+	var rise := high * lerpf(-0.020, 0.012 * extend, brace)
+	# The slap capture sinks through contact. Help the front leg
+	# extend, then hand the finish back to the capture as it rises.
+	if slap:
+		rise += (0.052 * high + 0.035 * low) * brace * (1.0 - smoothstep(1.24, 1.60, batting))
+	shift += Vector3(-side * 0.033 * reach.x, rise - squat, 0.054 * reach.x - 0.018 * low)
 	var pelvis := sk.find_bone("pelvis")
 	var parent := sk.get_bone_global_pose(sk.get_bone_parent(pelvis)).basis
 	sk.set_bone_pose_position(pelvis, sk.get_bone_pose_position(pelvis) + parent.inverse() * shift)
 	if not reach.is_zero_approx():
 		_turn_batter(sk, side, read.x, reach, drive, carry)
-	var front := _batting_leg(sk, "r" if lefty else "l", side, true, shift)
-	var back := _batting_leg(sk, "l" if lefty else "r", side, false, shift)
+	var front := _batting_leg(sk, "r" if lefty else "l", side, true, shift, height)
+	var back := _batting_leg(sk, "l" if lefty else "r", side, false, shift, height)
 	if shadow != null:
 		shadow.global_transform = shadow_transform(xf * front, xf * back)
 
@@ -221,8 +236,10 @@ func _turn_batter(sk: Skeleton3D, side: float, across: float, reach: Vector2, dr
 	var away := maxf(across, 0.0)
 	var hip_drive := smoothstep(0.93, 1.16, batting) * (1.0 - smoothstep(1.33, 1.86, batting))
 	var yaw := side * (0.21 * inside - 0.14 * away) * hip_drive
-	var hips := Basis(Vector3.UP, yaw)
-	if not is_zero_approx(yaw):
+	# On a low pitch drive the back knee under the lifted front hip.
+	var tilt := side * 0.16 * maxf(-reach.y, 0.0) * drive
+	var hips := Basis(Vector3.BACK, tilt) * Basis(Vector3.UP, yaw)
+	if not is_zero_approx(yaw) or not is_zero_approx(tilt):
 		_turn_bone(sk, "pelvis", hips)
 	# The chest follows the hips. Subtract their turn so the shoulders
 	# still meet the pitch and the eyes stay steady over the front side.
@@ -259,7 +276,7 @@ func _turn_bone(sk: Skeleton3D, bone: String, turn: Basis) -> void:
 	sk.set_bone_pose_rotation(index, basis.orthonormalized().get_rotation_quaternion())
 
 
-func _batting_leg(sk: Skeleton3D, side: String, direction: float, lead: bool, shift: Vector3) -> Vector3:
+func _batting_leg(sk: Skeleton3D, side: String, direction: float, lead: bool, shift: Vector3, height: float) -> Vector3:
 	var foot := sk.find_bone("foot_" + side)
 	var ankle := sk.get_bone_global_pose(foot)
 	var rest := sk.get_bone_global_rest(foot).basis
@@ -294,7 +311,10 @@ func _batting_leg(sk: Skeleton3D, side: String, direction: float, lead: bool, sh
 	else:
 		var roll := smoothstep(1.025, 1.24, batting)
 		var finish := smoothstep(1.21, 1.70, batting)
-		rot = flat * Basis(Vector3.RIGHT, (0.74 if power else 0.50) * roll + 0.31 * finish)
+		# Push off the rear studs on high pitches. Stay closer to the
+		# dirt down low, then roll through the same finish.
+		var pivot := (0.74 if power else 0.50) + 0.13 * height * (1.0 - finish)
+		rot = flat * Basis(Vector3.RIGHT, pivot * roll + 0.31 * finish)
 	var target := toe - rot * TOE
 	_reach(sk, side, target, rot * rest)
 	return target

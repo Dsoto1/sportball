@@ -135,6 +135,13 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **Leg drive for high and low pitches** · Building on `d97dd4e`, bend into
+  low pitches before planting and drive up from the back cleat for high
+  ones. The slap swing gets its own lift because the capture sinks during
+  the turn. The [rig check](docs/web/README.md#pitching-and-batting)
+  covers knee extension and both cleats on the corners and at two heights
+  over the middle. Review late breaks and early presses on a controller.
+
 - **High inside pitches** · On top of `27e0080`, hold the rear shoulder
   back while the hips open, then let it follow the hands after contact.
   The [wrist check](docs/web/README.md#pitching-and-batting) now samples

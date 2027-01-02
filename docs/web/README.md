@@ -36,6 +36,12 @@ front shoulder should reach toward the ball while the lead cleat holds.
 The check measures hip turn and shoulder movement relative to the ribs
 on both sides of the plate.
 
+The same check compares high and low pitches over the middle and on
+both corners. Watch the batter sit into a low pitch while striding and
+keep the belt nearly level through contact. On a high pitch the front
+leg should straighten without locking and the rear heel should rise.
+Both toes and the front heel should stay put through extension.
+
 Check both arms on a middle strike, an inside pitch and all four corners with
 `godot --headless -s tests/check_wrist_fit.gd -- --web-playtest`.
 The check covers six stances on each side of the plate. It measures
