@@ -66,8 +66,10 @@ func _build_menus(ui: CanvasLayer) -> void:
 	_menu.name = "MainMenu"
 	_menu.sfx = _view.sfx
 	_menu.play_pressed.connect(_play)
-	_menu.drill_pressed.connect(_play.bind(true))
-	_menu.rush_pressed.connect(_play.bind(false, true))
+	_menu.drill_pressed.connect(_play.bind(_director.start_wall_drill))
+	_menu.rush_pressed.connect(_play.bind(_director.open_rush))
+	_menu.cage_pressed.connect(_play.bind(_director.open_cage))
+	_director.cage_exit_requested.connect(_leave_match)
 	_menu.quit_pressed.connect(func() -> void: get_tree().quit())
 	ui.add_child(_menu)
 	_menu._settings.on_change = _apply_gameplay_settings
@@ -78,11 +80,11 @@ func _build_menus(ui: CanvasLayer) -> void:
 	_pause.resumed.connect(_resume)
 	_pause.restart_requested.connect(func() -> void:
 		_resume()
-		_director.start_match(int(Time.get_ticks_usec() % 1000000), WebProfile.enabled()))
-	_pause.quit_requested.connect(func() -> void:
-		_resume()
-		_director.stop_match()
-		_open_menu())
+		var cage := _director.in_cage()
+		_director.start_match(int(Time.get_ticks_usec() % 1000000), WebProfile.enabled())
+		if cage:
+			_director.open_cage())
+	_pause.quit_requested.connect(_leave_match)
 	ui.add_child(_pause)
 	_backdrop = MenuBackdrop.new()
 	_backdrop.name = "MenuBackdrop"
@@ -109,7 +111,7 @@ func _open_menu() -> void:
 		print("[sportball] menu")
 
 
-func _play(drill: bool = false, rush := false) -> void:
+func _play(after_start := Callable()) -> void:
 	if not _menu.visible:
 		return
 	_menu.visible = false
@@ -117,16 +119,21 @@ func _play(drill: bool = false, rush := false) -> void:
 		_backdrop.stop()
 	_hud.visible = true
 	_director.start_match(_seed_from_args(), WebProfile.enabled())
-	if rush:
-		_director.open_rush()
-	elif drill:
-		_director.start_wall_drill()
+	if after_start.is_valid():
+		after_start.call()
+
+
+func _leave_match() -> void:
+	if get_tree().paused:
+		_resume()
+	_director.stop_match()
+	_open_menu()
 
 
 func _pause_game() -> void:
 	_paused_at = Time.get_ticks_usec()
 	get_tree().paused = true
-	_pause.open()
+	_pause.open(_director.in_cage())
 
 
 func _resume() -> void:

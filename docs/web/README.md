@@ -1,8 +1,30 @@
 # Sportball in the browser
 
-The browser build includes six-inning exhibitions with any two of the 18 clubs, [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection. Both versions share fitted player headwear, face sculpts and hair.
+The browser build includes six-inning exhibitions with any two of the 18 clubs, [Batting Cage](../../README.md#batting-cage), [Glove Rush](../../README.md#glove-rush), fielding practice and the wall catch drill. Everyone plays at the Halo Dome. The desktop game keeps its full park selection. Both versions share fitted player headwear, face sculpts and hair.
 
 ![The browser menu at dusk](home-screen.png)
+
+## Batting Cage
+
+The third menu tile opens the [setup card](batting-cage.png). Use the
+[controls and scoring guide](../../README.md#batting-cage) for the three modes.
+
+```sh
+godot --headless --fixed-fps 60 -s tools/cage_check.gd -- --web-playtest --seed=3575
+```
+
+This drives a timed swing through the real input path, repeats a mixed
+pitch, takes the repeat, completes a ten-pitch set, retries it and leaves
+mid-flight. It checks the original exhibition before and after practice.
+For stills, run with a display, omit `--headless` and add `--shots` after
+the seed. Look in `build/cage/test/`.
+
+Check the exported browser build separately. Choose Mix and an outside
+target. Swing, press Q during the result and compare the two `[cage] pitch`
+entries in the console. Press F twice to return to the title. In Zone Tour,
+check the order of the targets, the edge bonus, the ten scores on the
+results card and the same sequence on retry. Test contact in an exhibition
+with both reduced flashes and reduced camera shake enabled.
 
 ## Fielding footwork
 

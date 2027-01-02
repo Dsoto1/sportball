@@ -29,14 +29,36 @@ func _init() -> void:
 	clear()
 
 
-func play(at: Vector3, tier: int, club: Color) -> void:
+func play(at: Vector3, tier: int, club: Color, feel := ContactFeedback.Feel.NORMAL) -> void:
 	var index := clampi(tier - 1, 0, WIDTH.size() - 1)
 	_row = 1 if tier == ContactFeedback.Tier.SWEET else 0
 	position = at
-	scale = Vector3.ONE * WIDTH[index]
+	# Shape the same warmed billboard. Glancing blows are narrow and
+	# brief. Only a square hit blooms in both directions.
+	var shape := Vector2.ONE
+	var tint := Color(1.0, 0.71, 0.38)
 	_duration = LIFE[index]
+	match feel:
+		ContactFeedback.Feel.JAMMED:
+			shape = Vector2(0.74, 0.64)
+			tint = Color("ff8055")
+			_duration *= 0.74
+		ContactFeedback.Feel.REACH:
+			shape = Vector2(1.04, 0.57)
+			tint = Color("acdffa")
+		ContactFeedback.Feel.UNDER:
+			shape = Vector2(0.68, 1.12)
+			tint = Color("ffe597")
+		ContactFeedback.Feel.TOPPED:
+			shape = Vector2(0.95, 0.52)
+			tint = Color("ffa669")
+			_duration *= 0.83
+		ContactFeedback.Feel.BARREL:
+			shape = Vector2(1.13, 1.04)
+			tint = Color("ffe480")
+	scale = Vector3(shape.x, shape.y, 1.0) * WIDTH[index]
 	_age = 0.0
-	_material.albedo_color = Color(1.0, 0.71, 0.38).lerp(club, 0.10)
+	_material.albedo_color = tint.lerp(club, 0.10)
 	_frame(0)
 	show()
 	set_process(true)

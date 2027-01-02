@@ -16,7 +16,7 @@ before picking work. Record commit, evidence and remaining work here.
 A retro-futurist arcade baseball game in **Godot 4.7.2 (GDScript)**:
 18 original clubs, 18 parks each built from a reference sheet, a
 deterministic rules/physics core (`baseball/`) with presentation on top
-(`presentation/`, `ui/`, `app/`). 414 headless tests plus the live rig check.
+(`presentation/`, `ui/`, `app/`). 421 headless tests plus the live rig check.
 
 ### Browser playtest
 
@@ -134,6 +134,14 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **[Batting Cage](README.md#batting-cage) and contact feedback** · New third
+  menu tile on web and desktop. Free Swings can repeat an exact delivery.
+  Ten Pitches and Zone Tour score fair swings and perfect streaks. Results
+  stay in the cage. Both exhibitions and batting practice now show and
+  sound different on a jam, reach, pop-up, topped ball or barrel. Keep
+  the follow-through adjustments after contact. Run the [cage check](docs/web/README.md#batting-cage)
+  and try an immediate repeat after a barrel.
 
 - **Leg drive for high and low pitches** · Building on `d97dd4e`, bend into
   low pitches before planting and drive up from the back cleat for high
@@ -404,6 +412,10 @@ More tools added 2026-11-02..04:
 
 ### Master list for the next playtest
 
+- [x] **Batting practice and contact feedback.** Free Swings, Ten Pitches
+  and Zone Tour with hitter selection, timing, exit speed and launch.
+- [ ] **Check cage pacing on hardware.** Compare repeat and skip on pad and
+  keyboard. Try the 7,000 target with both a fixed pitch and a mix.
 - [x] **Roster identities.** Seven face profiles, nine cuts with separate
   helmet fits, animated eyes, beards, eye black, freckles, tape and team
   paint. The batting strip and scouting card show the current hitter.

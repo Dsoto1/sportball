@@ -1,9 +1,8 @@
 class_name MainMenu
 extends Control
 ## The main menu, laid out as the owner's UI/UX reference: the big
-## slanted buttons down the left (PLAY NOW, CAREER, CREATOR STUDIO,
-## SETTINGS), the profile / sound / power icons top right, the game's
-## matchup poster over the stadium (MenuBackdrop flies the camera behind this),
+## slanted buttons down the left, profile / sound / power icons at
+## the top right, the matchup poster over the stadium flyover and
 ## gold flashes in the corners. CAREER and CREATOR STUDIO open their tile
 ## screens; their modes aren't built yet, so the tiles say "coming soon".
 ## Gamepad, keyboard and mouse all work (focus navigation).
@@ -11,6 +10,7 @@ extends Control
 signal play_pressed
 signal drill_pressed
 signal rush_pressed
+signal cage_pressed
 signal quit_pressed
 
 enum Screen { HOME, CAREER, CREATOR, SETTINGS }
@@ -25,12 +25,21 @@ var _sound: MenuTile
 var _toast := ""
 var _toast_until := 0.0
 var _first_home: MenuTile
+var _return_to: MenuTile
 var _clock := 0.0
 ## The sound effects, if the match view's are available.
 var sfx: Sfx
 
 
 func _ready() -> void:
+	# Godot can supply D-pad navigation with keyboard-only accept/cancel.
+	# Match the A/B prompts on the home, settings and pause screens.
+	for action: StringName in [&"ui_accept", &"ui_cancel"]:
+		var button := InputEventJoypadButton.new()
+		button.device = -1
+		button.button_index = JOY_BUTTON_A if action == &"ui_accept" else JOY_BUTTON_B
+		if not InputMap.action_has_event(action, button):
+			InputMap.action_add_event(action, button)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	# Under a CanvasLayer the anchors have no parent rect: size to the view.
 	size = get_viewport_rect().size
@@ -46,24 +55,27 @@ func _ready() -> void:
 	_poster.size = Vector2(870, 460)
 	_poster.pressed.connect(_play)
 	_home.add_child(_poster)
+	var web := WebProfile.enabled()
 	var column := [
-		["PLAY NOW", &"play", "", false, _play],
-		["CAREER", &"cap", "My Player   |   My Franchise", false, _show.bind(Screen.CAREER)],
-		["CREATOR STUDIO", &"tools", "", false, _show.bind(Screen.CREATOR)],
-		["SETTINGS", &"gear", "", false, _show.bind(Screen.SETTINGS)],
+		["PLAY NOW", &"play", "Choose from 18 clubs" if web else "", _play],
+		["GLOVE RUSH", &"trophy", "Nine plays   /   Chase gold", func() -> void: rush_pressed.emit()],
+		["BATTING CAGE", &"batter", "Pick a pitch and build a streak", func() -> void: cage_pressed.emit()],
 	]
-	if WebProfile.enabled():
-		column[0][2] = "Choose from 18 clubs"
-		column[1] = ["WALL CATCH DRILL", &"cap", "Time a jump at the fence", false, func() -> void: drill_pressed.emit()]
-		column[2] = ["CONTROLS", &"diamond", "Keyboard and controller", false, _open_controls]
-		column[3][2] = "Audio, display and gameplay"
-	column.insert(1, ["GLOVE RUSH", &"trophy", "Nine plays   /   Chase gold", false, func() -> void: rush_pressed.emit()])
+	if web:
+		column.append(["WALL CATCH DRILL", &"cap", "Time a jump at the fence", func() -> void: drill_pressed.emit()])
+		column.append(["CONTROLS", &"diamond", "Keyboard and controller", _open_controls])
+	else:
+		column.append(["CAREER", &"cap", "My Player   |   My Franchise", _show.bind(Screen.CAREER)])
+		column.append(["CREATOR STUDIO", &"tools", "", _show.bind(Screen.CREATOR)])
+	column.append(["SETTINGS", &"gear", "Audio, display and gameplay" if web else "", _show.bind(Screen.SETTINGS)])
+	var top := 205.0
 	for i in column.size():
 		var b := MenuTile.new(MenuTile.Kind.WIDE, column[i][0], column[i][1], column[i][2])
-		b.custom_minimum_size = Vector2(516, 110 if i == 0 else 98)
-		b.position = Vector2(82, 205 + i * 113)
+		b.custom_minimum_size = Vector2(516, 98 if i == 0 else 88)
+		b.position = Vector2(82, top)
 		b.size = b.custom_minimum_size
-		b.pressed.connect(column[i][4])
+		top += b.size.y + 12.0
+		b.pressed.connect(column[i][3])
 		b.focus_entered.connect(_tick)
 		_home.add_child(b)
 		if i == 0:
@@ -149,6 +161,8 @@ func _tiles_screen(heading: String, icon: StringName, tiles: Array) -> Control:
 
 func _show(screen: Screen) -> void:
 	var from := _screen
+	if from == Screen.HOME and screen != Screen.HOME:
+		_return_to = get_viewport().gui_get_focus_owner() as MenuTile
 	_screen = screen
 	_home.visible = screen == Screen.HOME
 	_career.visible = screen == Screen.CAREER
@@ -156,10 +170,10 @@ func _show(screen: Screen) -> void:
 	_settings.visible = false
 	match screen:
 		Screen.HOME:
-			# Back on the button that opened the sub-menu.
-			var index := {Screen.CAREER: 1, Screen.CREATOR: 2, Screen.SETTINGS: 3}.get(from, 0) as int
-			var buttons := _home.get_children().filter(func(n: Node) -> bool: return n is MenuTile)
-			(buttons[index] as MenuTile).grab_focus()
+			# Controls and Settings share a screen. Return to the actual opener.
+			var button := _return_to if _return_to != null else _first_home
+			button.grab_focus()
+			_return_to = null
 		Screen.CAREER:
 			(_career.get_meta("first") as MenuTile).grab_focus()
 		Screen.CREATOR:

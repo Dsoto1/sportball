@@ -18,7 +18,10 @@ so a single phase number understates progress. The original targets follow this 
 | 6 · Polish | 18 clubs, 18 desktop parks, Halo Dome on web, browser presets, Rookie assist, motion/flash options and wall drill | Hardware performance checks, guided onboarding, career and creator modes, profile saves and migration, final asset/license review |
 
 Career, Creator Studio and Profiles currently have desktop menu placeholders.
-The browser menu offers exhibitions, Glove Rush, fielding drills, controls and settings.
+The browser menu offers exhibitions, [Batting Cage](../README.md#batting-cage),
+Glove Rush, fielding drills, controls and settings. Batting Cage includes
+repeatable deliveries, Ten Pitches and Zone Tour. Check the pacing and score
+target with first-time and returning hitters on keyboard and controller.
 
 ### Recommended next playable feature
 

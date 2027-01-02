@@ -539,6 +539,12 @@ func track_pitch(read: Vector2, aim: Vector3) -> void:
 	_plant.swing_read = read if aim == Vector3.INF else BattingStyles.read_pitch(Vector2(aim.x, aim.y), _lefty)
 
 
+## Called after animate. These channels are cleared on the next
+## pose and sampled directly by replay, including during hit stop.
+func follow_contact(feel: int, tier: int, elapsed: float) -> void:
+	_posture.follow_contact(feel, tier, elapsed, -1.0 if _lefty else 1.0)
+
+
 ## Crouching roles (catcher) idle in a crouch.
 func set_crouch(crouched: bool) -> void:
 	_crouched = crouched
@@ -825,7 +831,12 @@ func animate(pose: Pose, delta: float, speed: float = 0.0, juke: bool = false, p
 			# Shorten the stride at a shuffle instead of playing a long,
 			# nearly frozen run cycle. Keep the through-speed at the feet.
 			var rate := clampf(speed / (SPRINT_SPEED if sprint else JOG_SPEED), 0.74, 1.7)
-			_play(next, rate, 0.045)
+			# Give the hands time to unwind from the finish while the
+			# batter leans into the first step out of the box.
+			var leaving_box := previous == Pose.SWING
+			if leaving_box:
+				_posture.angles.x = maxf(_posture.angles.x, 0.14)
+			_play(next, rate, 0.10 if leaving_box else 0.045)
 			var direction := Vector3.BACK
 			var motion := global_position - _stride_start
 			if continuing and motion.length_squared() > 0.000001:

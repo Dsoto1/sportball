@@ -10,6 +10,7 @@ signal quit_requested
 
 var _list: VBoxContainer
 var _settings: SettingsPanel
+var _restart: MenuTile
 var sfx: Sfx
 ## Passed on to the settings panel: a gameplay setting changed.
 var on_change: Callable
@@ -32,6 +33,8 @@ func _ready() -> void:
 			["RESTART MATCH", &"restart", func() -> void: restart_requested.emit()],
 			["QUIT TO MENU", &"power", func() -> void: quit_requested.emit()]]:
 		var b := MenuTile.new(MenuTile.Kind.BAR, item[0], item[1])
+		if b.icon == &"restart":
+			_restart = b
 		b.pressed.connect(item[2])
 		b.focus_entered.connect(func() -> void:
 			if sfx != null and visible:
@@ -43,7 +46,9 @@ func _ready() -> void:
 	add_child(_settings)
 
 
-func open() -> void:
+func open(cage := false) -> void:
+	_restart.title = "RESTART CAGE" if cage else "RESTART MATCH"
+	_restart.queue_redraw()
 	visible = true
 	_settings.on_change = on_change
 	_close_settings()

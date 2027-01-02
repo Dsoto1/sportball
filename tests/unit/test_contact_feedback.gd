@@ -67,3 +67,35 @@ func test_binbun_contact_scales_reuses_and_clears() -> void:
 	fx.contact(spot, ContactFeedback.Tier.SWEET, Color.WHITE)
 	check(not hit.visible, "reduce flashes silences new hits")
 	fx.free()
+
+
+func test_contact_feel_mirrors_the_hitter_and_respects_timing() -> void:
+	var pitch := PitchResult.new()
+	var hit := ContactResult.new()
+	hit.outcome = ContactResult.Outcome.IN_PLAY
+	hit.quality = 0.5
+	hit.timing_norm = 0.35
+	for lefty in [true, false]:
+		pitch.location.x = tuning().zone_half_width * (0.85 if lefty else -0.85)
+		check_eq(ContactFeedback.feel(hit, pitch, lefty, tuning()), ContactFeedback.Feel.JAMMED)
+		check_eq(ContactFeedback.feel(hit, pitch, not lefty, tuning()), ContactFeedback.Feel.REACH)
+		hit.timing_norm = -0.4
+		check_eq(ContactFeedback.feel(hit, pitch, lefty, tuning()), ContactFeedback.Feel.NORMAL)
+		hit.timing_norm = 0.35
+	hit.quality = 0.98
+	check_eq(ContactFeedback.feel(hit, pitch, true, tuning()), ContactFeedback.Feel.BARREL)
+	hit.is_bunt = true
+	check_eq(ContactFeedback.feel(hit, pitch, true, tuning()), ContactFeedback.Feel.NORMAL)
+
+
+func test_contact_feel_uses_actual_launch_and_skips_misses() -> void:
+	var pitch := PitchResult.new()
+	var hit := ContactResult.new()
+	hit.outcome = ContactResult.Outcome.IN_PLAY
+	hit.exit_velocity = 25.0
+	hit.launch_angle = -9.0
+	check_eq(ContactFeedback.feel(hit, pitch, true, tuning()), ContactFeedback.Feel.TOPPED)
+	hit.launch_angle = 53.0
+	check_eq(ContactFeedback.feel(hit, pitch, true, tuning()), ContactFeedback.Feel.UNDER)
+	hit.outcome = ContactResult.Outcome.WHIFF
+	check_eq(ContactFeedback.feel(hit, pitch, true, tuning()), ContactFeedback.Feel.NORMAL)

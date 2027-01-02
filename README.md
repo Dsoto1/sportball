@@ -26,7 +26,7 @@ Their hair and expressions follow the action on the field and in replay.
 [Run the browser build workflow](https://github.com/Dsoto1/sportball/actions/workflows/web.yml)
 or run `bash tools/build_web.sh` on Linux x86-64. Serve the extracted files
 or `build/web/` over HTTP. Choose any of the 18 clubs for an exhibition
-at the Halo Dome, or go straight to [Glove Rush](#glove-rush) or the wall catch drill.
+at the Halo Dome, or go straight to [Batting Cage](#batting-cage), [Glove Rush](#glove-rush) or the wall catch drill.
 
 [Setup, controls, screenshots and performance results](docs/web/README.md)
 
@@ -327,6 +327,46 @@ early still gives the defense time to double you off.
 | [Stretch at first](docs/fielding/first.jpg) | [Swipe tag at home](docs/fielding/home.jpg) |
 | --- | --- |
 | ![The first baseman stretches to complete a double play](docs/fielding/first.jpg) | ![The catcher tags a runner sliding into home](docs/fielding/home.jpg) |
+
+#### Batting Cage
+
+Choose **Batting Cage** on the title screen. Start with an 85 mph fastball
+down the middle. Then pick an outside strike and try driving it the other
+way. Watch for **Reaching** if you leave the marker over the middle. Repeat
+the delivery, aim toward the pitch and compare the exit speeds.
+
+[![Batting Cage with an outside target](docs/web/batting-cage.png)](docs/web/batting-cage.png)
+
+Use the arrows or D-pad to pick a club, lineup hitter, pitch family, speed
+(60–105 mph) and location. Click the strike grid to jump to a spot. Inside
+and outside follow the hitter's stance. Mix changes pitch families and
+Random changes targets. You can use both together.
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Start or retry a completed set | Space | A |
+| Aim at the pitch | WASD or arrows | Left stick |
+| Contact / power | J / K | A / X |
+| Repeat the last pitch in Free Swings | Q | LB |
+| Skip ahead after a swing | E | RB |
+| Return to setup, then the menu | F | LT |
+
+- **Free Swings** keeps feeding pitches. Press repeat while the result is
+  up to try the exact same speed, spot and movement again.
+- **Ten Pitches** gives you ten chances to score 7,000. Retry from the
+  results card to face the same sequence.
+- **Zone Tour** visits all nine targets and finishes down the middle.
+  Time the swing and put the marker on an edge pitch for 250 extra points.
+
+A fair swing earns up to 1,000 points for contact quality. A barrel with
+perfect timing starts a streak. Each consecutive perfect barrel adds
+another 100 bonus points per swing, up to 500. A take, miss or foul earns
+zero and breaks the streak. Challenge bests last until you leave the cage
+and are tracked separately by drill, hitter, pitch settings and assist.
+
+The cage uses the exhibition camera, timing and contact rules. It shows
+timing, exit speed and launch angle immediately and keeps the camera on
+the batter. Practice leaves exhibition stats and series results untouched.
 
 #### Glove Rush
 

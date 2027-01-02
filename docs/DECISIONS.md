@@ -3559,3 +3559,20 @@ on the high pitch and dropped 0.5 cm on the low one, previously a
 2.2 cm and 8.3 cm drop respectively. The inside and outside hip turns
 remained 47.4 and 29.3 degrees. Check joint angles and the actual
 cleat positions on both sides of the plate in all six stances.
+
+## 2027-01-02 - Repeatable batting practice and impact feedback
+
+Use the same pitch flight, swing input timestamps and contact resolver in
+exhibitions and the cage. Practice owns a temporary match, lineup, pitch
+sequence and contact random stream. Varying the swing on one pitch leaves
+the next delivery unchanged. Free Swings can reuse a resolved pitch,
+including its knuckle wobble. A challenge consumes every delivery. Best
+scores compare like settings during the visit to the cage.
+
+Classify contact from the resolved swing. A fair sweet spot takes priority.
+A weak late inside hit crowds the hands, a weak outside hit extends the
+arms, and the launch angle distinguishes a pop-up from a topped ball.
+Mirror these cues with the batting side. Apply them after impact to keep
+the grip, timing and field outcome consistent. The sound reuses existing
+samples, the flash uses the existing effect surface, and camera movement
+respects the accessibility controls.

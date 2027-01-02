@@ -4,6 +4,7 @@ extends RefCounted
 ## contact was, and why (timing, pitch location). Pure, so it can be tested.
 
 enum Tier { MISS, WEAK, OK, SOLID, SWEET }
+enum Feel { NORMAL, JAMMED, REACH, UNDER, TOPPED, BARREL }
 
 ## Contact quality at or above this is the sweet spot.
 const SWEET := 0.9
@@ -72,3 +73,28 @@ static func describe(contact: ContactResult, tuning: BaseballTuning) -> Dictiona
 		# Exit velocity and launch angle, in the units fans read them in.
 		detail += " · %d mph, %d°" % [roundi(contact.exit_velocity * MPH), roundi(contact.launch_angle)]
 	return {"headline": headline, "detail": detail, "tier": t}
+
+
+## Describe the ball that actually came off the bat. Never turn a squared
+## inside strike into a jam just because of where it crossed the plate.
+static func feel(hit: ContactResult, pitch: PitchResult, lefty: bool, tuning: BaseballTuning) -> Feel:
+	if hit.is_bunt or hit.outcome not in [ContactResult.Outcome.FOUL, ContactResult.Outcome.IN_PLAY]:
+		return Feel.NORMAL
+	if hit.outcome == ContactResult.Outcome.IN_PLAY and tier(hit) == Tier.SWEET:
+		return Feel.BARREL
+	var across := pitch.location.x * (-1.0 if lefty else 1.0) / tuning.zone_half_width
+	if not hit.squared_edge and hit.quality < SOLID:
+		if across < -0.56 and hit.timing_norm >= -PERFECT_NORM:
+			return Feel.JAMMED
+		if across > 0.56:
+			return Feel.REACH
+	if hit.exit_velocity > 0.0:
+		if hit.launch_angle >= 42.0:
+			return Feel.UNDER
+		if hit.launch_angle <= -4.0:
+			return Feel.TOPPED
+	return Feel.NORMAL
+
+
+static func contact_word(kind: Feel) -> String:
+	return ["", "JAMMED", "REACHING", "UNDER IT", "TOPPED", "BARRELED"][kind]

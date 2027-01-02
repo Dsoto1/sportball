@@ -76,6 +76,37 @@ static func called_strike(role: int, seconds: float, side: float) -> Vector4:
 	return Vector4(0.0, 0.13 * recoil, 0.07 * side * look, 0.0)
 
 
+## Post-impact only. Let the shoulders carry the hands through contact,
+## then have the eyes pick up the ball as the arms extend. Both pulses
+## return to the captured finish before the bat is dropped.
+func follow_contact(feel: int, tier: int, elapsed: float, side: float) -> void:
+	if elapsed <= 0.0 or elapsed >= 0.25 or tier == ContactFeedback.Tier.MISS:
+		return
+	var through := _pulse(elapsed, 0.0, 0.115, 0.25)
+	var watch := _pulse(elapsed, 0.045, 0.175, 0.25)
+	match feel:
+		ContactFeedback.Feel.JAMMED:
+			# Hands forced in at the ribs. Check the turn and recoil.
+			var check := _pulse(elapsed, 0.0, 0.075, 0.21)
+			drive.y = -side * 0.19 * check
+			gesture = Vector4(-0.088 * check, 0.08 * watch, -side * 0.10 * watch, -0.048 * check)
+		ContactFeedback.Feel.REACH:
+			drive.y = -side * 0.11 * through
+			gesture = Vector4(0.155 * through, 0.02 * watch, -side * 0.16 * watch, 0.0)
+		ContactFeedback.Feel.UNDER:
+			angles.z = side * 0.10 * through
+			gesture = Vector4(-0.08 * through, -0.24 * watch, 0.0, 0.075 * through)
+		ContactFeedback.Feel.TOPPED:
+			angles.z = -side * 0.072 * through
+			gesture = Vector4(0.13 * through, 0.21 * watch, 0.0, -0.068 * through)
+		ContactFeedback.Feel.BARREL:
+			drive.y = side * 0.15 * through
+			gesture = Vector4(-0.062 * through, -0.11 * watch, 0.0, 0.055 * through)
+		_:
+			# A firmer hit carries the turn a little farther.
+			drive.y = side * 0.026 * (tier - ContactFeedback.Tier.OK) * through
+
+
 ## Carry momentum into a stop, then rock back into the ready pose.
 ## Start and finish at zero, so stopping for a frame never adds a pop.
 static func settle(time: float, momentum: float, energy: float) -> Vector4:

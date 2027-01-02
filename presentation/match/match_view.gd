@@ -189,7 +189,8 @@ var _pitch_u := -1.0
 ## Bat (yaw, lift) this frame, and where the swing started from.
 var _bat_now := Vector2(100, 50)
 var _swing_from := Vector2(100, 50)
-var _contact_tier := 0
+var _contact_tier := ContactFeedback.Tier.MISS
+var _contact_feel := ContactFeedback.Feel.NORMAL
 ## The batter's swing signature (PlayerSwing) and this swing's bat speed.
 var _swing_profile: Dictionary = {}
 ## The last swing's numbers for its pitch (SwingPath.for_pitch).
@@ -264,7 +265,7 @@ var _ball_flames: StreakFlames
 var _hot_streak := 0
 var _punch_start := -10.0
 var _punch_strength := 0.0
-var _shake_rng := RandomNumberGenerator.new()
+var _recoil := Vector2.ZERO
 ## Accessibility (GameSettings): a gentler camera punch, no contact flash.
 var reduce_shake := false
 var reduce_flashes := false:
@@ -542,6 +543,28 @@ func ball_off_bat(traj: BallTrajectory) -> void:
 		print("SYNC the bat reached the ball %.0f ms before it left; eased %.2f m onto its path" % [(_swing_t() - _swing_to_contact) * 1000.0, _flight_offset.length()])
 
 
+## The cage stays in the box even on a foul. Drive the follow-through
+## and the outgoing ball from the same contact-relative clock as a live hit.
+func cage_flight(t: float, traj: BallTrajectory) -> void:
+	_play_time = t
+	_clear_incoming_pitch()
+	_pitch_marker.visible = false
+	_pitcher_set = false
+	_ball.position = traj.flight_position(t) + _off_bat(t)
+	_update_shadow()
+
+
+func _clear_incoming_pitch() -> void:
+	_zone.visible = false
+	_aim.visible = false
+	_timing_ring.visible = false
+	_pitch_trail.hide_trail()
+	for ghost in _trail:
+		ghost.visible = false
+	_windup = -1.0
+	_pitch_spin.clear()
+
+
 func _off_bat(t: float) -> Vector3:
 	return _flight_offset * (1.0 - smoothstep(0.0, FLIGHT_BLEND, t))
 
@@ -668,7 +691,10 @@ func reset_for_pitch(state: MatchState) -> void:
 	_place_sideline(state, batting_color, batting_trim)
 	set_bat(true)
 	_pitch_u = -1.0
-	_contact_tier = 0
+	_contact_tier = ContactFeedback.Tier.MISS
+	_contact_feel = ContactFeedback.Feel.NORMAL
+	_punch_start = -10.0
+	_recoil = Vector2.ZERO
 	_ball_flames.set_level(0)
 	clear_field_ball()
 	_pitch_trail.hide_trail()
@@ -846,6 +872,7 @@ func release_burst(color: Color, strength: float) -> void:
 func strikeout_moment(location: Vector2, color: Color) -> void:
 	fx.strikeout(Vector3(location.x, location.y, 0.25), color)
 	_punch_start = _view_clock
+	_recoil = Vector2.ZERO
 	_punch_strength = 0.35 * (0.25 if reduce_shake else 1.0)
 
 
@@ -926,34 +953,45 @@ func set_aim_preview(show: bool, spray_deg: float = 0.0, lift: float = 0.0) -> v
 	(_aim_head.material_override as StandardMaterial3D).albedo_color = color
 
 
-## Contact feedback at the plate: a burst (solid contact and better) and
-## the crack of the bat. tier: ContactFeedback.Tier.
-func contact_feedback(location: Vector2, tier: int) -> void:
+## The whole response starts on the measured contact frame. A take,
+## whiff or bunt should never borrow the previous swing's finish.
+func contact_feedback(location: Vector2, tier: int, feel := ContactFeedback.Feel.NORMAL) -> void:
+	_contact_tier = tier
+	_contact_feel = ContactFeedback.Feel.NORMAL if _bat_bunt or tier == ContactFeedback.Tier.MISS else feel
 	if _hot_streak >= StreakFlames.HOT_FROM and tier > ContactFeedback.Tier.MISS:
 		_ball_flames.set_level(_hot_streak, 0.0, 1.6)
 	var audio_start := Time.get_ticks_usec() if _bench_profile else 0
-	_contact_sound.play_tier(tier)
-	if tier != ContactFeedback.Tier.MISS:
-		# Wood under the synthesized crack: fuller the better the contact.
-		sfx.play(&"bat", -8.0 + 2.0 * tier, lerpf(0.85, 1.05, tier / 4.0))
-		if _bench_profile:
-			bench_audio_us = Time.get_ticks_usec() - audio_start
-		fx.contact(_contact_spot(location), tier, _batting_color)
-	_contact_tier = tier
-	if _camera_mode == CameraMode.FIELD:
+	_contact_sound.play_tier(tier, _contact_feel)
+	if tier == ContactFeedback.Tier.MISS:
 		return
-	if tier < ContactFeedback.Tier.SOLID:
+	# Wood under the short attack. Vary its tuning less than the crack.
+	var wood := lerpf(0.85, 1.05, tier / 4.0) * lerpf(1.0, _contact_sound.pitch_scale, 0.6)
+	sfx.play(&"bat", -8.0 + 2.0 * tier, wood)
+	if _bench_profile:
+		bench_audio_us = Time.get_ticks_usec() - audio_start
+	fx.contact(_contact_spot(location), tier, _batting_color, _contact_feel)
+	if _camera_mode == CameraMode.FIELD or _bat_bunt:
 		return
-	# The swoosh lights up on a barreled ball.
-	_trail_color = Color(1.0, 0.85, 0.3, 0.9) if tier == ContactFeedback.Tier.SWEET else Color(1, 1, 1, 0.75)
-	# Camera punch: a quick zoom-in kick and shake, bigger on the barrel.
+	if tier >= ContactFeedback.Tier.SOLID:
+		_trail_color = Color(1.0, 0.85, 0.3, 0.9) if tier == ContactFeedback.Tier.SWEET else Color(1, 1, 1, 0.75)
+	# An off-centre hit nudges the framing in the direction of contact.
+	# Use a bounded displacement instead of accumulating random offsets.
+	var side := -1.0 if _bats_left else 1.0
+	match _contact_feel:
+		ContactFeedback.Feel.JAMMED: _recoil = Vector2(-side, -0.25)
+		ContactFeedback.Feel.REACH: _recoil = Vector2(side, 0.25)
+		ContactFeedback.Feel.UNDER: _recoil = Vector2(0.0, 1.0)
+		ContactFeedback.Feel.TOPPED: _recoil = Vector2(0.0, -1.0)
+		_: _recoil = Vector2(0.0, 0.35)
 	_punch_start = _view_clock
-	_punch_strength = (1.0 if tier == ContactFeedback.Tier.SWEET else 0.5) * (0.25 if reduce_shake else 1.0)
+	_punch_strength = [0.0, 0.11, 0.22, 0.5, 1.0][tier] * (0.25 if reduce_shake else 1.0)
 
 
 ## Plays the swing (on contact and on a miss alike): from his stride, the
 ## barrel reaches the zone CONTACT_AT into it. Timing is judged on the press.
 func swing_bat(power: bool = false, aim: Vector2 = Vector2(0.0, SwingPath.DEFAULT_HEIGHT), meets_in: float = -1.0) -> void:
+	_contact_tier = ContactFeedback.Tier.MISS
+	_contact_feel = ContactFeedback.Feel.NORMAL
 	_bat_swing_start = _view_clock
 	_swing_from = _bat_now
 	_swing_mph = PlayerSwing.swing_speed(_swing_profile, power) if not _swing_profile.is_empty() else PlayerSwing.LEAGUE_BAT_SPEED
@@ -1138,19 +1176,12 @@ const CUTOFF_PREFERENCE := {1: [&"2b", &"2b"], 2: [&"ss", &"2b"], 3: [&"ss", &"s
 
 func show_play(bip: BallInPlay, t: float, play: LivePlay, outcome: PlayOutcome, live: LiveFielding = null, selected_runner: StringName = &"") -> void:
 	_play_time = t
-	_zone.visible = false
+	_clear_incoming_pitch()
 	_batter_holding = t < tuning.batter_start_delay and _bat_pivot.visible and not _tossing \
 		and _bat_swing_start >= 0.0 and not _bat_bunt and _runners.has(_batter_id)
 	if _bat_pivot.visible and not _tossing and not _batter_holding:
 		_toss_bat()
-	_aim.visible = false
-	for ghost in _trail:
-		ghost.visible = false
-	_pitch_trail.hide_trail()
-	_timing_ring.visible = false
-	_windup = -1.0
 	_follow_start = -1.0
-	_pitch_spin = []
 	var fielding := bip.fielding
 	var secured := play != null and play.ball != LivePlay.Ball.LOOSE
 	var wall := play != null and play.projection.is_wall_jump
@@ -1890,7 +1921,7 @@ func _process(delta: float) -> void:
 	var punch_age := _view_clock - _punch_start
 	var kick := 0.0
 	if punch_age < 0.25:
-		kick = _punch_strength * (1.0 - punch_age / 0.25)
+		kick = _punch_strength * (1.0 - smoothstep(0.0, 0.25, punch_age))
 		_camera.fov = CAMERA_FOV[_camera_mode] - 5.0 * kick
 	_update_bat()
 	_update_windup(delta)
@@ -1940,9 +1971,9 @@ func _process(delta: float) -> void:
 		_cut_now = false
 		weight = 1.0
 		_camera.fov = CAMERA_FOV[_camera_mode]
+	if kick > 0.0 and _camera_mode == CameraMode.BAT and not reduce_shake:
+		goal += Vector3(_recoil.x, _recoil.y, 0.0) * (0.17 * kick)
 	_camera.position = _camera.position.lerp(goal, weight)
-	if kick > 0.0:
-		_camera.position += Vector3(_shake_rng.randf_range(-1, 1), _shake_rng.randf_range(-1, 1), 0.0) * 0.06 * kick
 	var forward := -_camera.global_transform.basis.z
 	var wanted := (target - _camera.position).normalized()
 	var look := forward.slerp(wanted, weight)
@@ -2143,6 +2174,8 @@ func _update_bat() -> void:
 		one_hand = bool(BattingStyles.BAT[style]["one_hand"]) and p > BattingStyles.ONE_HAND_RELEASE
 		if batter != null:
 			batter.animate(ActorView.Pose.SWING, delta, 0.0, false, p)
+			if _contact_tier != ContactFeedback.Tier.MISS:
+				batter.follow_contact(_contact_feel, _contact_tier, _swing_t() - _swing_to_contact)
 	elif batter != null:
 		if walking_up():
 			batter.animate(ActorView.Pose.WALK_UP, delta)

@@ -5,6 +5,9 @@ extends Node
 ## MatchState and tells the view/HUD what to show. Real-time windows (pitch
 ## meter, swing, throw choice) live here; baseball outcomes never do.
 
+signal cage_exit_requested
+
+
 enum Phase { PREGAME, PRE_PITCH, METER, PITCH_FLIGHT, CALL, BALL_IN_PLAY, GAME_OVER }
 
 # Presentation pacing (seconds). Kept short: no dead air between pitches.
@@ -72,6 +75,12 @@ var _before_drill: MatchState
 const Practice := preload("res://app/field_practice.gd")
 const Rush := preload("res://app/glove_rush.gd")
 const ShowMeter := preload("res://app/show_meter.gd")
+const Cage := preload("res://app/batting_cage.gd")
+const CageBoard := preload("res://ui/hud/cage_board.gd")
+var _cage: Cage
+var _cage_board: CageBoard
+var _cage_state: MatchState
+var _cage_roster: MatchRoster
 var _rush := Rush.new()
 var _show := ShowMeter.new()
 const Rivals := preload("res://app/rival_book.gd")
@@ -219,6 +228,7 @@ func setup(p_content: ContentLibrary, view: MatchView, hud: MatchHud, debug: Deb
 ## A 6-inning exhibition between the clubs picked on the matchup card
 ## (the first two in the library to begin with), away at home.
 func start_match(seed_value: int, preview: bool = false) -> void:
+	_leave_cage()
 	_series = [0, 0]
 	_reset_match(seed_value, preview)
 	if _park_index < 0 or _venue_follows_home:
@@ -317,6 +327,185 @@ func _show_pregame_card() -> void:
 	})
 	var selection := "Teams & venue" if content.parks.size() > 1 else "Choose teams"
 	_hud.show_prompt("{swing_contact} Bat    {swing_power} Field    {move} %s    {pitch_next} Practice    {switch_fielder} Dive    {show_play} Wall" % selection)
+
+
+# --- Batting cage ---------------------------------------------------------
+
+func in_cage() -> bool:
+	return _cage != null
+
+
+func open_cage() -> void:
+	if loading or state == null or _phase != Phase.PREGAME or in_cage():
+		return
+	_cage = Cage.new(content, _away_index)
+	if _cage_board == null:
+		_cage_board = CageBoard.new()
+		_cage_board.name = "CageBoard"
+		_hud.get_parent().add_child(_cage_board)
+		_hud.get_parent().move_child(_cage_board, _hud.get_index() + 1)
+	_hud.show_card([])
+	_hud.hide()
+	_card_click = Vector2i(-1, 0)
+	_cage_setup()
+
+
+func _cage_setup() -> void:
+	if _cage.active:
+		_restore_exhibition()
+	_cage.row = 0
+	_cage.panel = true
+	_cage_board.setup(_cage, _hud.gamepad)
+	if OS.has_feature("web"):
+		print("[cage] setup")
+	_set_phase(Phase.PREGAME)
+
+
+func _restore_exhibition() -> void:
+	state = _cage_state
+	roster = _cage_roster
+	user_team = _before_side
+	_view.set_roster(roster)
+	_cage_state = null
+	_cage_roster = null
+	_cage.active = false
+	_pending_swing = SwingIntent.Type.NONE
+	_hit_stop = 0.0
+	_slowmo_left = 0.0
+	Engine.time_scale = 1.0
+
+
+func _leave_cage() -> void:
+	if not in_cage():
+		return
+	if _cage.active:
+		_restore_exhibition()
+	_cage = null
+	_cage_board.hide()
+	_hud.show()
+
+
+func _start_cage() -> void:
+	_view.sfx.play(&"ui_confirm")
+	if _preview:
+		_cage_board.loading = true
+		_cage_board.queue_redraw()
+		await _load_preview()
+		_cage_board.loading = false
+	if not _cage.active:
+		_before_side = user_team
+		_cage_state = state
+		_cage_roster = roster
+		user_team = MatchState.AWAY
+		var opponent := roster.teams[MatchState.HOME] if _cage.club != _home_index else roster.teams[MatchState.AWAY]
+		roster = MatchRoster.new(_cage.team(), opponent, _seed)
+		state = MatchState.from_teams(_cage.team(), opponent, content.rules)
+		state.lineup_index[MatchState.AWAY] = _cage.hitter
+		_view.set_roster(roster)
+		_view.update_scoreboard(state)
+	_cage.start(_seed, tuning.rookie_assist)
+	_cage_windup()
+
+
+func _cage_windup(repeat := false) -> void:
+	var pitcher := _player(state.pitcher(state.fielding_team()))
+	_pitch = _cage.next_pitch(tuning, pitcher.throws == &"L", repeat)
+	_contact = null
+	_hit_stop = 0.0
+	_slowmo_left = 0.0
+	Engine.time_scale = 1.0
+	_view.reset_for_pitch(state)
+	_view.set_camera_mode(MatchView.CameraMode.BAT)
+	_show_stick_marker()
+	_cage_board.ready_pitch(content.pitch(_pitch.family_id).display_name)
+	if OS.has_feature("web"):
+		print("[cage] pitch ", _pitch.to_dict())
+	_set_phase(Phase.PRE_PITCH)
+
+
+func _process_cage(delta: float) -> void:
+	var click := _card_click
+	_card_click = NO_CLICK
+	if _cage_board.pad != _hud.gamepad:
+		_cage_board.pad = _hud.gamepad
+		_cage_board.queue_redraw()
+	if click.x == CageBoard.BACK or Input.is_action_just_pressed(&"switch_fielder"):
+		if _cage.panel:
+			_leave_cage()
+			cage_exit_requested.emit()
+		else:
+			_cage_setup()
+		return
+	if _cage.panel:
+		if click != NO_CLICK and click.x < 0:
+			return
+		var step := int(Input.is_action_just_pressed(&"aim_right")) - int(Input.is_action_just_pressed(&"aim_left"))
+		var row := int(Input.is_action_just_pressed(&"aim_down")) - int(Input.is_action_just_pressed(&"aim_up"))
+		if click.x >= 0 and click.x < Cage.TITLES.size():
+			_cage.row = click.x
+			_cage.change(click.x, click.y)
+		elif click.x == CageBoard.ZONE:
+			_cage.row = Cage.Option.TARGET
+			_cage.target = click.y
+		elif click.x == CageBoard.PLAY or Input.is_action_just_pressed(&"pitch_primary"):
+			_start_cage()
+			return
+		elif row:
+			_cage.row = posmod(_cage.row + row, Cage.TITLES.size())
+		elif step:
+			_cage.change(_cage.row, step)
+		else:
+			return
+		_view.sfx.play(&"ui_tick")
+		_cage_board.queue_redraw()
+		return
+	match _phase:
+		Phase.PRE_PITCH:
+			_show_stick_marker()
+			if _view.batter_busy():
+				return
+			var start := 0.38 if _cage.reps == 0 else 0.12
+			if _phase_time >= start:
+				_view.show_windup((_phase_time - start) / WINDUP_TIME)
+			if _phase_time >= start + WINDUP_TIME:
+				_release_pitch(content.pitch(_pitch.family_id), 1.0)
+		Phase.PITCH_FLIGHT:
+			_process_pitch_flight(delta)
+		Phase.CALL:
+			if _cage.flight != null:
+				_view.cage_flight(_phase_time, _cage.flight)
+			if _cage.complete():
+				if _phase_time >= 0.85 and not _cage_board.recap:
+					_cage_board.recap = true
+					_cage_board.queue_redraw()
+				elif _cage_board.recap and (click.x == CageBoard.PLAY or (click == NO_CLICK and Input.is_action_just_pressed(&"pitch_primary"))):
+					_start_cage()
+			elif _cage.mode == Cage.Mode.FREE and (click.x == CageBoard.REPEAT or Input.is_action_just_pressed(&"show_play")):
+				_cage_windup(true)
+			elif _phase_time >= 1.10 or click.x == CageBoard.PLAY or Input.is_action_just_pressed(&"pitch_next"):
+				_cage_windup()
+
+
+func _cage_result() -> void:
+	_set_phase(Phase.CALL)
+	_cage.record(_contact)
+	var kind := _contact_feel()
+	var fair := _contact.outcome == ContactResult.Outcome.IN_PLAY
+	if fair or _contact.outcome == ContactResult.Outcome.FOUL:
+		_cage.flight = BallTrajectory.simulate(_contact.exit_velocity, _contact.launch_angle, _contact.spray_angle, tuning) if fair else _foul_path()
+		_view.ball_off_bat(_cage.flight)
+		_view.cage_flight(0.0, _cage.flight)
+		_view.set_cursor(Vector2.ZERO, 0.0, 0.0, Color.WHITE)
+	else:
+		_view.sfx.play(&"glove")
+	if _contact.swing_type != SwingIntent.Type.NONE:
+		var tier := ContactFeedback.tier(_contact)
+		_view.contact_feedback(_pitch.location, tier, kind)
+		if fair:
+			_impact_beat(tier)
+	_cage_board.result(_contact, kind)
+	if OS.has_feature("web"):
+		print("[cage] ", ContactResult.Outcome.keys()[_contact.outcome], " ", _cage.last_points, " pts")
 
 
 func _show_practice() -> void:
@@ -687,7 +876,11 @@ func debug_set_cursor(at: Vector2) -> void:
 func _input(event: InputEvent) -> void:
 	if loading:
 		return
-	if state != null and _phase == Phase.PREGAME and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if in_cage() and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_card_click = _cage_board.hit(event.position)
+		if _card_click.x >= 0:
+			return
+	elif state != null and _phase == Phase.PREGAME and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _rush.panel:
 			_card_click = Vector2i(_hud.arcade.hit(event.position), 0)
 		elif _hud.practice_board.visible:
@@ -714,7 +907,7 @@ func _input(event: InputEvent) -> void:
 		type = SwingIntent.Type.CONTACT
 	elif event.is_action_pressed(&"swing_power"):
 		type = SwingIntent.Type.POWER
-	elif event.is_action_pressed(&"swing_bunt"):
+	elif event.is_action_pressed(&"swing_bunt") and not in_cage():
 		type = SwingIntent.Type.BUNT
 	if type == SwingIntent.Type.NONE:
 		return
@@ -761,7 +954,7 @@ func _process(delta: float) -> void:
 		if _bench_frames == 0:
 			print("[sportball] follow_through")
 	_tick_clock(delta)
-	if _phase == Phase.BALL_IN_PLAY and _hit_stop > 0.0:
+	if (_phase == Phase.BALL_IN_PLAY or in_cage()) and _hit_stop > 0.0:
 		# Impact budget is wall time. Carry the remainder of a long frame
 		# forward instead of losing a whole tick or stacking it with slow-mo.
 		_phase_time += _after_impact(delta, tick_scale)
@@ -769,6 +962,9 @@ func _process(delta: float) -> void:
 		# The pitch clock and windup wait through walk-ups, step-outs
 		# and roster checks. Scouting resumes the same pitch setup.
 		_phase_time += delta
+	if in_cage():
+		_process_cage(delta)
+		return
 	_handle_global_input()
 	match _phase:
 		Phase.PREGAME:
@@ -1092,11 +1288,15 @@ func _throw_pitch(intent: PitchIntent) -> void:
 		_last_pitch = _pitch
 		_hud.show_pitching(false)
 		_view.set_cursor(_cursor, 0.0, 0.0, Color.WHITE)
+	_release_pitch(family, 1.0 - clampf(intent.meter_error * 2.0, 0.0, 1.0))
+
+
+func _release_pitch(family: PitchFamilyDef, strength: float) -> void:
 	_debug.clear_section("contact")
 	_pending_swing = SwingIntent.Type.NONE
 	_pitch_release_usec = _now_usec()
 	_view.show_windup(-1.0)
-	_view.release_burst(family.tell_color, 1.0 - clampf(intent.meter_error * 2.0, 0.0, 1.0))
+	_view.release_burst(family.tell_color, strength)
 	_set_phase(Phase.PITCH_FLIGHT)
 
 
@@ -1144,6 +1344,9 @@ func _process_pitch_flight(_delta: float) -> void:
 			_debug.mark(ContactResult.Outcome.keys()[_contact.outcome])
 		_view.show_pitch_marker(_pitch)
 		_view.set_aim_preview(false)
+		if in_cage():
+			_cage_result()
+			return
 		var call_text := ""
 		var bases_before := state.bases.duplicate()
 		var hitting := user_is_batting()
@@ -1170,7 +1373,7 @@ func _process_pitch_flight(_delta: float) -> void:
 		if not hitting and (_contact.outcome == ContactResult.Outcome.WHIFF or (_contact.outcome == ContactResult.Outcome.TAKE and _pitch.in_zone)):
 			_pulse(0.18, 0.30, 0.075)
 		if hitting and _contact.swing_type in [SwingIntent.Type.CONTACT, SwingIntent.Type.POWER]:
-			_hud.swing_result(_contact)
+			_hud.swing_result(_contact, _contact_feel())
 		elif not hitting and not _release_grade.is_empty():
 			_hud.pitch_result(_read, _release_grade, _pitch)
 		if _contact.outcome != ContactResult.Outcome.IN_PLAY and _contact.outcome != ContactResult.Outcome.FOUL:
@@ -1180,7 +1383,7 @@ func _process_pitch_flight(_delta: float) -> void:
 
 ## The moment the ball meets the bat (or doesn't): what kind of contact it
 ## was and why, the burst, and the crack.
-func _fly_foul() -> void:
+func _foul_path() -> BallTrajectory:
 	# Off the bat as it was hit; a ticked one (no flight of its own) gets
 	# a plausible one: back over the screen, or high into the side seats.
 	var ev := _contact.exit_velocity
@@ -1194,24 +1397,34 @@ func _fly_foul() -> void:
 	elif FieldLayout.is_fair_angle(spray, tuning):
 		# Called foul off a weak swing: it hooks just foul.
 		spray = signf(spray if spray != 0.0 else 1.0) * _look_rng.randf_range(47.0, 70.0)
-	var traj := BallTrajectory.simulate(ev, launch, spray, tuning)
+	return BallTrajectory.simulate(ev, launch, spray, tuning)
+
+
+func _fly_foul() -> void:
+	var traj := _foul_path()
 	_view.ball_off_bat(traj)
 	_view.start_foul(traj)
 	_foul_until = minf(_view.foul_done_at(), 4.5)
 
 
+func _contact_feel() -> ContactFeedback.Feel:
+	return ContactFeedback.feel(_contact, _pitch, _view._bats_left, tuning)
+
+
+func _impact_beat(tier: int) -> void:
+	_hit_stop = HIT_STOP.get(tier, 0.0)
+	if _hit_stop > 0.0:
+		_pulse(0.38, 0.72 if tier == ContactFeedback.Tier.SWEET else 0.36, 0.11)
+	if tier == ContactFeedback.Tier.SWEET:
+		_slow_motion(SLOWMO_TIME, SLOWMO_SCALE)
+
+
 func _show_contact_feedback(call_text: String) -> void:
 	var f := ContactFeedback.describe(_contact, tuning)
-	_view.contact_feedback(_pitch.location, f["tier"])
+	_view.contact_feedback(_pitch.location, f["tier"], _contact_feel())
 	if _phase == Phase.BALL_IN_PLAY:
-		if not user_is_batting():
-			return
-		_hit_stop = HIT_STOP.get(f["tier"], 0.0)
-		if _hit_stop > 0.0:
-			_pulse(0.38, 0.72 if f["tier"] == ContactFeedback.Tier.SWEET else 0.36, 0.11)
-		if f["tier"] == ContactFeedback.Tier.SWEET:
-			# The barrel: a beat of slow motion off the bat.
-			_slow_motion(SLOWMO_TIME, SLOWMO_SCALE)
+		if user_is_batting():
+			_impact_beat(f["tier"])
 		return
 	# A timing stamp belongs to the hitter. Keep it out of the field
 	# camera and don't grade a computer opponent's timing for the player.
@@ -1232,7 +1445,7 @@ func _slow_motion(seconds: float, scale: float) -> void:
 
 
 func _resolve_swing(swing: SwingIntent) -> void:
-	_contact = ContactResolver.resolve(_pitch, swing, tuning, rng)
+	_contact = ContactResolver.resolve(_pitch, swing, tuning, _cage.rng if in_cage() else rng)
 	_log({"swing": SwingIntent.Type.keys()[swing.type], "timing_ms": roundi(swing.timing_offset * 1000.0), "stick": swing.stick})
 	if swing.type == SwingIntent.Type.BUNT:
 		_view.bunt_bat()
@@ -2265,6 +2478,7 @@ func add_pause(seconds: float) -> void:
 
 ## Leaves the match for the menu: nothing runs until the next start.
 func stop_match() -> void:
+	_leave_cage()
 	_practicing = false
 	_hud.practice_board.hide()
 	_end_field()
@@ -2318,6 +2532,8 @@ func _set_phase(phase: Phase) -> void:
 	if OS.has_feature("web"):
 		print("[sportball] ", Phase.keys()[phase].to_lower())
 	_phase_time = 0.0
+	if in_cage():
+		return
 	# Keep batting controls and the F / LT scouting hold through pitch flight.
 	var batting := state != null and user_is_batting() and phase in [Phase.PRE_PITCH, Phase.PITCH_FLIGHT]
 	var scouting: Array[PitchFamilyDef] = []

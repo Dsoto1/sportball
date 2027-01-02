@@ -115,3 +115,48 @@ func test_called_strike_pacing_keeps_the_next_pitch_on_time() -> void:
 			check(next > at, "no reversal or frozen frames")
 			at = next
 		check_near(at, BaseballMoves.STRIKE_TO, 0.0001, "returns on time")
+
+
+func test_follow_through_starts_after_impact_and_resets_for_the_run() -> void:
+	var layer := Posture.new()
+	var finishes := []
+	for feel in ContactFeedback.Feel.values():
+		var tier := ContactFeedback.Tier.SWEET if feel == ContactFeedback.Feel.BARREL else ContactFeedback.Tier.SOLID
+		for t: float in [-0.01, 0.0, 0.25]:
+			layer.step(0, 0.016, false, 0, 0, false)
+			layer.follow_contact(feel, tier, t, 1.0)
+			check_eq(layer.gesture, Vector4.ZERO, "hands and eyes clear outside follow-through")
+			check_eq(layer.angles, Vector3.ZERO, "no roll at impact")
+			check_eq(layer.drive.y, 0.0, "no twist before the ball leaves")
+		layer.follow_contact(feel, tier, 0.12, 1.0)
+		var stamp := [layer.drive.y, layer.angles.z, layer.gesture]
+		check(not finishes.has(stamp), "contact has its own finish")
+		finishes.append(stamp)
+		layer.step(0, 0.016, false, 0, 0, false)
+		layer.follow_contact(feel, tier, 0.12, -1.0)
+		check_near(layer.drive.y, -stamp[0], 0.0001, "turn mirrors")
+		check_near(layer.angles.z, -stamp[1], 0.0001, "roll mirrors")
+		layer.step(0, 0.016, true, 0, 0, false, 8.0)
+		check_eq(layer.gesture, Vector4.ZERO, "free arms on the first stride")
+	layer.step(0, 0.016, false, 0, 0, false)
+	layer.follow_contact(ContactFeedback.Feel.BARREL, ContactFeedback.Tier.MISS, 0.12, 1.0)
+	check_eq(layer.gesture, Vector4.ZERO, "no reaction on a miss")
+	layer.free()
+
+
+func test_contact_shape_resets_between_swings() -> void:
+	var fx := MatchFx.new()
+	var spot := Vector3(0, 0.8, 0)
+	var tier := ContactFeedback.Tier.OK
+	fx.contact(spot, tier, Color.WHITE, ContactFeedback.Feel.UNDER)
+	var flare := fx._contact
+	check(flare.scale.y > flare.scale.x, "lift on a pop up")
+	fx.contact(spot, tier, Color.WHITE, ContactFeedback.Feel.TOPPED)
+	check(flare.scale.y < flare.scale.x, "flattened off the top")
+	fx.contact(spot, tier, Color.WHITE)
+	check_eq(flare.scale.y, flare.scale.x, "normal contact restores proportions")
+	check_eq(fx.get_child_count(), 1, "reuse the same surface")
+	fx.reduce_flashes = true
+	fx.contact(spot, ContactFeedback.Tier.SWEET, Color.WHITE, ContactFeedback.Feel.BARREL)
+	check(not flare.visible, "reduce flashes covers the barrel")
+	fx.free()

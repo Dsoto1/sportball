@@ -987,7 +987,7 @@ func pitch_result(cue: StringName, grade: String, pitch: PitchResult) -> void:
 	show_timing(text, cue == &"change" or (cue == &"" and grade in ["PAINT", "HEAT", "SHARP BREAK"]))
 
 
-func swing_result(hit: ContactResult) -> void:
+func swing_result(hit: ContactResult, kind := ContactFeedback.Feel.NORMAL) -> void:
 	var ms := roundi(hit.timing_offset * 1000.0)
 	var text := "PERFECT" if absf(hit.timing_norm) < ContactFeedback.PERFECT_NORM else ("%d MS %s" % [absi(ms), "EARLY" if ms < 0 else "LATE"])
 	if hit.fought_off:
@@ -999,6 +999,8 @@ func swing_result(hit: ContactResult) -> void:
 			text = "ON THE EDGE"
 		elif ContactFeedback.tier(hit) == ContactFeedback.Tier.SWEET:
 			text = "CRUSHED" if hit.swing_type == SwingIntent.Type.POWER else "BARRELED"
+		elif kind != ContactFeedback.Feel.NORMAL:
+			text = ContactFeedback.contact_word(kind)
 		text += "   /   %d MPH" % roundi(hit.exit_velocity * MPH)
 	show_timing(text, hit.fought_off or hit.squared_edge or ContactFeedback.tier(hit) == ContactFeedback.Tier.SWEET)
 

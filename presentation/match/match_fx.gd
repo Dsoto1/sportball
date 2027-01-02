@@ -85,9 +85,9 @@ func clear_contact() -> void:
 	_contact.clear()
 
 
-func contact(at: Vector3, tier: int, color: Color) -> void:
+func contact(at: Vector3, tier: int, color: Color, feel := ContactFeedback.Feel.NORMAL) -> void:
 	if not reduce_flashes and tier > ContactFeedback.Tier.MISS:
-		_contact.play(at, tier, color)
+		_contact.play(at, tier, color, feel)
 
 
 ## The pitch leaving the hand: a small burst in the pitch's colour, bigger
