@@ -3523,3 +3523,19 @@ about 4 cm farther across the plate away. At full extension on that pitch
 the rear elbow peaked at 155 degrees, down from 169. The largest backward
 elbow movement in the wider wrist check rose from 6.9 to 8.0 cm, still
 within the 10 cm limit. Keep checking that motion on high inside strikes.
+
+## 2027-01-02 - Give the hands room on high inside pitches
+
+In the classic stance the rear elbow briefly turned back toward the
+catcher just before contact. Delaying the chest turn helped little.
+Keep the hip and chest timing from `27e0080`. Hold the rear shoulder
+back as the hands come through, with more clearance on higher pitches.
+The correction peaks at contact and fades through the follow-through.
+The outside reach, foot placement, bat path and swing time are unchanged.
+
+Measuring every 2% of the drive instead of every 10% caught an 8.4 cm
+retreat relative to the rotating shoulders on the previous high inside
+swing. The same pitch and stance now measure 3.7 cm. The worst across
+84 swings is 4.6 cm on both rigs. Tighten the limit to 6 cm. Both rigs
+also passed the grip and wrist checks at 13,776 samples each. At seed
+3575 the inside and outside hip angles remain 47.4 and 29.3 degrees.

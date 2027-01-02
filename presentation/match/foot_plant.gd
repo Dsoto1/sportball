@@ -233,6 +233,14 @@ func _turn_batter(sk: Skeleton3D, side: float, across: float, reach: Vector2, dr
 	var rotation := turn * hinge * Basis(Vector3.BACK, -side * 0.15 * maxf(-reach.y, 0.0))
 	_turn_bone(sk, "spine_01", rotation * hips.inverse())
 	_turn_bone(sk, "neck_01", Basis.IDENTITY.slerp(rotation.inverse(), 0.74))
+	# Keep the rear shoulder back as the hips clear an inside pitch.
+	# Higher hands need more room. Release it into the follow-through.
+	var axis := Vector3(0, 1, 0.34).normalized()
+	if inside > 0.0 and batting > 1.08 and batting < 1.35:
+		var contact := 1.0 + BattingStyles.CONTACT_AT
+		var hold := smoothstep(1.08, contact, batting) * (1.0 - smoothstep(contact, 1.35, batting))
+		var tuck := inside * (0.10 + 0.13 * maxf(reach.y, 0.0)) * hold
+		_turn_bone(sk, "clavicle_l" if lefty else "clavicle_r", Basis(axis, -side * tuck))
 	# Reach around the ribs on an outside pitch, with the back
 	# shoulder following the lead through extension.
 	if away > 0.0 and batting > 1.04 and batting < 1.62:
@@ -240,7 +248,6 @@ func _turn_batter(sk: Skeleton3D, side: float, across: float, reach: Vector2, dr
 		var lead := 0.20 * extend * smoothstep(1.04, 1.23, batting)
 		var trail := 0.32 * extend * smoothstep(1.10, 1.25, batting)
 		# The lower rear shoulder rolls forward as the arms unfold.
-		var axis := Vector3(0, 1, 0.34).normalized()
 		_turn_bone(sk, "clavicle_r" if lefty else "clavicle_l", Basis(Vector3.UP, -side * lead))
 		_turn_bone(sk, "clavicle_l" if lefty else "clavicle_r", Basis(axis, side * trail))
 

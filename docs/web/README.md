@@ -41,8 +41,10 @@ Check both arms on a middle strike, an inside pitch and all four corners with
 The check covers six stances on each side of the plate. It measures
 elbow and wrist angles and the gap between each palm and the handle
 at contact. From 20% of the drive to contact it also tracks how far
-the rear elbow slips back relative to the rotating shoulders. A slide
-of 10 cm or more fails the check. Forward reach on a pitch away is fine.
+the rear elbow slips back relative to the rotating shoulders. Sample
+every 2% of the drive to catch reversals just before contact. A slide
+of 6 cm or more fails the check. On a high inside strike, watch for
+the rear elbow to keep moving around the ribs as the hips open.
 A seventh swing starts at 80% of the approach on a high outside pitch.
 Allow the elbow to drop during the unfinished stride and check its travel
 from 40% of that drive to contact.

@@ -135,6 +135,13 @@ More tools added 2026-11-02..04:
 
 ## Recent work (newest first; details in DECISIONS.md)
 
+- **High inside pitches** · On top of `27e0080`, hold the rear shoulder
+  back while the hips open, then let it follow the hands after contact.
+  The [wrist check](docs/web/README.md#pitching-and-batting) now samples
+  every 2% of the drive. The largest backward slip relative to the
+  shoulders fell from 8.4 to 4.6 cm. Review the high inside corner on
+  a controller, especially when starting the swing early.
+
 - **Inside turn and outside reach** · See the [batting checks](docs/web/README.md#pitching-and-batting).
   FootPlant varies hip rotation as the stride lands. The front shoulder
   reaches across the plate on a pitch away, then the back shoulder follows.
