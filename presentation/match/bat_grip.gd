@@ -385,7 +385,7 @@ func _chest_frame(sk: Skeleton3D) -> Basis:
 # both hands around that elbow before committing to the ball.
 func _guide_hands(sk: Skeleton3D, side: String, top: Vector3) -> Vector3:
 	var weight := smoothstep(0.97, 1.08, phase) * (1.0 - smoothstep(CONTACT_PHASE - 0.045, CONTACT_PHASE, phase))
-	var finish := smoothstep(0.03, 0.20, phase - CONTACT_PHASE) * (1.0 - release)
+	var finish := smoothstep(0.0, 0.10, phase - CONTACT_PHASE) * (1.0 - release)
 	if weight <= 0.0 and finish <= 0.0:
 		return Vector3.ZERO
 	var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + side)).origin

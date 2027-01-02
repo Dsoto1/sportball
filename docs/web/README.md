@@ -29,6 +29,13 @@ godot --headless --fixed-fps 60 -s tools/field_throw_check.gd -- --web-playtest 
 
 [Rear elbow during the turn at quarter speed](../fielding/turn.webp) · [Batting grip in slow motion](../fielding/wrists.webp)
 
+Run `godot --headless -s tests/check_player_rig.gd -- --web-playtest`
+to compare a middle strike with pitches 23.5 cm inside and outside at
+the same height. Watch the belt buckle clear earlier inside. Away, the
+front shoulder should reach toward the ball while the lead cleat holds.
+The check measures hip turn and shoulder movement relative to the ribs
+on both sides of the plate.
+
 Check both arms on a middle strike, an inside pitch and all four corners with
 `godot --headless -s tests/check_wrist_fit.gd -- --web-playtest`.
 The check covers six stances on each side of the plate. It measures

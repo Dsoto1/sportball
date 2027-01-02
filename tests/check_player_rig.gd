@@ -241,7 +241,10 @@ class RigCheck extends TestCase:
 			actor.position.x = (actor.position.x - BattingStyles.off_plate(style)) * side
 			actor.face(actor.position + Vector3.RIGHT * side)
 			var low := 0.0
-			for aim: Vector2 in [Vector2(0, 0.78), Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
+			var neutral_hips := Vector3.ZERO
+			var neutral_shoulder := Vector3.ZERO
+			for aim: Vector2 in [Vector2(0, 0.79), Vector2(-side * 0.235, 0.79), Vector2(side * 0.235, 0.79),
+					Vector2(-0.26, 0.48), Vector2(0.26, 0.48),
 					Vector2(-0.26, 1.10), Vector2(0.26, 1.10)]:
 				var label := "%s %s %s " % [style, front, aim]
 				var ball := SwingPath.contact_point(profile, aim, side)
@@ -259,6 +262,26 @@ class RigCheck extends TestCase:
 					low = hip
 				elif aim.y > 1.0:
 					check(hip > low + 0.03, label + "low pitch uses knees")
+				if is_equal_approx(aim.y, 0.79):
+					# Measure the belt line in the box and the shoulder relative
+					# to the chest. A whole-body lean can't substitute for reach.
+					var left := sk.get_bone_global_pose(sk.find_bone("thigh_l")).origin
+					var right := sk.get_bone_global_pose(sk.find_bone("thigh_r")).origin
+					var hips := (left - right).slide(Vector3.UP).normalized()
+					var chest := sk.find_bone("spine_03")
+					var shoulder := sk.get_bone_global_pose(sk.find_bone("upperarm_" + front)).origin
+					var local := sk.get_bone_global_pose(chest).affine_inverse() * shoulder
+					if is_zero_approx(aim.x):
+						neutral_hips = hips
+						neutral_shoulder = local
+					else:
+						var turn := side * rad_to_deg(neutral_hips.signed_angle_to(hips, Vector3.UP))
+						if aim.x * side < 0.0:
+							check(turn > 5.0 and turn < 16.0, label + "hips clear inside")
+						else:
+							check(turn < -3.0 and turn > -12.0, label + "hips stay closed away")
+							var reach := sk.get_bone_global_rest(chest).basis * (local - neutral_shoulder)
+							check(reach.z > 0.012 and reach.z < 0.05, label + "lead shoulder reaches away")
 				var fit := path.through_zone(path.to_contact, side, choke)
 				actor.grip_bat(bat, -fit.basis.z, MatchView.SWING_GRIP, false, choke, fit.origin, 1.0)
 				actor._grip_ik._process_modification_with_delta(0.0)

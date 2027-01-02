@@ -1,7 +1,7 @@
 # Handoff
 
 State of the project and how to keep working on it, for the next agent
-(or a later session of the same one). Last updated 2027-01-01.
+(or a later session of the same one). Last updated 2027-01-02.
 
 Read this first, then `docs/00_AGENT_START_HERE.md` for the vision and the
 full doc order. `docs/DECISIONS.md` is the running log of every decision,
@@ -134,6 +134,13 @@ More tools added 2026-11-02..04:
 - `ui/hud/match_hud.gd`: broadcast HUD. `app/match_director.gd`: the match loop.
 
 ## Recent work (newest first; details in DECISIONS.md)
+
+- **Inside turn and outside reach** · See the [batting checks](docs/web/README.md#pitching-and-batting).
+  FootPlant varies hip rotation as the stride lands. The front shoulder
+  reaches across the plate on a pitch away, then the back shoulder follows.
+  BatGrip eases the arms into extension just after impact. Keep the front
+  toe and contact checks when editing either. Review early swings and late
+  break on hardware with a controller.
 
 - **Rear elbow during the turn** · [Same inside pitch at quarter speed](docs/fielding/turn.webp).
   See `9874a4c`. The hands turn around the rear elbow and the arm

@@ -207,17 +207,42 @@ func _batting_stance(sk: Skeleton3D, xf: Transform3D) -> void:
 	var parent := sk.get_bone_global_pose(sk.get_bone_parent(pelvis)).basis
 	sk.set_bone_pose_position(pelvis, sk.get_bone_pose_position(pelvis) + parent.inverse() * shift)
 	if not reach.is_zero_approx():
-		# An inside pitch clears the front shoulder sooner. A low pitch
-		# hinges at the waist. Keep the eyes level over the front side.
-		var turn := Basis(Vector3.UP, -side * reach.x * (0.09 + 0.16 * drive))
-		var hinge := Basis(Vector3.RIGHT, 0.13 * reach.x - 0.18 * reach.y)
-		var rotation := turn * hinge * Basis(Vector3.BACK, -side * 0.15 * low)
-		_turn_bone(sk, "spine_01", rotation)
-		_turn_bone(sk, "neck_01", Basis.IDENTITY.slerp(rotation.inverse(), 0.74))
+		_turn_batter(sk, side, read.x, reach, drive, carry)
 	var front := _batting_leg(sk, "r" if lefty else "l", side, true, shift)
 	var back := _batting_leg(sk, "l" if lefty else "r", side, false, shift)
 	if shadow != null:
 		shadow.global_transform = shadow_transform(xf * front, xf * back)
+
+
+func _turn_batter(sk: Skeleton3D, side: float, across: float, reach: Vector2, drive: float, carry: float) -> void:
+	# The belt starts the turn as the stride lands. Clear space for a
+	# tight pitch, or stay closed and let the ball travel deeper away.
+	var inside := maxf(-across, 0.0)
+	var away := maxf(across, 0.0)
+	var hip_drive := smoothstep(0.93, 1.16, batting) * (1.0 - smoothstep(1.33, 1.86, batting))
+	var yaw := side * (0.21 * inside - 0.14 * away) * hip_drive
+	var hips := Basis(Vector3.UP, yaw)
+	if not is_zero_approx(yaw):
+		_turn_bone(sk, "pelvis", hips)
+	# The chest follows the hips. Subtract their turn so the shoulders
+	# still meet the pitch and the eyes stay steady over the front side.
+	var pull := inside * smoothstep(1.14, 1.31, batting) * carry
+	var turn := Basis(Vector3.UP, side * (0.09 * pull - reach.x * (0.09 + 0.16 * drive)))
+	var lean := 0.04 * maxf(reach.x, 0.0) * drive
+	var hinge := Basis(Vector3.RIGHT, 0.13 * reach.x - 0.18 * reach.y + lean)
+	var rotation := turn * hinge * Basis(Vector3.BACK, -side * 0.15 * maxf(-reach.y, 0.0))
+	_turn_bone(sk, "spine_01", rotation * hips.inverse())
+	_turn_bone(sk, "neck_01", Basis.IDENTITY.slerp(rotation.inverse(), 0.74))
+	# Reach around the ribs on an outside pitch, with the back
+	# shoulder following the lead through extension.
+	if away > 0.0 and batting > 1.04 and batting < 1.62:
+		var extend := away * (1.0 - smoothstep(1.29, 1.62, batting))
+		var lead := 0.20 * extend * smoothstep(1.04, 1.23, batting)
+		var trail := 0.32 * extend * smoothstep(1.10, 1.25, batting)
+		# The lower rear shoulder rolls forward as the arms unfold.
+		var axis := Vector3(0, 1, 0.34).normalized()
+		_turn_bone(sk, "clavicle_r" if lefty else "clavicle_l", Basis(Vector3.UP, -side * lead))
+		_turn_bone(sk, "clavicle_l" if lefty else "clavicle_r", Basis(axis, side * trail))
 
 
 func _turn_bone(sk: Skeleton3D, bone: String, turn: Basis) -> void:

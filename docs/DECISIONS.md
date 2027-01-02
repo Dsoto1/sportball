@@ -3506,3 +3506,20 @@ normal plant over the first 48% of the drive. The press still starts
 at the current pose. The turn through contact, input window and
 ball timing are unchanged. Add one early high outside pitch per
 stance and side for 84 swings and 7,056 wrist samples per rig.
+
+## 2027-01-02 - Inside turn and outside reach
+
+The capture had one hip angle for every pitch. Start the hip adjustment
+as the stride lands. Use the original stride read for the toes and blend
+to the contact read for the body. Subtract the inherited hip yaw from
+the chest adjustment so the two rotations do not add up. On an outside
+pitch rotate the clavicles in sequence and ease the grip into extension
+just after contact. The swing clock and the ball path stay unchanged.
+
+With Wren Calloway in the seed 3575 duel at 60 fps, hip yaw at contact
+was 36.6 degrees on both edges in `25c4caa`. At the same 79 cm height
+it is now 47.4 degrees inside and 29.3 outside. The lead shoulder reaches
+about 4 cm farther across the plate away. At full extension on that pitch
+the rear elbow peaked at 155 degrees, down from 169. The largest backward
+elbow movement in the wider wrist check rose from 6.9 to 8.0 cm, still
+within the 10 cm limit. Keep checking that motion on high inside strikes.
